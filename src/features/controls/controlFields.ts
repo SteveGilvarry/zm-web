@@ -8,8 +8,8 @@ import type { Control } from '@/api/controls';
  * `ControlResponse`, so they are not offered.
  *
  * Type is gone: 1.39.39 dropped `Controls.Type` (`104327349`) and Libvlc
- * went with it (`bf8a73e9f`). zm-api still requires one on create, so a
- * new profile is sent as `CONTROL_CREATE_TYPE`; an edit leaves it alone.
+ * went with it (`bf8a73e9f`). zm-api accepts and ignores it on writes, so
+ * neither create nor edit sends it.
  *
  * `can_auto_scan` / `num_scan_paths` are in the request and response but on
  * no legacy tab, and nothing in the dashboard drives from them, so the form
@@ -20,6 +20,7 @@ export type ControlTabKey =
   | 'main' | 'move' | 'pan' | 'tilt' | 'zoom' | 'focus'
   | 'gain' | 'white' | 'iris' | 'presets';
 
+/** Every editable column; `type` is gone from ZoneMinder and never edited. */
 export type ControlFieldKey = Exclude<keyof Control, 'id' | 'type'>;
 
 export type ControlField =
@@ -32,9 +33,6 @@ export interface ControlTab {
   key: ControlTabKey;
   fields: ControlField[];
 }
-
-/** `Type` for a new profile: zm-api's `CreateControlRequest` requires one; legacy's column default. */
-export const CONTROL_CREATE_TYPE = 'Local';
 
 const flag = (key: ControlFieldKey): ControlField => ({ key, kind: 'flag' });
 const num = (key: ControlFieldKey): ControlField => ({ key, kind: 'number' });

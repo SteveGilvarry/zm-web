@@ -12,7 +12,6 @@ export interface ControlEditorClasses {
   row: string;
   label: string;
   input: string;
-  select: string;
   checkbox: string;
 }
 
