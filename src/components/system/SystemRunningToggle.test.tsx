@@ -50,7 +50,7 @@ describe('SystemRunningToggle — display', () => {
 });
 
 describe('SystemRunningToggle — run-state chooser (R3)', () => {
-  it('opens the chooser on Stop, with Restart and the saved states (running)', async () => {
+  it('opens the chooser on the active state, with Stop, Restart and the saved states (running)', async () => {
     seed(true, [{ id: 1, name: 'default', is_active: 1 }, { id: 2, name: 'Away', is_active: 0 }, { id: 3, name: 'stop', is_active: 0 }]);
     const user = userEvent.setup();
     renderWithProviders(<SystemRunningToggle />);
@@ -58,13 +58,13 @@ describe('SystemRunningToggle — run-state chooser (R3)', () => {
     const dialog = await openChooser(user);
     const select = within(dialog).getByRole('combobox');
     await waitFor(() => expect(within(select).getByRole('option', { name: 'Away' })).toBeInTheDocument());
-    // Running: legacy offers Stop (chosen) and Restart, not Start.
+    // Running: legacy offers Stop and Restart, not Start, then the saved
+    // states, with the active one chosen.
     expect(within(select).queryByRole('option', { name: 'Start' })).toBeNull();
     expect(within(select).getByRole('option', { name: 'Restart' })).toBeInTheDocument();
-    expect(within(select).getByRole('option', { name: 'default (active)' })).toBeInTheDocument();
     // a saved row literally named "stop" is not listed twice
     expect(within(select).getAllByRole('option', { name: 'Stop' })).toHaveLength(1);
-    expect(select).toHaveValue('stop');
+    await waitFor(() => expect(select).toHaveValue('default'));
     expect(within(dialog).getByRole('button', { name: /^apply$/i })).toBeEnabled();
   });
 
