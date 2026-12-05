@@ -89,4 +89,25 @@ test.describe('Console', () => {
       await expect(page.locator(`a[href="/monitors/${SEED.monitors.garage}"]`)).toHaveCount(0);
     });
   }
+
+  test('modern Filters name regex narrows the wall @route:console', async ({
+    loggedInPage: page,
+  }) => {
+    await gotoSkin(page, '/', 'modern');
+    const wall = page.getByRole('region', { name: 'Cameras' });
+    // The wall has painted from the monitors list before the filter is touched.
+    for (const id of SEED.monitors.all) {
+      await expect(wall.locator(`a[href="/monitors/${id}"]`).first()).toBeVisible();
+    }
+
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    // Legacy's Name term: a regular expression, anchored here, so
+    // "e2e-Front Door" and the rest drop and only the driveway stays.
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('^e2e-Drive');
+
+    await expect(wall.locator(`a[href="/monitors/${SEED.monitors.driveway}"]`).first()).toBeVisible();
+    for (const id of SEED.monitors.all.filter((m) => m !== SEED.monitors.driveway)) {
+      await expect(wall.locator(`a[href="/monitors/${id}"]`)).toHaveCount(0);
+    }
+  });
 });
