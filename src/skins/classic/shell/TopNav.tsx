@@ -63,11 +63,11 @@ function useNavItems(): NavItem[] {
     }));
 }
 
-/** `logState()` → the legacy nav classes (`text-success/warning/danger`). */
+/** `logState()` → the legacy nav classes `text-success/warning/danger`, in Bootstrap 4.5's colours. */
 const LOG_STATE_CLASS: Record<LogState, string> = {
-  ok: 'text-[#05c46b]',
-  alert: 'text-[#ffa801]',
-  alarm: 'text-[#ff3f34]',
+  ok: 'text-[#28a745]',
+  alert: 'text-[#ffc107]',
+  alarm: 'text-[#dc3545]',
 };
 
 export function ClassicTopNav() {

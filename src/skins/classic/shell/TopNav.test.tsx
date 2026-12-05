@@ -357,7 +357,7 @@ describe('ClassicTopNav — brand, flip and log state', () => {
     renderWithProviders(<ClassicTopNav />);
     const log = screen.getByRole('link', { name: 'Log' });
     await waitFor(() => expect(log).toHaveAttribute('data-log-state', 'alarm'));
-    expect(log).toHaveClass('text-[#ff3f34]');
+    expect(log).toHaveClass('text-[#dc3545]');
     expect(log).not.toHaveClass('text-classic-nav-link');
     expect(log).not.toHaveClass('text-classic-nav-fg');
     // Other items keep the nav link colour.
@@ -370,7 +370,7 @@ describe('ClassicTopNav — brand, flip and log state', () => {
     renderWithProviders(<ClassicTopNav />);
     const log = screen.getByRole('link', { name: 'Log' });
     await waitFor(() => expect(log).toHaveAttribute('data-log-state', 'ok'));
-    expect(log).toHaveClass('text-[#05c46b]');
+    expect(log).toHaveClass('text-[#28a745]');
     expect(log).not.toHaveClass('text-classic-nav-fg');
   });
 });
