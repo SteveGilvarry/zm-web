@@ -20,3 +20,12 @@ export function chosenChips(name: string): string[] {
   return Array.from(box.querySelectorAll('button[aria-label^="Remove "]'))
     .map((b) => b.getAttribute('aria-label')!.replace(/^Remove /, ''));
 }
+
+/**
+ * Pick one option in a `ClassicChosen mode="single"` box: open it by its
+ * accessible name and click the option by its label.
+ */
+export async function pickChosenSingle(user: UserEvent, name: string | RegExp, label: string | RegExp): Promise<void> {
+  await user.click(screen.getByRole('combobox', { name }));
+  await user.click(within(screen.getByRole('listbox', { name })).getByRole('option', { name: label }));
+}

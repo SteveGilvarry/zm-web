@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import { renderWithProviders } from '@/test/render';
+import { pickChosenSingle } from '@/test/chosen';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 
@@ -56,6 +57,7 @@ const CONFIGS = [
   { id: 3, name: 'ZM_WEB_H_REFRESH_MAIN', value: '60', type: 'integer', category: 'highband', readonly: 0 },
   { id: 4, name: 'ZM_MQTT_ENABLED', value: '0', type: 'boolean', category: 'MQTT', readonly: 0, prompt: 'Enable MQTT' },
   { id: 5, name: 'ZM_X10_HOUSE_CODE', value: 'A', type: 'string', category: 'x10', readonly: 0 },
+  { id: 6, name: 'ZM_WEB_HOMEVIEW', value: 'console', type: 'string', category: 'web', readonly: 0, prompt: 'The view to show after login' },
 ];
 
 function seed(x10 = '0') {
@@ -116,18 +118,33 @@ describe('Classic Options page', () => {
     expect(mockSearch.category).toBe('MQTT');
   });
 
+  it('draws an option with a list of choices as a Chosen single select', async () => {
+    seed();
+    const user = userEvent.setup();
+    mockSearch.category = 'web';
+    renderWithProviders(<ClassicOptionsPage />);
+    // `select.chosen` (options.php:339-355), named by the row's label.
+    const home = await screen.findByLabelText('WEB_HOMEVIEW');
+    expect(home).toBe(screen.getByRole('combobox', { name: 'WEB_HOMEVIEW' }));
+    expect(home).toHaveTextContent('Console');
+    await pickChosenSingle(user, 'WEB_HOMEVIEW', 'Events');
+    expect(screen.getByLabelText('WEB_HOMEVIEW')).toHaveTextContent('Events');
+  });
+
   it('?category=display is This Session: the hint, Save and the Skin select', async () => {
     seed();
     const user = userEvent.setup();
     mockSearch.category = 'display';
     useUiStore.setState({ skin: 'classic' });
     renderWithProviders(<ClassicOptionsPage />);
+    // `select#skin.chosen` (options.php:72).
     const select = await screen.findByLabelText('Skin');
-    expect(select).toHaveValue('classic');
+    expect(select).toBe(screen.getByRole('combobox', { name: 'Skin' }));
+    expect(select).toHaveTextContent('classic');
     expect(screen.getByText(/apply to this browser only/)).toBeInTheDocument();
     expect(screen.queryByLabelText('WEB_TITLE')).not.toBeInTheDocument();
 
-    await user.selectOptions(select, 'modern');
+    await pickChosenSingle(user, 'Skin', 'modern');
     expect(useUiStore.getState().skin).not.toBe('modern');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(useUiStore.getState().skin).toBe('modern');

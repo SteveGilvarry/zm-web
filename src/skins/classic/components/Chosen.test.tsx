@@ -16,7 +16,7 @@ const options = [
 ];
 const onChange = vi.fn();
 
-function mount(value: string[] = [], extra: Partial<Parameters<typeof ClassicChosen>[0]> = {}) {
+function mount(value: string[] = [], extra: { clearButton?: boolean } = {}) {
   return renderWithProviders(
     <ClassicChosen label="Capturing" options={options} value={value} onChange={onChange} placeholder="All" {...extra} />,
   );
@@ -164,5 +164,134 @@ describe('ClassicChosen', () => {
     expect(onChange).not.toHaveBeenCalled();
     await userEvent.keyboard('{Enter}');
     expect(onChange).toHaveBeenCalledWith(['b']);
+  });
+});
+
+describe('ClassicChosen single mode', () => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `Filter ${i + 1}` }));
+  const single = vi.fn();
+  beforeEach(() => single.mockClear());
+
+  function mountSingle(value: string | null, extra: Record<string, unknown> = {}, opts = options) {
+    return renderWithProviders(
+      <ClassicChosen mode="single" label="Use Filter" options={opts} value={value} onChange={single} placeholder="Choose Filter" {...extra} />,
+    );
+  }
+  const trigger = () => screen.getByRole('combobox', { name: 'Use Filter' });
+
+  it('shows the chosen option, or the placeholder when nothing is chosen', () => {
+    const { unmount } = mountSingle('Ondemand');
+    expect(trigger()).toHaveTextContent('On Demand');
+    expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+    unmount();
+    mountSingle(null);
+    expect(trigger()).toHaveTextContent('Choose Filter');
+  });
+
+  it('opens a list with the chosen option highlighted and picks a clicked one', async () => {
+    mountSingle('Ondemand');
+    await userEvent.click(trigger());
+    const list = screen.getByRole('listbox', { name: 'Use Filter' });
+    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual(['None', 'On Demand', 'Always']);
+    expect(within(list).getByRole('option', { name: 'On Demand' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(within(list).getByRole('option', { name: 'Always' }));
+    expect(single).toHaveBeenCalledWith('Always');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(trigger()).toHaveFocus();
+  });
+
+  it('has no search box for ten options or fewer, as Chosen\'s disable_search_threshold', async () => {
+    mountSingle(null);
+    await userEvent.click(trigger());
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    // The keyboard still walks the list from the trigger.
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(single).toHaveBeenCalledWith('Ondemand');
+  });
+
+  it('jumps to a typed match without a search box, as a native select does', async () => {
+    mountSingle(null, {}, [
+      { value: '', label: 'Choose Filter' },
+      { value: '9001', label: 'e2e-PurgeWhenFull*' },
+      { value: '9003', label: 'e2e-Recent motion' },
+    ]);
+    trigger().focus();
+    // Part of the name, not only its start, and a space inside the typed text.
+    await userEvent.keyboard('Recent m');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    await userEvent.keyboard('{Enter}');
+    expect(single).toHaveBeenCalledWith('9003');
+  });
+
+  it('searches by substring above ten options and picks with Enter', async () => {
+    mountSingle(null, {}, many);
+    await userEvent.click(trigger());
+    const search = screen.getByRole('textbox', { name: 'Search use filter' });
+    expect(search).toHaveFocus();
+    await userEvent.type(search, '11');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Filter 11']);
+    await userEvent.keyboard('{Enter}');
+    expect(single).toHaveBeenCalledWith('11');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('shows a no-results row when the search matches nothing', async () => {
+    mountSingle(null, {}, many);
+    await userEvent.click(trigger());
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search use filter' }), 'zz');
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(screen.getByText('No results match "zz"')).toBeInTheDocument();
+  });
+
+  it('opens from the keyboard and closes on Escape without changing the value', async () => {
+    mountSingle('None');
+    trigger().focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(single).not.toHaveBeenCalled();
+    expect(trigger()).toHaveFocus();
+  });
+
+  it('does not report a change when the chosen option is picked again', async () => {
+    mountSingle('None');
+    await userEvent.click(trigger());
+    await userEvent.click(screen.getByRole('option', { name: 'None' }));
+    expect(single).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('closes on a click outside', async () => {
+    mountSingle(null, {}, many);
+    await userEvent.click(trigger());
+    await userEvent.click(document.body);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('clears with the × when deselect is allowed, and has no × otherwise', async () => {
+    const { unmount } = mountSingle('Always');
+    expect(screen.queryByRole('button', { name: 'Clear use filter' })).not.toBeInTheDocument();
+    unmount();
+    mountSingle('Always', { allowDeselect: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Clear use filter' }));
+    expect(single).toHaveBeenCalledWith(null);
+  });
+
+  it('does not open when disabled', async () => {
+    mountSingle(null, { disabled: true });
+    expect(trigger()).toBeDisabled();
+    await userEvent.click(trigger());
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('is named by a label pointing at its id', () => {
+    renderWithProviders(
+      <>
+        <label htmlFor="pick">Pick one</label>
+        <ClassicChosen mode="single" id="pick" label="Pick one" options={options} value={null} onChange={single} />
+      </>,
+    );
+    expect(screen.getByLabelText('Pick one')).toBe(screen.getByRole('combobox', { name: 'Pick one' }));
   });
 });

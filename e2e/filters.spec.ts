@@ -218,6 +218,31 @@ test.describe('Filters — legacy format, actions and preview', () => {
 });
 
 /**
+ * Legacy's Use Filter is a Chosen single select: type part of a name and
+ * press Enter. Above ten filters the drop has a search field; at ten or
+ * fewer (the seeded box) typing on the box jumps to the match instead.
+ * Either way the same keys load the filter.
+ */
+test.describe('Filters — classic Use Filter', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  test('classic Use Filter is a searchable single select @route:filters', async ({ loggedInPage: page }) => {
+    await gotoSkin(page, '/filters', 'classic');
+    const box = page.getByRole('combobox', { name: 'Use Filter', exact: true });
+    await box.click();
+    // The saved filters have loaded once the seeded one is in the drop.
+    await expect(
+      page.getByRole('listbox', { name: 'Use Filter', exact: true }).locator(`[data-value="${SEED.filters.recentMotion}"]`),
+    ).toBeVisible();
+    await page.keyboard.type('Recent');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox', { name: 'Use Filter', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: /^name$/i })).toHaveValue('e2e-Recent motion');
+    await expect(box).toContainText('e2e-Recent motion');
+  });
+});
+
+/**
  * Modern lists saved filters as buttons down the side; classic uses the
  * legacy `Use Filter` select at the top. Same state either way.
  */
@@ -229,9 +254,11 @@ async function openSeededFilter(
   opts: { expectConditions?: boolean } = {},
 ) {
   if (skin === 'classic') {
-    // Select by value: the option labels carry legacy suffixes ("*" for a
-    // background filter, "&" for a concurrent one).
-    await page.getByLabel(/^use filter/i).selectOption(String(id));
+    // A Chosen single select, as legacy's. Pick by value: the option labels
+    // carry legacy suffixes ("*" for a background filter, "&" for a
+    // concurrent one) and an id prefix when ZM_WEB_ID_ON_FILTER is on.
+    await page.getByRole('combobox', { name: 'Use Filter', exact: true }).click();
+    await page.getByRole('listbox', { name: 'Use Filter', exact: true }).locator(`[data-value="${id}"]`).click();
   } else {
     await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
   }

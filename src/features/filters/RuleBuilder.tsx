@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
@@ -29,6 +30,21 @@ interface RuleBuilderProps {
   onChange: (q: FilterQuery) => void;
   /** `classic` leaves the first row's conjunction cell blank, as legacy does. */
   variant?: 'modern' | 'classic';
+  /**
+   * Draws the multi-value cells (Tags, Group) in the skin's own widget.
+   * Without it they are native `<select multiple>` boxes.
+   */
+  renderMultiSelect?: (props: MultiSelectSlotProps) => ReactNode;
+}
+
+/** What {@link RuleBuilderProps.renderMultiSelect} is handed. */
+export interface MultiSelectSlotProps {
+  label: string;
+  /** Shown when nothing is picked; legacy's `data-placeholder`. */
+  placeholder?: string;
+  options: Array<{ value: string; label: string }>;
+  value: string[];
+  onChange: (next: string[]) => void;
 }
 
 /**
@@ -48,7 +64,7 @@ function bracketChoices(termCount: number, current: number): number[] {
  * preview cannot model sit under their own group so the operator knows
  * "List matches" will be best-effort for them (the daemon still honours them).
  */
-export function RuleBuilder({ query, monitors, storage, onChange, variant = 'modern' }: RuleBuilderProps) {
+export function RuleBuilder({ query, monitors, storage, onChange, variant = 'modern', renderMultiSelect }: RuleBuilderProps) {
   const { t } = useTranslation();
   const attrLabels = useFilterAttrLabels();
   const opLabels = useFilterOpLabels();
@@ -162,6 +178,7 @@ export function RuleBuilder({ query, monitors, storage, onChange, variant = 'mod
               monitors={monitors}
               storage={storage}
               onChange={(val) => updateTerm(i, { val })}
+              renderMultiSelect={renderMultiSelect}
             />
 
             {showBrackets ? (
@@ -206,13 +223,14 @@ export function RuleBuilder({ query, monitors, storage, onChange, variant = 'mod
 }
 
 function ValueInput({
-  term, kind, monitors, storage, onChange,
+  term, kind, monitors, storage, onChange, renderMultiSelect,
 }: {
   term: FilterTerm;
   kind: FilterAttrKind;
   monitors: Monitor[];
   storage: ZmStorage[];
   onChange: (v: string) => void;
+  renderMultiSelect?: RuleBuilderProps['renderMultiSelect'];
 }) {
   const { t } = useTranslation();
   const weekdays = useWeekdayLabels();
@@ -230,8 +248,8 @@ function ValueInput({
       </select>
     );
   }
-  if (kind === 'tags') return <TagsValue value={value} label={label} cls={cls} onChange={onChange} />;
-  if (kind === 'group') return <GroupValue value={value} label={label} cls={cls} onChange={onChange} />;
+  if (kind === 'tags') return <TagsValue value={value} label={label} cls={cls} onChange={onChange} renderMultiSelect={renderMultiSelect} />;
+  if (kind === 'group') return <GroupValue value={value} label={label} cls={cls} onChange={onChange} renderMultiSelect={renderMultiSelect} />;
   if (kind === 'zone') return <ZoneValue value={value} label={label} cls={cls} monitors={monitors} onChange={onChange} />;
   if (kind === 'state') return <StateValue value={value} label={label} cls={cls} onChange={onChange} />;
   if (kind === 'server') return <ServerValue value={value} label={label} cls={cls} onChange={onChange} />;
@@ -368,9 +386,11 @@ interface ValueCellProps {
   onChange: (v: string) => void;
 }
 
+type MultiCellProps = ValueCellProps & { renderMultiSelect?: RuleBuilderProps['renderMultiSelect'] };
+
 const LOOKUP_PAGE = { page_size: 500 } as const;
 
-function TagsValue({ value, label, cls, onChange }: ValueCellProps) {
+function TagsValue({ value, label, cls, onChange, renderMultiSelect }: MultiCellProps) {
   const { t } = useTranslation();
   const { data } = useQuery({
     queryKey: ['filters', 'lookup', 'tags'],
@@ -385,14 +405,26 @@ function TagsValue({ value, label, cls, onChange }: ValueCellProps) {
   // Filter.pm:330); one tag is a bare id, which legacy's editor reads back
   // with `json_decode` (Filter.php:1092). No Tag / Any Tag only work as the
   // whole value (FilterTerm.php:468), so a sentinel is kept on its own.
+  const pickTags = (next: string[]) => onChange(exclusivePick(selected, next, [TAG_NONE, TAG_ANY]).join(','));
+  if (renderMultiSelect) {
+    return renderMultiSelect({
+      label,
+      placeholder: t('All Tags'),
+      options: [
+        { value: TAG_NONE, label: t('No Tag') },
+        { value: TAG_ANY, label: t('Any Tag') },
+        ...tags.map((tag) => ({ value: String(tag.id), label: tag.name })),
+      ],
+      value: selected,
+      onChange: pickTags,
+    });
+  }
   return (
     <select
       multiple
       aria-label={label}
       value={selected}
-      onChange={(e) => onChange(
-        exclusivePick(selected, Array.from(e.target.selectedOptions, (o) => o.value), [TAG_NONE, TAG_ANY]).join(','),
-      )}
+      onChange={(e) => pickTags(Array.from(e.target.selectedOptions, (o) => o.value))}
       className={clsx(cls, 'h-20')}
     >
       <option value={TAG_NONE}>{t('No Tag')}</option>
@@ -404,7 +436,7 @@ function TagsValue({ value, label, cls, onChange }: ValueCellProps) {
   );
 }
 
-function GroupValue({ value, label, cls, onChange }: ValueCellProps) {
+function GroupValue({ value, label, cls, onChange, renderMultiSelect }: MultiCellProps) {
   const { t } = useTranslation();
   const { data } = useQuery({
     queryKey: ['filters', 'lookup', 'groups'],
@@ -414,6 +446,15 @@ function GroupValue({ value, label, cls, onChange }: ValueCellProps) {
   // Legacy's Group value is a multi-select read with `decode_multi`
   // (Filter.php:1307) and split on commas by both executors, so several
   // groups travel as a comma list; empty means "All Groups".
+  if (renderMultiSelect) {
+    return renderMultiSelect({
+      label,
+      placeholder: t('All Groups'),
+      options: (data?.items ?? []).map((g) => ({ value: String(g.id), label: g.name })),
+      value: splitTagIds(value),
+      onChange: (next) => onChange(next.join(',')),
+    });
+  }
   return (
     <select
       multiple

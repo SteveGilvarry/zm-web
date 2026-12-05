@@ -22,7 +22,6 @@ import { useCanGoBack } from '@/features/nav/useCanGoBack';
 import { useUiStore } from '@/stores/ui';
 import { ClassicButton, ClassicClearableInput, ClassicFilterField, ClassicPager } from '@/skins/classic/components/events/primitives';
 import { ClassicChosen } from '@/skins/classic/components/Chosen';
-import { classicSelect } from '@/skins/classic/components/events/styles';
 
 /**
  * Events list — classic skin, laid out like legacy `?view=events`: the
@@ -201,9 +200,16 @@ export default function ClassicEventsListPage() {
               />
             </ClassicFilterField>
             <ClassicFilterField label={<>{t('Archive Status')} <span className="text-zinc-500">=</span></>} htmlFor="ev-archived">
-              <select id="ev-archived" value={s.archivedFilter} onChange={(e) => s.setArchivedFilter(e.target.value as ArchivedFilter)} className={clsx(classicSelect, 'w-36')}>
-                {archivedOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              {/* Legacy: `chosen chosen-auto-width` (Filter.php:1448). */}
+              <ClassicChosen
+                mode="single"
+                id="ev-archived"
+                label={t('Archive Status')}
+                value={s.archivedFilter}
+                onChange={(v) => s.setArchivedFilter((v ?? 'all') as ArchivedFilter)}
+                options={archivedOptions}
+                className="w-36"
+              />
             </ClassicFilterField>
           </div>
 

@@ -133,6 +133,33 @@ describe('TypedConfigInput — widget selection', () => {
     expect(opts).toEqual(expect.arrayContaining(['hashed', 'plain', 'none']));
   });
 
+  it('hands a choice list to renderSelect, but keeps legacy\'s radios for three or fewer', () => {
+    const slot = vi.fn(() => <span data-testid="slot" />);
+    const { unmount } = render(
+      <TypedConfigInput
+        id="ZM_LOG_LEVEL_SYSLOG"
+        config={cfg({ type: 'string', hint: 'a|b|c|d' })}
+        value="b"
+        onChange={() => {}}
+        variant="legacy"
+        disabled
+        renderSelect={slot}
+      />,
+    );
+    expect(screen.getByTestId('slot')).toBeInTheDocument();
+    expect(slot).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'ZM_LOG_LEVEL_SYSLOG', value: 'b', disabled: true,
+      options: [{ value: 'a', label: 'a' }, { value: 'b', label: 'b' }, { value: 'c', label: 'c' }, { value: 'd', label: 'd' }],
+    }));
+    unmount();
+    slot.mockClear();
+    render(
+      <TypedConfigInput config={cfg({ type: 'string', hint: 'a|b' })} value="a" onChange={() => {}} variant="legacy" renderSelect={slot} />,
+    );
+    expect(slot).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+  });
+
   it('renders text input for type=string when hint is not enum-shaped', () => {
     const { container } = render(
       <TypedConfigInput config={cfg({ type: 'string', hint: 'string' })} value="abc" onChange={() => {}} />,

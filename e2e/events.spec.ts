@@ -37,8 +37,11 @@ const UI = {
     },
     sortByDuration: (p: Page) => p.getByRole('button', { name: /^duration/i }),
     perPage: (p: Page) => p.getByLabel(/rows per page/i).first(),
-    archivedOnly: async (p: Page) =>
-      p.getByLabel('Archive Status =', { exact: true }).selectOption({ label: 'Archived Only' }),
+    // Legacy's Archive Status is a Chosen single select.
+    archivedOnly: async (p: Page) => {
+      await p.getByRole('combobox', { name: 'Archive Status', exact: true }).click();
+      await p.getByRole('option', { name: 'Archived Only', exact: true }).click();
+    },
   },
 } satisfies Record<Skin, unknown>;
 

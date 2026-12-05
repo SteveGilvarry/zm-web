@@ -30,7 +30,8 @@ test.describe('Settings — options', () => {
         // Classic opens on System, as legacy does; the skin is on This Session.
         await expect(page.getByRole('form', { name: 'Options' })).toBeVisible();
         await page.getByRole('button', { name: 'This Session', exact: true }).click();
-        await expect(page.getByLabel('Skin', { exact: true })).toHaveValue('classic');
+        // A Chosen single select (`select#skin.chosen`), showing the choice as text.
+        await expect(page.getByRole('combobox', { name: 'Skin', exact: true })).toHaveText('classic');
       }
 
       // The seeded ZM_E2E_* config rows are reachable from the category rail.

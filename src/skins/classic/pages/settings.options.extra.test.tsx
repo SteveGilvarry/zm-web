@@ -170,7 +170,7 @@ describe('ClassicSettingsOptionsPage — extra paths', () => {
     expect(screen.getByLabelText('OPT_USE_AUTH')).not.toBeChecked();
   });
 
-  it('draws radios for a choice of three or fewer and a select above that', async () => {
+  it('draws radios for a choice of three or fewer and a Chosen select above that', async () => {
     seed([
       { id: 4, name: 'ZM_AUTH_TYPE', value: 'builtin', type: 'string', category: 'system', readonly: 0, private: 0, hint: 'builtin|remote', prompt: 'What is used to authenticate' },
       { id: 5, name: 'ZM_LOG_LEVEL', value: 'info', type: 'string', category: 'system', readonly: 0, private: 0, hint: 'debug|info|warning|error', prompt: 'Log level' },
@@ -182,7 +182,9 @@ describe('ClassicSettingsOptionsPage — extra paths', () => {
     expect(within(group).getByRole('radio', { name: 'builtin' })).toBeChecked();
     await user.click(within(group).getByRole('radio', { name: 'remote' }));
     expect(within(group).getByRole('radio', { name: 'remote' })).toBeChecked();
-    expect(screen.getByLabelText('LOG_LEVEL').tagName).toBe('SELECT');
+    // `select.chosen` (options.php:353).
+    expect(screen.getByLabelText('LOG_LEVEL')).toBe(screen.getByRole('combobox', { name: 'LOG_LEVEL' }));
+    expect(screen.getByLabelText('LOG_LEVEL')).toHaveTextContent('info');
   });
 
   it('opens the help text from the "(?)" link', async () => {

@@ -49,7 +49,8 @@ test.describe('Skin switching', () => {
     await page.goto('/settings');
     await page.getByRole('button', { name: 'This Session', exact: true }).click();
     const session = page.getByRole('form', { name: 'This Session' });
-    await session.getByLabel('Skin', { exact: true }).selectOption('modern');
+    await session.getByRole('combobox', { name: 'Skin', exact: true }).click();
+    await session.getByRole('option', { name: 'modern', exact: true }).click();
     await session.getByRole('button', { name: /^save$/i }).click();
 
     // Modern shell remounts: the sidebar comes back.
