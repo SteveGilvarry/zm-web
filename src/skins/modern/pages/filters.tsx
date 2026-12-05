@@ -17,6 +17,7 @@ import { MatchesPreview } from '@/features/filters/MatchesPreview';
 import { ModernFilterLogPanel } from '../components/FilterLogPanel';
 import { useFilterSortFieldLabels } from '@/features/filters/labels';
 import { useFiltersPage, type FlagKey } from '@/features/filters/useFiltersPage';
+import { limitFromInput } from '@/features/filters/validate';
 import type { ZmStorage } from '@/types';
 import { useDocumentTitle } from '../layouts/useDocumentTitle';
 
@@ -253,7 +254,7 @@ export default function FiltersPage() {
                             type="number"
                             min={0}
                             value={draftQuery.limit ?? '0'}
-                            onChange={(e) => setDraftQuery({ ...draftQuery, limit: e.target.value.replace(/[^\d]/g, '') || '0' })}
+                            onChange={(e) => setDraftQuery({ ...draftQuery, limit: limitFromInput(e.target.value) })}
                             className={clsx(input, 'w-20 font-mono')}
                           />
                           <span className="text-fg-dim">{t('results (0 = all)')}</span>

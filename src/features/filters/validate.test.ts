@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateDraft } from './validate';
+import { limitFromInput, validateDraft } from './validate';
 import { FILTER_FLAG_DEFAULTS, type FilterColumns, type FilterQuery, type FilterTerm } from '@/api/filters';
 
 const t = (s: string) => s;
@@ -101,5 +101,19 @@ describe('validateDraft — confirms and notices follow legacy’s else-if chain
     const v = validateDraft(q([{ attr: 'Cause', op: '=', val: '' }]), cols({ auto_delete: 1 }), t);
     expect(v.errors).toHaveLength(1);
     expect(v.confirms).toHaveLength(1);
+  });
+});
+
+describe('limitFromInput', () => {
+  it('drops the leading zero a cleared box snaps back to', () => {
+    expect(limitFromInput('025')).toBe('25');
+    expect(limitFromInput('0050')).toBe('50');
+  });
+
+  it('keeps digits only and falls back to 0 (all)', () => {
+    expect(limitFromInput('')).toBe('0');
+    expect(limitFromInput('000')).toBe('0');
+    expect(limitFromInput('1e2')).toBe('12');
+    expect(limitFromInput('100')).toBe('100');
   });
 });

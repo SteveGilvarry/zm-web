@@ -11,6 +11,7 @@ import { RuleBuilder } from '@/features/filters/RuleBuilder';
 import { MatchesPreview } from '@/features/filters/MatchesPreview';
 import { useFilterSortFieldLabels } from '@/features/filters/labels';
 import { useFiltersPage, type FlagKey } from '@/features/filters/useFiltersPage';
+import { limitFromInput } from '@/features/filters/validate';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
 import { classicInput, classicSelect } from '../components/events/styles';
 import { ClassicFilterLogPanel } from '../components/FilterLogPanel';
@@ -135,7 +136,7 @@ export default function ClassicFiltersPage() {
                       <option value="1">{t('Yes')}</option>
                     </select>
                     <label htmlFor="filter-limit">{t('Limit to first')}</label>
-                    <input id="filter-limit" type="number" min={0} value={draftQuery.limit ?? '0'} onChange={(e) => setDraftQuery({ ...draftQuery, limit: e.target.value.replace(/[^\d]/g, '') || '0' })} className={clsx(classicInput, 'w-24')} />
+                    <input id="filter-limit" type="number" min={0} value={draftQuery.limit ?? '0'} onChange={(e) => setDraftQuery({ ...draftQuery, limit: limitFromInput(e.target.value) })} className={clsx(classicInput, 'w-24')} />
                     <span>{t('results only')}</span>
                   </div>
                 </>
