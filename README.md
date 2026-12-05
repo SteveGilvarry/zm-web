@@ -81,7 +81,7 @@ REST backend — and it doesn't force a redesign on operators who don't want one
 - ⚡ **Fast & live** — WebRTC and HLS streaming, live thumbnails, snappy navigation.
 - 🧩 **Heading for full parity** — every legacy page has a home (events, montage, filters, logs, reports, audit, settings), measured at ≈42% functional parity on 2026-08-21. The plan to 1.0 is in [`docs/PRODUCTION-READINESS-PLAN.md`](docs/PRODUCTION-READINESS-PLAN.md).
 - 🔒 **Auth-aware** — JWT auth, token-scoped media, capability-gated controls (PTZ, system start/stop).
-- 🧪 **Tested** — Vitest unit suite + Playwright e2e across Chromium and WebKit.
+- 🧪 **Tested** — Vitest unit suite + Playwright e2e across Chromium, Firefox, WebKit and Android Chrome.
 
 ---
 

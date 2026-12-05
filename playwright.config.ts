@@ -16,10 +16,11 @@ import { defineConfig, devices } from '@playwright/test';
  *          fast if the stack is down. Workers > 1: specs must not rely on
  *          shared mutable state — see `scratchEvent` / `scratchMonitor`.
  *
- * Three projects. `chromium` and `webkit` run the desktop suite (Safari's
- * rotation metadata handling in particular keeps biting us); `mobile` runs
- * only `mobile.spec.ts` at 390x844 on an iPhone 13 profile, which is tier 7
- * of docs/PRODUCTION-READINESS-PLAN.md.
+ * Five projects. `chromium`, `firefox` and `webkit` run the desktop suite
+ * (Safari's rotation metadata handling in particular keeps biting us);
+ * `mobile` runs only `mobile.spec.ts` at 390x844 on an iPhone 13 profile,
+ * which is tier 7 of docs/PRODUCTION-READINESS-PLAN.md, and `mobile-chrome`
+ * runs the same spec on a Pixel 7 profile (Android Chrome).
  */
 const seeded = process.env.E2E_MODE === 'seeded';
 
@@ -67,6 +68,11 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
+      name: 'firefox',
+      testIgnore: MOBILE_SPEC,
+      use: { ...devices['Desktop Firefox'] },
+    },
+    {
       name: 'webkit',
       testIgnore: MOBILE_SPEC,
       use: { ...devices['Desktop Safari'] },
@@ -77,6 +83,12 @@ export default defineConfig({
       // iPhone 13: 390x844, touch, mobile user agent. Pinned explicitly so a
       // Playwright device-descriptor change cannot quietly move the target.
       use: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } },
+    },
+    {
+      name: 'mobile-chrome',
+      testMatch: MOBILE_SPEC,
+      // Pixel 7: Android Chrome on Chromium, touch, mobile user agent.
+      use: { ...devices['Pixel 7'] },
     },
   ],
 

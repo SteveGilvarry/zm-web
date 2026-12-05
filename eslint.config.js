@@ -34,4 +34,15 @@ export default defineConfig([
       'react-refresh/only-export-components': 'off',
     },
   },
+  {
+    // A skip with no condition or no reason hides a test on every engine
+    // and leaves no record of why.
+    files: ['e2e/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.object.name='test'][callee.property.name=/^(skip|fixme)$/][arguments.length<2]",
+        message: 'Give test.skip a condition and a reason that names the engine bug or the product decision.',
+      }],
+    },
+  },
 ])
