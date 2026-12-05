@@ -11,7 +11,7 @@ import { RequirePerm } from '@/features/auth/RequirePerm';
 import { usePerms } from '@/features/auth/usePerms';
 import type { Monitor } from '@/types';
 import {
-  useMonitorTabs, visibleFields, isFieldLocked,
+  useMonitorTabs, visibleFields, isFieldLocked, editLinkId,
   type FieldDef, type TabDef, type FieldValue, type FieldErrors, type FieldContext,
 } from './fields';
 import { MonitorActionsPanel } from './MonitorActionsPanel';
@@ -414,6 +414,7 @@ function FieldRow({ field, monitorId, draft, value, stored, isDirty, error, onCh
   const locked = isFieldLocked(field, can);
   const span = field.span === 2 ? 'col-span-2' : 'col-span-2 md:col-span-1';
   const diagnostic = field.diagnostic?.(draft);
+  const editId = editLinkId(value);
 
   return (
     <div className={span}>
@@ -433,10 +434,23 @@ function FieldRow({ field, monitorId, draft, value, stored, isDirty, error, onCh
             aria-label={t('Changed')}
           />
         )}
+        {field.editLink && editId != null && (
+          <Link
+            to={field.editLink.to}
+            search={{ id: editId }}
+            className="ms-auto inline-flex items-center gap-1 text-xs text-accent hover:underline"
+          >
+            {field.editLink.label}
+            <ExternalLink size={10} />
+          </Link>
+        )}
         {field.link && (
           <Link
             to={field.link.to}
-            className="ms-auto inline-flex items-center gap-1 text-xs text-accent hover:underline"
+            className={clsx(
+              'inline-flex items-center gap-1 text-xs text-accent hover:underline',
+              !(field.editLink && editId != null) && 'ms-auto',
+            )}
           >
             {field.link.label}
             <ExternalLink size={10} />

@@ -159,13 +159,15 @@ export function FieldInput({
   }
 
   if (field.kind === 'checkbox') {
+    const disabled = field.disabledIf?.(draft) ?? false;
     return (
       <input
         type="checkbox"
-        checked={Number(value) === 1}
+        checked={!disabled && Number(value) === 1}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked ? 1 : 0)}
         aria-label={field.label}
-        className="accent-accent h-4 w-4 cursor-pointer"
+        className="accent-accent h-4 w-4 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
       />
     );
   }

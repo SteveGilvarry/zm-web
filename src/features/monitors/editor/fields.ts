@@ -125,6 +125,13 @@ export interface FieldDef {
   /** A link rendered beside the label (legacy "LIST" button next to Control type). */
   link?: { to: string; label: string };
   /**
+   * A link to the record the field's value names, as `to?id=<value>`
+   * (legacy "Edit" beside Control Type). Offered only while a value is set.
+   */
+  editLink?: { to: '/settings/ptz-controls'; label: string };
+  /** Permission needed to see `link` and `editLink` (legacy shows Edit and List only with Control edit). */
+  linksRequire?: { feature: PermFeature; level: PermLevel };
+  /**
    * Shown only when this returns true, on top of `show`. Gets the draft
    * and the stored values (legacy hides the secondary-source selects until
    * a second path exists, the Janus extras until Janus is on, …).
@@ -138,6 +145,11 @@ export interface FieldDef {
   optionShown?: (value: string | number, draft: Record<string, FieldValue>) => boolean;
   /** A note under the input computed from the draft (legacy's encoder-parameter lint). */
   diagnostic?: (draft: Record<string, FieldValue>) => string | null;
+  /**
+   * The input is greyed out for the current draft and shows as cleared
+   * (legacy greys the Go2RTC back channel box unless Device Class is Camera).
+   */
+  disabledIf?: (draft: Record<string, FieldValue>) => boolean;
   /** Option values greyed out for the current draft (legacy filters Encoder by Output Codec). */
   disabledOption?: (value: string | number, draft: Record<string, FieldValue>) => boolean;
   /** Unit text after the input (legacy "seconds", "frames"). */
@@ -836,6 +848,7 @@ export function buildTabs(t: Translate): TabDef[] {
           help: t('Master switch — when off, all PTZ inputs on this monitor are disabled.') },
         { kind: 'control-select', key: 'control_id',        label: t('Control type'), span: 2,
           link: { to: '/settings/ptz-controls', label: t('List') },
+          editLink: { to: '/settings/ptz-controls', label: t('Edit') },
           help: t('PTZ driver template from the Controls catalogue (Pelco-D, Hikvision, ONVIF …).') },
         { kind: 'text',           key: 'control_device',    label: t('Control device'),
           placeholder: 'Profile_1',
@@ -1040,6 +1053,12 @@ export function visibleTabs(
 /** True for a non-empty value: a second path is set, a toggle is on. */
 export function isSet(v: FieldValue | undefined): boolean {
   return v != null && String(v).trim() !== '' && String(v) !== '0';
+}
+
+/** The id an {@link FieldDef.editLink} opens: the field's value when it names a record, else null. */
+export function editLinkId(value: FieldValue | undefined): number | null {
+  const n = Number(value);
+  return value != null && value !== '' && Number.isInteger(n) && n > 0 ? n : null;
 }
 
 /** True when the signed-in user may not change `f` (see {@link FieldDef.requires}). */

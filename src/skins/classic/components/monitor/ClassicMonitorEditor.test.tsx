@@ -38,7 +38,9 @@ afterAll(() => { server.close(); useAuthStore.getState().clearAuth(); });
 const navigate = vi.fn();
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
-  Link: ({ children, to }: { children: React.ReactNode; to?: string }) => <a href={to}>{children}</a>,
+  Link: ({ children, to, search, ...rest }: { children: React.ReactNode; to?: string; search?: Record<string, unknown> } & Record<string, unknown>) => (
+    <a href={search ? `${to}?${new URLSearchParams(search as Record<string, string>)}` : to} {...rest}>{children}</a>
+  ),
 }));
 
 const { ClassicMonitorEditor } = await import('./ClassicMonitorEditor');
@@ -222,6 +224,67 @@ describe('ClassicMonitorEditor', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Disable Go2RTC audio backchannel' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(getPatch()).toEqual({ go2rtc_enabled: 1, go2rtc_disable_back_channel: 1 }));
+  });
+
+  it('Viewing: the back channel box is greyed out and clear unless Device Class is Camera (monitor.js manageGo2RTCDisableBackChannel)', async () => {
+    const user = userEvent.setup();
+    const getPatch = capturePatch();
+    renderWithProviders(
+      <ClassicMonitorEditor monitor={{ ...monitor, device_class: 'Speaker', go2rtc_enabled: 1, go2rtc_disable_back_channel: 1 } as Monitor} onClose={() => {}} />,
+    );
+    await user.click(tab('Viewing'));
+    const box = screen.getByRole('checkbox', { name: 'Disable Go2RTC audio backchannel' });
+    expect(box).toBeDisabled();
+    expect(box).not.toBeChecked();
+    // Legacy changeDeviceClass: picking Camera enables the box and ticks it.
+    await user.click(tab('General'));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Device Class' }), 'Camera');
+    await user.click(tab('Viewing'));
+    expect(screen.getByRole('checkbox', { name: 'Disable Go2RTC audio backchannel' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Disable Go2RTC audio backchannel' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(getPatch()).toEqual({ device_class: 'Camera' }));
+  });
+
+  it('the header links to this monitor\'s events (calendar button, monitor.php:490)', () => {
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events?monitor_id=2');
+  });
+
+  it('no events link on a new monitor or for a user without Events view', () => {
+    const { unmount } = renderWithProviders(
+      <ClassicMonitorEditor seed={{ values: { name: 'Monitor-9' } as never }} onClose={() => {}} />,
+    );
+    expect(screen.queryByRole('link', { name: 'Events' })).toBeNull();
+    unmount();
+    useAuthStore.setState({ user: { iat: 0, exp: 0, user: 'op', perms: { monitors: 'Edit', events: 'None' } } });
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    expect(screen.queryByRole('link', { name: 'Events' })).toBeNull();
+    useAuthStore.setState({ user: { iat: 0, exp: 0, user: 'admin' } });
+  });
+
+  it('Control: Edit beside Control Type opens that control profile; greyed out with none chosen', async () => {
+    const user = userEvent.setup();
+    server.use(http.get('/api/v3/controls', () => HttpResponse.json(page([{ id: 5, name: 'ONVIF', type: 'Ffmpeg', protocol: 'onvif' }]))));
+    const { unmount } = renderWithProviders(<ClassicMonitorEditor monitor={{ ...monitor, control_id: 5 } as Monitor} onClose={() => {}} />);
+    await user.click(tab('Control'));
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/settings/ptz-controls?id=5');
+    expect(screen.getByRole('link', { name: 'List' })).toHaveAttribute('href', '/settings/ptz-controls');
+    unmount();
+    renderWithProviders(<ClassicMonitorEditor monitor={{ ...monitor, control_id: null } as Monitor} onClose={() => {}} />);
+    await user.click(tab('Control'));
+    expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+  });
+
+  it('Control: Edit and List need Control edit, as in monitor.php', async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({ user: { iat: 0, exp: 0, user: 'op', perms: { monitors: 'Edit', control: 'View' } } });
+    renderWithProviders(<ClassicMonitorEditor monitor={{ ...monitor, control_id: 5 } as Monitor} onClose={() => {}} />);
+    await user.click(tab('Control'));
+    expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'List' })).toBeNull();
+    useAuthStore.setState({ user: { iat: 0, exp: 0, user: 'admin' } });
   });
 
   it('indents child groups in the Groups box, as monitor.php:661 does', async () => {

@@ -361,6 +361,11 @@ export function useMonitorEditor({
       if (PLAYER_SERVER_KEYS.includes(key) && next.default_player && !playerOffered(String(next.default_player), next)) {
         next.default_player = '';
       }
+      // Legacy `changeDeviceClass`: a camera starts with the Go2RTC back channel
+      // disabled; anything else has none to disable.
+      if (key === 'device_class' && value !== d.device_class) {
+        next.go2rtc_disable_back_channel = value === 'Camera' ? 1 : 0;
+      }
       // Legacy `buffer_setting_oninput`: Pre Event Count may not exceed a set Maximum Image Buffer Size.
       if (key === 'pre_event_count' || key === 'max_image_buffer_count') {
         const max = Number(next.max_image_buffer_count) || 0;

@@ -548,6 +548,21 @@ describe('MonitorEditor — General relationships', () => {
     expect(screen.getByRole('link', { name: /list/i })).toHaveAttribute('href', '/settings/ptz-controls');
   });
 
+  it('Control type has a direct Edit link to the chosen control profile beside List', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MonitorEditor monitor={{ ...monitor, control_id: 7 }} onClose={() => {}} />);
+    await user.click(screen.getByRole('button', { name: /^control$/i }));
+    expect(screen.getByRole('link', { name: /^edit/i })).toHaveAttribute('href', '/settings/ptz-controls?id=7');
+  });
+
+  it('Control type offers no Edit link while no profile is chosen', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MonitorEditor monitor={{ ...monitor, control_id: null }} onClose={() => {}} />);
+    await user.click(screen.getByRole('button', { name: /^control$/i }));
+    expect(screen.getByRole('link', { name: /list/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^edit/i })).toBeNull();
+  });
+
   it('group membership diffs into attach + detach calls on save', async () => {
     const user = userEvent.setup();
     const attached: unknown[] = [];
