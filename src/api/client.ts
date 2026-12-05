@@ -2,7 +2,7 @@ import { useAuthStore } from '@/stores/auth';
 import type { ApiError } from '@/types';
 import i18next from '@/i18n';
 
-import { API_BASE } from '@/api/base';
+import { API_BASE, discardBody } from '@/api/base';
 
 /**
  * What went wrong, coarsely, so UI can pick the right message:
@@ -274,6 +274,8 @@ async function authedFetch(url: string, init: RequestInit): Promise<Response> {
   const newToken = await useAuthStore.getState().refresh();
   if (!newToken) return response; // refresh failed; let caller handle the 401
 
+  // The 401 is replaced, so nothing else will read it (see discardBody).
+  await discardBody(response);
   response = await networkFetch(url, initWithAuth());
   return response;
 }

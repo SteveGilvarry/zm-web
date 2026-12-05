@@ -24,6 +24,7 @@ import { configListHandler } from '@/test/msw/handlers';
 import { makeMonitor, makePtzCapabilities } from '@/test/fixtures';
 import { useToastStore } from '@/components/common/toastStore';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
+import { watchUnreadBodies } from '@/test/unreadBodies';
 import type { StreamConnectionState } from '@/types';
 
 const { streamCalls, stream } = vi.hoisted(() => ({
@@ -394,6 +395,28 @@ describe('modern Watch page', () => {
     await findWatch('Front Door');
     await user.click(screen.getByRole('button', { name: /Download Image/ }));
     expect(await screen.findByText('Snapshot unavailable (503)')).toBeInTheDocument();
+  });
+
+  // An unread no-store response never finishes loading in Chrome; see
+  // watchUnreadBodies.
+  it('reads the body of a failed snapshot download', async () => {
+    server.use(
+      http.get('/api/v3/monitors/:id/snapshot', () =>
+        HttpResponse.json({ error_message: 'capture is starting' }, { status: 503 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    const watch = watchUnreadBodies();
+    try {
+      await user.click(screen.getByRole('button', { name: /Download Image/ }));
+      expect(await screen.findByText('Snapshot unavailable (503)')).toBeInTheDocument();
+      expect(watch.calls()).toContain('/api/v3/monitors/1/snapshot');
+      expect((await watch.unread()).filter((r) => r.includes('/snapshot'))).toEqual([]);
+    } finally {
+      watch.restore();
+    }
   });
 
   /* ----- alarm ---------------------------------------------------------- */

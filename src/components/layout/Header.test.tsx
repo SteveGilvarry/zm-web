@@ -3,6 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import { renderWithProviders } from '@/test/render';
+import { watchUnreadBodies } from '@/test/unreadBodies';
 import { useAuthStore } from '@/stores/auth';
 import type { UserClaims } from '@/types';
 
@@ -97,6 +98,21 @@ describe('Header — connection indicator', () => {
     );
     renderWithProviders(<Header />);
     await waitFor(() => expect(screen.getByText(/disconnected/i)).toBeInTheDocument());
+  });
+
+  // An unread no-store response never finishes loading in Chrome, which kept
+  // every signed-in page from reaching network idle; see watchUnreadBodies.
+  it('reads the health_check body it only checks `ok` on', async () => {
+    const watch = watchUnreadBodies();
+    try {
+      renderWithProviders(<Header />);
+      await waitFor(() => expect(screen.getByText(/v1\.36\.34/)).toBeInTheDocument());
+      await waitFor(async () => expect(await watch.unread()).toEqual([]));
+      const calls = watch.calls();
+      expect(calls).toContain('/api/v3/server/health_check');
+    } finally {
+      watch.restore();
+    }
   });
 });
 

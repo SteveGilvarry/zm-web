@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import { login, logout, refreshToken } from './auth';
 import { useAuthStore } from '@/stores/auth';
+import { watchUnreadBodies } from '@/test/unreadBodies';
 
 /**
  * auth.ts uses raw fetch (not authedFetch) — it's the bootstrap path that
@@ -77,6 +78,19 @@ describe('logout', () => {
     await logout('abc.def.ghi');
     expect(authHeader).toBe('Bearer abc.def.ghi');
   });
+
+  // An unread no-store response never finishes loading in Chrome; see
+  // watchUnreadBodies.
+  it('reads the response body', async () => {
+    server.use(http.get('/api/v3/auth/logout', () => HttpResponse.json({ message: 'ok' })));
+    const watch = watchUnreadBodies();
+    try {
+      await logout('abc.def.ghi');
+      expect(await watch.unread()).toEqual([]);
+    } finally {
+      watch.restore();
+    }
+  });
 });
 
 describe('refreshToken', () => {
@@ -105,5 +119,20 @@ describe('refreshToken', () => {
       ),
     );
     await expect(refreshToken('bad')).rejects.toThrow('Token refresh failed');
+  });
+
+  it('reads the body of a refusal', async () => {
+    server.use(
+      http.post('/api/v3/auth/refresh', () =>
+        HttpResponse.json({ error_message: 'revoked' }, { status: 401 }),
+      ),
+    );
+    const watch = watchUnreadBodies();
+    try {
+      await expect(refreshToken('bad')).rejects.toThrow('Token refresh failed');
+      expect(await watch.unread()).toEqual([]);
+    } finally {
+      watch.restore();
+    }
   });
 });

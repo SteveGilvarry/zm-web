@@ -6,6 +6,7 @@ import {
   isBackendUnreachable, shouldRetryQuery,
 } from './client';
 import { useAuthStore } from '@/stores/auth';
+import { watchUnreadBodies } from '@/test/unreadBodies';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -68,6 +69,36 @@ describe('authedFetch — 401 retry path', () => {
     const result = await apiGet<{ ok: boolean }>('/protected');
     expect(result).toEqual({ ok: true });
     expect(refreshHits).toBe(1);
+  });
+
+  // A dropped no-store response never finishes loading in Chrome; see
+  // watchUnreadBodies.
+  it('reads the body of the 401 it retries past', async () => {
+    let firstCall = true;
+    server.use(
+      http.get('/api/v3/protected', () => {
+        if (firstCall) {
+          firstCall = false;
+          return HttpResponse.json({ error: 'expired' }, { status: 401 });
+        }
+        return HttpResponse.json({ ok: true });
+      }),
+      http.post('/api/v3/auth/refresh', () =>
+        HttpResponse.json({
+          access_token: jwt({ iat: futureExp() - 600, exp: futureExp(), user: 'admin', uid: 1 }),
+          refresh_token: 'refresh.new',
+          expire_in: 600,
+          token_type: 'Bearer',
+        }),
+      ),
+    );
+    const watch = watchUnreadBodies();
+    try {
+      await apiGet('/protected');
+      expect(await watch.unread()).toEqual([]);
+    } finally {
+      watch.restore();
+    }
   });
 
   it('propagates the 401 when the refresh itself fails', async () => {
