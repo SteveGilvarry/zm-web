@@ -13,7 +13,8 @@ import { useCronJobsPage } from '@/features/cron/useCronJobsPage';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
 import { ClassicButton, ClassicTable, classicInput, classicLink, classicTd, classicTh } from '../components/settings/primitives';
 
-const th = clsx(classicTh, 'text-center');
+/** Legacy centres this table's headings. */
+const th = classicTh.replace('text-start', 'text-center');
 
 /**
  * Options → Scheduled Tasks, classic skin: legacy `views/cron.php`. A page of

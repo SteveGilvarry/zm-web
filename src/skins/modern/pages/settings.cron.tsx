@@ -18,6 +18,8 @@ import { useSiteTitle } from '@/features/settings/useSiteTitle';
 
 const th = 'px-3 py-2 text-start text-xs font-medium text-fg-dim whitespace-nowrap';
 const td = 'px-3 py-2';
+/** The pickers sit in a sentence, "Every <day> at <time>", so they size to their content. */
+const inlineField = fieldClasses('md').replace('w-full', 'w-auto');
 
 /**
  * Settings → Scheduled Tasks, modern skin: commands cron runs from the web
@@ -175,13 +177,13 @@ function CronJobForm({ p }: { p: ReturnType<typeof useCronJobsPage> }) {
         <legend className={LABEL}>{t('When')}</legend>
         <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
           <span>{t('Every')}</span>
-          <select aria-label={t('Frequency')} value={d.frequency} className={fieldClasses('md')}
+          <select aria-label={t('Frequency')} value={d.frequency} className={inlineField}
             onChange={(e) => p.setFrequency(e.target.value as CronFrequency | '')}>
             {d.frequency === '' && <option value="">{t('(as the cron field below)')}</option>}
             {CRON_FREQUENCIES.map((f) => <option key={f} value={f}>{frequencyLabel(t, f)}</option>)}
           </select>
           <span>{t('at')}</span>
-          <input type="time" aria-label={t('Time')} value={d.time} className={fieldClasses('md')}
+          <input type="time" aria-label={t('Time')} value={d.time} className={inlineField}
             onChange={(e) => p.setTime(e.target.value)} />
         </div>
         <details open={d.advancedOpen}
