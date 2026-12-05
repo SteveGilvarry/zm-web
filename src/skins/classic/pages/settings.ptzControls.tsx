@@ -199,7 +199,6 @@ const EDITOR_CLASSES = {
   row: 'contents',
   label: 'text-end pe-3 py-1 text-sm text-zinc-800 font-semibold',
   input: clsx(classicInput, 'w-64'),
-  select: clsx(classicInput, 'w-40'),
   checkbox: 'w-4 h-4 justify-self-start self-center',
 };
 

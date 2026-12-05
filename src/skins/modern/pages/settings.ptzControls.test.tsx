@@ -68,12 +68,14 @@ function seedControls(items: unknown[], monitors: unknown[] = []) {
 
 describe('PTZ controls page', () => {
   it('lists protocols with a capability summary', async () => {
+    // An older zm-api may still send a type; the list must not show it.
     seedControls([
       { id: 1, name: 'ONVIF', type: 'Ffmpeg', can_pan: 1, can_tilt: 1, can_zoom: 1, has_presets: 1, num_presets: 8 },
       { id: 2, name: 'Fixed', type: 'Local' },
     ]);
     renderPage();
     await waitFor(() => expect(screen.getByText('ONVIF')).toBeInTheDocument());
+    expect(screen.queryByText(/Ffmpeg/)).toBeNull();
     expect(screen.getByText('Pan/Tilt · Zoom · Presets (8)')).toBeInTheDocument();
     expect(screen.getByText('View only')).toBeInTheDocument();
   });
@@ -167,7 +169,7 @@ describe('PTZ controls page — editor and guards', () => {
     await waitFor(() => expect(body).not.toBeNull());
     expect(body!.name).toBe('e2e-probe-ptz');
     expect(body!.protocol).toBe('PelcoP');
-    expect(body!.type).toBe('Local');
+    expect(body!).not.toHaveProperty('type');
     expect(body!.can_pan).toBe(1);
     expect(body!.can_tilt).toBe(0);
     expect(body!.max_pan_speed).toBe(63);
