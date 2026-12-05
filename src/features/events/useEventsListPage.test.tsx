@@ -524,6 +524,35 @@ describe('useEventsListPage', () => {
     ]);
   });
 
+  it('lists a saved filter with a relative date, resolved when the list is fetched', async () => {
+    mockSearch = { filter_id: 35 };
+    stub();
+    let previewBody: { where: { rules: Array<{ field: string; value: unknown }> } } | null = null;
+    server.use(
+      http.get('/api/v3/filters/35', () => HttpResponse.json({
+        id: 35, name: 'Last week',
+        query_json: JSON.stringify({ terms: [{ attr: 'StartDateTime', op: '>=', val: '-7 days' }] }),
+      })),
+      http.post('/api/v3/filters/preview', async ({ request }) => {
+        previewBody = (await request.json()) as typeof previewBody;
+        return HttpResponse.json({ items: [event(4)], total: 1, per_page: 25, current_page: 1, last_page: 1 });
+      }),
+    );
+    const before = Date.now();
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events.map((e) => e.id)).toEqual([4]));
+    expect(result.current.termsMode).toMatchObject({ filterId: 35, reasons: [] });
+    // The saved text stays relative; only the request carries a time.
+    expect(result.current.termsMode?.terms[0].val).toBe('-7 days');
+    const rule = previewBody!.where.rules[0];
+    expect(rule.field).toBe('start_time');
+    expect(String(rule.value)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    // Wall clock stamped Z: undo the viewer's offset to compare instants.
+    const sent = new Date(String(rule.value).replace('Z', ''));
+    const weekAgo = before - 7 * 24 * 3600 * 1000;
+    expect(Math.abs(sent.getTime() - weekAgo)).toBeLessThan(60_000);
+  });
+
   it('says why a term list cannot be listed instead of guessing', async () => {
     mockSearch = { terms: JSON.stringify([{ attr: 'Name', op: '=~', val: '^a' }]) };
     stub();

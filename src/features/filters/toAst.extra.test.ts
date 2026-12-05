@@ -38,10 +38,12 @@ describe('termsToAst — values the preview cannot take', () => {
       .toMatch(/server-side evaluation only/);
   });
 
-  it('a datetime must be absolute — a relative expression is client-only', () => {
+  it('a datetime that is neither absolute nor a relative time says so', () => {
     expect(termsToAst(q([{ attr: 'StartDateTime', op: '>', val: '2026-05-24 00:00:00' }])).ok).toBe(true);
-    expect(reasonsFor([{ attr: 'StartDateTime', op: '>', val: '-1 day' }])[0])
-      .toMatch(/value cannot be previewed/);
+    expect(reasonsFor([{ attr: 'StartDateTime', op: '>', val: 'next tuesday' }])[0])
+      .toBe('StartDateTime > "next tuesday": not a date or relative time this list understands (try 2026-01-31 12:00:00 or -7 days)');
+    expect(reasonsFor([{ attr: 'EndDateTime', op: '<', val: '' }])[0])
+      .toMatch(/EndDateTime < "": not a date/);
   });
 
   it('IS / IS NOT only preview against NULL', () => {

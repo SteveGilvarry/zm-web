@@ -1,7 +1,7 @@
 import type {
   FilterAstExpr, FilterAstOp, FilterAstQuery, FilterAstValue, FilterQuery, FilterTerm,
 } from '@/api/filters';
-import { attrMeta, SORT_FIELD_TO_AST, toRfc3339, type FilterAttrKind } from './attrs';
+import { attrMeta, SORT_FIELD_TO_AST, toQueryDateTime, type FilterAttrKind } from './attrs';
 import { buildTermTree, type TermTree } from './tree';
 import type { FilterSortField } from '@/api/filters';
 
@@ -12,7 +12,8 @@ import type { FilterSortField } from '@/api/filters';
  *
  * Verified against the live backend (2026-08-21):
  *  - numeric fields need JSON numbers (`"0"` → 400 "does not match the field type")
- *  - datetimes need RFC-3339 (`2026-08-01 00:00:00` → 400)
+ *  - datetimes need RFC-3339 (`2026-08-01 00:00:00` → 400), so relative
+ *    values (`-7 days`, `yesterday`) are resolved against `now` here
  *  - `regexp` / `not_regexp` → 400 "not supported in preview"
  *  - `monitor_name` → 400 "not supported in preview yet"
  *  - an empty group → 400, so an empty term list becomes the tautology `id > 0`
@@ -37,7 +38,7 @@ const OP_MAP: Partial<Record<FilterTerm['op'], FilterAstOp>> = {
   '![]': 'not_in',
 };
 
-function scalar(kind: FilterAttrKind, raw: string): FilterAstValue | null {
+function scalar(kind: FilterAttrKind, raw: string, now: Date): FilterAstValue | null {
   const v = raw.trim();
   switch (kind) {
     case 'number':
@@ -52,7 +53,7 @@ function scalar(kind: FilterAttrKind, raw: string): FilterAstValue | null {
       if (v === '0' || v === '1') return Number(v);
       return null;
     case 'datetime':
-      return toRfc3339(v);
+      return toQueryDateTime(v, now);
     case 'string':
     case 'monitorName':
       return raw;
@@ -71,7 +72,7 @@ function scalar(kind: FilterAttrKind, raw: string): FilterAstValue | null {
   }
 }
 
-function leafToAst(term: FilterTerm, reasons: string[]): FilterAstExpr | null {
+function leafToAst(term: FilterTerm, reasons: string[], now: Date): FilterAstExpr | null {
   const meta = attrMeta(term.attr);
   if (!meta || !meta.astField) {
     reasons.push(`${term.attr}: server-side evaluation only`);
@@ -101,7 +102,7 @@ function leafToAst(term: FilterTerm, reasons: string[]): FilterAstExpr | null {
     const parts = val.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
     const values: Array<string | number> = [];
     for (const p of parts) {
-      const s = scalar(meta.kind, p);
+      const s = scalar(meta.kind, p, now);
       if (s == null || Array.isArray(s) || typeof s === 'boolean') {
         reasons.push(`${term.attr} ${term.op}: "${p}" is not a valid value`);
         return null;
@@ -115,7 +116,11 @@ function leafToAst(term: FilterTerm, reasons: string[]): FilterAstExpr | null {
     return { field, op, value: values };
   }
 
-  let value = scalar(meta.kind, val);
+  let value = scalar(meta.kind, val, now);
+  if (value == null && meta.kind === 'datetime') {
+    reasons.push(`${term.attr} ${term.op} "${val}": not a date or relative time this list understands (try 2026-01-31 12:00:00 or -7 days)`);
+    return null;
+  }
   if (value == null) {
     reasons.push(`${term.attr} ${term.op} "${val}": value cannot be previewed`);
     return null;
@@ -127,11 +132,11 @@ function leafToAst(term: FilterTerm, reasons: string[]): FilterAstExpr | null {
   return { field, op, value };
 }
 
-function treeToAst(node: TermTree, reasons: string[]): FilterAstExpr | null {
-  if (node.kind === 'leaf') return leafToAst(node.term, reasons);
+function treeToAst(node: TermTree, reasons: string[], now: Date): FilterAstExpr | null {
+  if (node.kind === 'leaf') return leafToAst(node.term, reasons, now);
   const rules: FilterAstExpr[] = [];
   for (const r of node.rules) {
-    const out = treeToAst(r, reasons);
+    const out = treeToAst(r, reasons, now);
     if (!out) return null;
     rules.push(out);
   }
@@ -142,7 +147,8 @@ function treeToAst(node: TermTree, reasons: string[]): FilterAstExpr | null {
   return rules.length === 1 ? rules[0] : { match: node.match, rules };
 }
 
-export function termsToAst(query: FilterQuery): AstResult {
+/** `now` anchors relative datetimes; callers resolve at query time. */
+export function termsToAst(query: FilterQuery, now: Date = new Date()): AstResult {
   const reasons: string[] = [];
   const notes: string[] = [];
   const { tree, balanced } = buildTermTree(query.terms);
@@ -153,7 +159,7 @@ export function termsToAst(query: FilterQuery): AstResult {
     // No terms = every event. The backend rejects an empty group.
     where = { match: 'all', rules: [{ field: 'id', op: 'gt', value: 0 }] };
   } else {
-    const out = treeToAst(tree, reasons);
+    const out = treeToAst(tree, reasons, now);
     if (!out || reasons.length > 0) return { ok: false, reasons };
     where = 'match' in out ? out : { match: 'all', rules: [out] };
   }

@@ -62,15 +62,12 @@ describe('termsToAst — value typing (verified against the live preview endpoin
     });
   });
 
-  it('converts ZM datetimes to RFC-3339 and refuses relative ones', () => {
+  it('converts ZM datetimes to RFC-3339', () => {
     const ok = termsToAst(q([{ attr: 'StartDateTime', op: '>=', val: '2026-08-01 00:00:00' }]));
     expect(ok.ok).toBe(true);
     if (ok.ok) expect(ok.ast.where).toEqual({
       match: 'all', rules: [{ field: 'start_time', op: 'gte', value: '2026-08-01T00:00:00Z' }],
     });
-
-    const rel = termsToAst(q([{ attr: 'StartDateTime', op: '>=', val: '-1 day' }]));
-    expect(rel.ok).toBe(false);
   });
 
   it('wraps LIKE values in % (ZM "contains") and refuses regex', () => {
