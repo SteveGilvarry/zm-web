@@ -125,6 +125,10 @@ export interface MontagePageState {
   close: (path: Path) => void;
   applyPreset: (preset: MontagePreset) => void;
   restartAll: () => void;
+  /** Legacy `#pauseAllBtn`: every stream on the wall is stopped. */
+  paused: boolean;
+  /** Pause All / Resume All. */
+  togglePaused: () => void;
   changeProtocol: (next: 'webrtc' | 'hls') => void;
   toggleFullscreen: () => void;
   chooseMonitor: (path: Path) => void;
@@ -147,6 +151,7 @@ export function useMontagePage(): MontagePageState {
   // remount, used by the Restart button and protocol switching to acquire
   // streams fresh.
   const [streamGeneration, setStreamGeneration] = useState(0);
+  const [paused, setPaused] = useState(false);
 
   // Every monitor, paged (a box with more than 100 used to lose the rest).
   const { data: monitorsData } = useQuery({
@@ -296,6 +301,8 @@ export function useMontagePage(): MontagePageState {
     close,
     applyPreset,
     restartAll,
+    paused,
+    togglePaused: () => setPaused((p) => !p),
     changeProtocol,
     toggleFullscreen,
     chooseMonitor,

@@ -53,6 +53,17 @@ function stubMonitors() {
 }
 
 describe('useMontagePage (mosaic)', () => {
+  it('Pause All stops the wall and Resume All starts it again', async () => {
+    stubMonitors();
+    const { result } = renderHook(() => useMontagePage(), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.monitors).toHaveLength(3));
+    expect(result.current.paused).toBe(false);
+    act(() => result.current.togglePaused());
+    expect(result.current.paused).toBe(true);
+    act(() => result.current.togglePaused());
+    expect(result.current.paused).toBe(false);
+  });
+
   it('seeds a fresh install with the Auto layout sized to the fleet', async () => {
     stubMonitors();
     const { result } = renderHook(() => useMontagePage(), { wrapper: makeWrapper() });

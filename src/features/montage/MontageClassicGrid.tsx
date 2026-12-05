@@ -47,7 +47,7 @@ export interface MontageClassicGridProps {
   ratioFor?: (monitorId: number) => string;
   /** Change one tile's Ratio; the select shows while the tile is hovered. */
   onRatioChange?: (monitorId: number, ratio: string) => void;
-  /** Viewing timeout: every stream is stopped until the operator answers. */
+  /** Viewing timeout or Pause All: every stream is stopped until resumed. */
   streamsStopped?: boolean;
 }
 
@@ -223,9 +223,9 @@ function ClassicCell({
           {/* A WebSite monitor is a page, not a camera (legacy
               `Monitor::getStreamHTML` embeds it instead of a stream). */}
           {isWebsiteMonitor(monitor) ? (
-            <WebsiteTile monitor={monitor} />
+            <WebsiteTile monitor={monitor} paused={streamsStopped} />
           ) : streamsStopped ? (
-            // Viewing timeout: the stream is torn down until the prompt is answered.
+            // Viewing timeout or Pause All: the stream is torn down until resumed.
             <div className="absolute inset-0" data-testid={`montage-classic-stopped-${monitor.id}`} />
           ) : (
             <StreamCell
@@ -237,6 +237,9 @@ function ClassicCell({
               statusText={statusPosition === 'inside' && runtime ? caption : undefined}
               autoStart
               gated
+              // Legacy `on_scroll` stops a tile as soon as it leaves the
+              // viewport; each monitor has one tile here.
+              releaseNow
               compact
             />
           )}

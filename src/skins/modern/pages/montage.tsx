@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import {
   Filter,
   Maximize2,
+  Pause,
+  Play,
   Wifi,
   Radio,
   RotateCw,
@@ -89,7 +91,8 @@ export default function MontagePage() {
     showZones, setShowZones,
   } = page;
   const { can } = usePerms();
-  const idle = useMontageIdle(page.isAuthenticated && page.cellsOnScreen > 0);
+  // A paused wall has nothing left to time out.
+  const idle = useMontageIdle(page.isAuthenticated && page.cellsOnScreen > 0 && !page.paused);
   const { byId: runtimeById } = useMonitorStatuses(page.isAuthenticated && statusPosition !== 'hidden');
 
   // The filter bar lives behind a disclosure, so the wall applies the shared
@@ -108,6 +111,13 @@ export default function MontagePage() {
     [tree, monitorById, filteredIds],
   );
   const ratios = useMontageRatio(onScreen);
+  // How many cells show each monitor. A tile may tear its stream down the
+  // moment it stops (Pause All) only when no other cell shares it.
+  const tilesPerMonitor = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const id of leafMonitors(tree)) if (id != null) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, [tree]);
   const ratioLabel = (r: string): string =>
     r === 'auto' ? t('Auto') : r === 'real' ? t('Real') : (ratioOptionLabel(r) ?? r);
 
@@ -277,6 +287,17 @@ export default function MontagePage() {
                 </div>
               </ToolbarDisclosure>
   
+              {/* Legacy `#pauseAllBtn`: stops every stream until resumed. */}
+              <button
+                type="button"
+                onClick={page.togglePaused}
+                aria-pressed={page.paused}
+                data-testid="montage-pause-all"
+                className="flex items-center gap-1.5 px-2 py-1 rounded text-xs text-fg-dim hover:text-fg hover:bg-surface-2 transition-colors"
+              >
+                {page.paused ? <Play size={12} aria-hidden /> : <Pause size={12} aria-hidden />}
+                {page.paused ? t('Resume All') : t('Pause All')}
+              </button>
               <button
                 type="button"
                 onClick={page.restartAll}
@@ -326,8 +347,8 @@ export default function MontagePage() {
                   </div>
                 );
               }
-              // Viewing timeout: no live cells until the operator answers.
-              if (idle.prompted) {
+              // Viewing timeout or Pause All: no live cells until resumed.
+              if (idle.prompted || page.paused) {
                 return <div className="absolute inset-0 bg-bg-sunken" data-testid={`montage-stopped-${m.id}`} />;
               }
               const runtime = runtimeById[m.id];
@@ -353,6 +374,7 @@ export default function MontagePage() {
                   orientation={m.orientation}
                   autoStart
                   gated
+                  releaseNow={tilesPerMonitor.get(m.id) === 1}
                   compact
                   // rotationFit defaults to 'auto' — it measures the
                   // cell's actual shape and picks fill when the cell

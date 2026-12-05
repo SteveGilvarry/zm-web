@@ -71,6 +71,14 @@ interface StreamCellProps {
    * maxLiveTiles`) has a slot for it. Off for a single stage (Watch, Cycle).
    */
   gated?: boolean;
+  /**
+   * Wall tiles that should let go of the stream at once, as legacy montage
+   * stops a monitor that scrolls out of view: when the gate closes or the
+   * tile unmounts, a stream this tile started is torn down instead of
+   * lingering through the WebRTC grace period. Off by default; only use it
+   * where each monitor has one tile.
+   */
+  releaseNow?: boolean;
   /** Drop to HLS when WebRTC gives up (no TURN story yet). Default on. */
   hlsFallback?: boolean;
   compact?: boolean;
@@ -103,6 +111,7 @@ export function StreamCell({
   orientation,
   autoStart = false,
   gated = false,
+  releaseNow = false,
   hlsFallback = true,
   compact = false,
   showControls = false,
@@ -128,6 +137,7 @@ export function StreamCell({
     orientation,
     autoStart,
     gated,
+    releaseNow,
     compact,
     showControls,
     onClick,
@@ -158,6 +168,7 @@ interface StreamInnerProps {
   orientation?: string | null;
   autoStart: boolean;
   gated: boolean;
+  releaseNow: boolean;
   compact: boolean;
   showControls: boolean;
   onClick?: () => void;
@@ -199,6 +210,7 @@ function StreamVideo({
   orientation,
   autoStart,
   gated,
+  releaseNow,
   compact,
   showControls,
   onClick,
@@ -245,8 +257,27 @@ function StreamVideo({
 
   // Effect Events: the autostart timer must only re-arm when the gate
   // decision flips, never when `start`/`pause` change identity.
-  const startStream = useEffectEvent(() => start());
-  const pauseStream = useEffectEvent(() => pause());
+  // `started`: this tile asked for the stream, so `releaseNow` may tear it down.
+  const started = useRef(false);
+  const startStream = useEffectEvent(() => {
+    started.current = true;
+    start();
+  });
+  const pauseStream = useEffectEvent(() => {
+    if (releaseNow && started.current) {
+      started.current = false;
+      stop();
+    } else {
+      pause();
+    }
+  });
+  const stopOnUnmount = useEffectEvent(() => {
+    if (releaseNow && started.current) {
+      started.current = false;
+      stop();
+    }
+  });
+  useEffect(() => () => stopOnUnmount(), []);
   useEffect(() => {
     if (!autoStart) return;
     if (!shouldRun) {
