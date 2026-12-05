@@ -863,7 +863,7 @@ describe('modern Watch page — stage controls, pause and idle', () => {
   });
 
   it('asks whether anyone is watching after ZM_WEB_VIEWING_TIMEOUT and resumes on the answer', async () => {
-    server.use(configListHandler({ ZM_WEB_VIEWING_TIMEOUT: '1' }));
+    server.use(configListHandler({ ZM_WEB_H_VIEWING_TIMEOUT: '1' }));
     stream.state = 'connected';
     const user = userEvent.setup();
     renderRoute('/monitors/1');
