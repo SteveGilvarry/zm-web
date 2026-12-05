@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
+import type { UserClaims } from '@/types';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import { useWatchPage } from './useWatchPage';
 
@@ -49,8 +50,10 @@ beforeAll(() => {
       dispatchEvent: () => false,
     }),
   });
+  // A token with no perms claim reads as Edit everywhere, events included.
   useAuthStore.setState({
-    accessToken: 'test', refreshToken: 'test', user: null, isAuthenticated: true,
+    accessToken: 'test', refreshToken: 'test', isAuthenticated: true,
+    user: { iat: 0, exp: 0, user: 'admin' } as unknown as UserClaims,
   });
   server.listen({ onUnhandledFrame: 'error' });
 });
@@ -143,6 +146,24 @@ describe('useWatchPage', () => {
     expect(result.current.isActive).toBe(false);
     expect(result.current.isWide).toBe(true);
     expect(result.current.ptzState.status).toBe('no-ptz');
+  });
+
+  it('asks for no events and says so for a user without events:View', async () => {
+    const saved = useAuthStore.getState().user;
+    useAuthStore.setState({
+      user: { iat: 0, exp: 0, user: 'noevents', perms: { stream: 'View', events: 'None', monitors: 'View' } } as unknown as UserClaims,
+    });
+    try {
+      stubMonitor();
+      const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+      await waitFor(() => expect(result.current.monitor?.name).toBe('Gate'));
+      expect(result.current.canViewEvents).toBe(false);
+      expect(result.current.events).toEqual([]);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(eventFetches.count).toBe(0);
+    } finally {
+      useAuthStore.setState({ user: saved });
+    }
   });
 
   it('auto-starts the stream once a capturing monitor has loaded', async () => {

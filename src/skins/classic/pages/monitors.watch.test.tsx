@@ -1042,3 +1042,110 @@ describe('ClassicMonitorWatchPage — manual monitor actions', () => {
     expect(screen.queryByRole('complementary', { name: 'Camera control' })).toBeNull();
   });
 });
+
+describe('ClassicMonitorWatchPage — arrow keys (#8195)', () => {
+  const NEXT = { ...MONITOR, id: 4, name: 'Garage' };
+  const PREV = { ...MONITOR, id: 2, name: 'Porch' };
+
+  it('moves to the next and previous monitor in the cycle list', async () => {
+    stubOk({ monitors: [PREV, MONITOR, NEXT] });
+    await mount();
+    await ready();
+    await waitFor(() => {
+      fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+      expect(routerNavigate).toHaveBeenCalledWith(expect.objectContaining({ params: { monitorId: '4' } }));
+    });
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    expect(routerNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ params: { monitorId: '2' } }));
+  });
+
+  it('leaves an arrow typed into the Scale select alone', async () => {
+    stubOk({ monitors: [PREV, MONITOR, NEXT] });
+    await mount();
+    await ready();
+    routerNavigate.mockClear();
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Scale' }), { key: 'ArrowRight' });
+    expect(routerNavigate).not.toHaveBeenCalledWith(expect.objectContaining({ params: { monitorId: '4' } }));
+  });
+
+  it('ignores the keys while the monitor editor is open over the page', async () => {
+    stubOk({ monitors: [PREV, MONITOR, NEXT] });
+    routeSearch.value = { edit: true };
+    await mount();
+    await screen.findByTestId('monitor-editor');
+    // Let the monitor list arrive, so a stray key would have somewhere to go.
+    await new Promise((r) => setTimeout(r, 50));
+    routerNavigate.mockClear();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(routerNavigate).not.toHaveBeenCalledWith(expect.objectContaining({ params: { monitorId: '4' } }));
+  });
+});
+
+describe('ClassicMonitorWatchPage — zones toggle (#8199)', () => {
+  const ZONE = { id: 11, monitor_id: 3, name: 'Drive', type: 'Active', coords: '0,0 640,0 640,360 0,360' };
+  const zoneCalls: string[] = [];
+  beforeEach(() => {
+    zoneCalls.length = 0;
+    server.use(http.get('/api/v3/monitors/:id/zones', ({ params }) => {
+      zoneCalls.push(String(params.id));
+      return HttpResponse.json(paged([ZONE]));
+    }));
+  });
+
+  it('starts hidden, draws the zones over the stage on a click, and remembers it', async () => {
+    const user = userEvent.setup();
+    stubOk();
+    const view = await mount();
+    await ready();
+    const button = screen.getByRole('button', { name: 'Show Zones' });
+    expect(button).toHaveAttribute('title', 'Show Zones');
+    expect(screen.queryByTestId('zones-overlay')).toBeNull();
+    expect(zoneCalls).toEqual([]);
+
+    await user.click(button);
+    const overlay = await within(screen.getByTestId('watch-stage')).findByTestId('zones-overlay');
+    expect(within(overlay).getByTestId('zone-11')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide Zones' })).toHaveAttribute('title', 'Hide Zones');
+    expect(useWatchPrefsStore.getState().showZones).toBe(true);
+
+    view.unmount();
+    await mount();
+    await ready();
+    expect(await screen.findByTestId('zones-overlay')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hide Zones' }));
+    expect(screen.queryByTestId('zones-overlay')).toBeNull();
+  });
+
+  it('offers no zones button to a user without system:View', async () => {
+    useAuthStore.setState({ user: VIEWER });
+    stubOk();
+    await mount();
+    await ready();
+    expect(screen.queryByRole('button', { name: /Zones$/ })).toBeNull();
+  });
+});
+
+describe('ClassicMonitorWatchPage — events:None user and WebSite overlay', () => {
+  it('hides All Events and asks for no events from a user without events:View', async () => {
+    const eventCalls: string[] = [];
+    useAuthStore.setState({ user: { ...ADMIN, perms: { ...ADMIN.perms, events: 'None' } } as UserClaims });
+    stubOk();
+    server.use(http.get('/api/v3/events', ({ request }) => {
+      eventCalls.push(request.url);
+      return HttpResponse.json(paged([]));
+    }));
+    await mount();
+    await ready();
+    expect(screen.queryByRole('link', { name: 'All Events' })).toBeNull();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(eventCalls).toEqual([]);
+  });
+
+  it('draws no "Monitor is disabled" over a WebSite monitor', async () => {
+    stubOk({ monitor: { ...MONITOR, type: 'WebSite', capturing: 'None', path: 'https://example.test/', refresh: 0 } });
+    await mount();
+    await ready();
+    expect(screen.getByTitle('Driveway').tagName).toBe('IFRAME');
+    expect(screen.queryByText('Monitor is disabled')).toBeNull();
+  });
+});

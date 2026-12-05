@@ -7,6 +7,7 @@ import { getAuthToken } from '@/api/client';
 import { discardBody } from '@/api/base';
 import { getEvents } from '@/api/events';
 import { useAuthStore } from '@/stores/auth';
+import { usePerms } from '@/features/auth/usePerms';
 import { useToast } from '@/components/common/toastStore';
 import { useRouteSearch, searchFlag, searchString } from './useRouteSearch';
 import { displayDimensions } from './orientation';
@@ -98,8 +99,13 @@ export interface WatchPageState {
   isAuthenticated: boolean;
   monitor: Monitor | undefined;
   monitorLoading: boolean;
-  /** Most recent events for this monitor (5). */
+  /** Most recent events for this monitor (5); empty without events:View. */
   events: ZmEvent[];
+  /**
+   * The user may view events (legacy `canView('Events')`). Without it the
+   * page asks for none and shows no events controls.
+   */
+  canViewEvents: boolean;
   /** HLS packet stats; only polled while an HLS stream is connected. */
   liveStats: LiveStats | undefined;
   /** Capture-process state + fps from the shared 5 s `/monitor-status` poll. */
@@ -240,6 +246,8 @@ export function useWatchPage(monitorId: number): WatchPageState {
   const toast = useToast();
   const search = useRouteSearch();
   const navigate = useNavigate();
+  const { can } = usePerms();
+  const canViewEvents = can('events', 'View');
   const id = monitorId;
 
   const prefs = useWatchPrefsStore();
@@ -379,7 +387,7 @@ export function useWatchPage(monitorId: number): WatchPageState {
   const { data: eventsData } = useQuery({
     queryKey: ['monitorEvents', id],
     queryFn: () => getEvents({ monitor_id: id, page: 1, page_size: 5 }),
-    enabled: isAuthenticated && !isNaN(id),
+    enabled: isAuthenticated && !isNaN(id) && canViewEvents,
     refetchInterval: 30000,
   });
 
@@ -681,7 +689,8 @@ export function useWatchPage(monitorId: number): WatchPageState {
     isAuthenticated,
     monitor,
     monitorLoading,
-    events: eventsData?.items || [],
+    events: (canViewEvents && eventsData?.items) || [],
+    canViewEvents,
     liveStats,
     runtime,
     protocol,

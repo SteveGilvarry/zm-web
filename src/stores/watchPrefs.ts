@@ -6,8 +6,8 @@ import type { EventsColumnKey } from './eventsColumns';
 /**
  * Watch page preferences that legacy keeps in cookies, so they survive a
  * reload: `zmWatchScaleNew<mid>`, `zmWatchPlayer`, `zmWatchVolume`,
- * `zmWatchMuted`, `zmCyclePeriod`, `ptzShow` and the events table's column
- * choice (`zmEventListTable`). Shared by both skins.
+ * `zmWatchMuted`, `zmCyclePeriod`, `ptzShow`, `zmWatchShowZones` and the
+ * events table's column choice (`zmEventListTable`). Shared by both skins.
  */
 interface WatchPrefsState {
   /** Last player the operator picked by hand; a fallback is not a pick. */
@@ -27,6 +27,9 @@ interface WatchPrefsState {
   /** The PTZ panel's visibility (`ptzShow`); legacy shows it by default. */
   ptzShow: boolean;
   togglePtzShow: () => void;
+  /** Zones drawn over the stage (`zmWatchShowZones`); legacy hides them by default. */
+  showZones: boolean;
+  toggleShowZones: () => void;
   /** Columns the operator hid on the watch page's events table. */
   eventColumnsHidden: EventsColumnKey[];
   toggleEventColumn: (key: EventsColumnKey) => void;
@@ -49,6 +52,8 @@ export const useWatchPrefsStore = create<WatchPrefsState>()(
       setCyclePeriod: (cyclePeriodS) => set({ cyclePeriodS }),
       ptzShow: true,
       togglePtzShow: () => set((s) => ({ ptzShow: !s.ptzShow })),
+      showZones: false,
+      toggleShowZones: () => set((s) => ({ showZones: !s.showZones })),
       eventColumnsHidden: [],
       toggleEventColumn: (key) =>
         set((s) => ({
