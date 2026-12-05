@@ -5,8 +5,8 @@ import { SEED } from './seed/seed-data';
 /**
  * Watch (`/monitors/$id`) in both skins.
  *
- * The seeded backend has no zmc, so `/live/{id}/start` answers 404 ("stream
- * socket not available") and `/monitors/{id}/alarm` answers 503 ("shared
+ * The seeded backend has no zmc, so `/live/{id}/start` answers 503 with
+ * `Retry-After: 2` (zm-api master, 2026-12) and `/monitors/{id}/alarm` answers 503 ("shared
  * memory not found"). That is on purpose: these specs assert the control
  * surface and the requests it sends — the shapes that broke silently in the
  * past — while the live suite asserts that pixels actually move.
@@ -28,11 +28,35 @@ const UI = {
   },
 } satisfies Record<Skin, unknown>;
 
-function liveStart(p: Page, monitorId: number) {
-  return p.waitForResponse(
-    (r) => r.url().includes(`/api/v3/live/${monitorId}/start`) && r.request().method() === 'POST',
-    { timeout: 20_000 },
-  );
+type Protocol = 'enable_hls' | 'enable_webrtc';
+
+/**
+ * The first `POST /live/{id}/start` sent from now on that asks for
+ * `protocol`. The seeded stack has no cameras, so `/start` fails and the
+ * WebRTC session retries with backoff after the page loads. A wait for any
+ * `/start` response could catch one of those retries, or a response to a
+ * request sent before the switch, instead of the request the switch caused.
+ * Waiting on the request, not the response, leaves out anything already in
+ * flight. If the switch never asks for the protocol, the wait times out and
+ * the message names it.
+ */
+async function liveStart(p: Page, monitorId: number, protocol: Protocol) {
+  const request = await p
+    .waitForRequest(
+      (r) => {
+        if (!r.url().includes(`/api/v3/live/${monitorId}/start`) || r.method() !== 'POST') return false;
+        try {
+          return r.postDataJSON()?.[protocol] === true;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 20_000 },
+    )
+    .catch((err: Error) => {
+      throw new Error(`no POST /live/${monitorId}/start with ${protocol}: true within 20 s`, { cause: err });
+    });
+  return request.postDataJSON();
 }
 
 test.describe('Watch', () => {
@@ -68,15 +92,13 @@ test.describe('Watch', () => {
     }) => {
       await gotoSkin(page, `/monitors/${MON}`, skin);
 
-      const hls = liveStart(page, MON);
+      const hls = liveStart(page, MON, 'enable_hls');
       await UI[skin].selectHls(page);
-      const hlsReq = (await hls).request().postDataJSON();
-      expect(hlsReq, 'HLS must be asked for explicitly').toMatchObject({ enable_hls: true });
+      expect(await hls, 'HLS must be asked for explicitly').toMatchObject({ enable_hls: true });
 
-      const rtc = liveStart(page, MON);
+      const rtc = liveStart(page, MON, 'enable_webrtc');
       await UI[skin].selectWebRtc(page);
-      const rtcReq = (await rtc).request().postDataJSON();
-      expect(rtcReq, 'WebRTC must be asked for explicitly').toMatchObject({ enable_webrtc: true });
+      expect(await rtc, 'WebRTC must be asked for explicitly').toMatchObject({ enable_webrtc: true });
     });
 
     test(`${skin}: Force Alarm sends the legacy alarm action @route:monitors.watch`, async ({
