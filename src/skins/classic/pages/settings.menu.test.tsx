@@ -1,7 +1,8 @@
 /**
  * Options → Menu (classic): `_options_menu.php` — Enabled / Name / Custom
  * Label / Link / Icon, Save sends what changed, Add creates, Sort renumbers,
- * a saved row deletes after a confirm, Reset is unavailable.
+ * a saved row deletes after a confirm, Reset asks legacy's confirm() and
+ * puts back the defaults.
  */
 import { describe, expect, it, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import type { ReactNode } from 'react';
@@ -71,6 +72,11 @@ function seed(items = ITEMS) {
     http.delete('/api/v3/menu-items/:id', ({ params }) => {
       sent.push({ method: 'DELETE', path: `/menu-items/${params.id}`, body: null });
       return new HttpResponse(null, { status: 204 });
+    }),
+    http.post('/api/v3/menu-items/reset', () => {
+      sent.push({ method: 'POST', path: '/menu-items/reset', body: null });
+      items = defaultMenu();
+      return HttpResponse.json(items);
     }),
   );
 }
@@ -212,14 +218,52 @@ describe('ClassicMenuPage', () => {
     await waitFor(() => expect(sent).toEqual([{ method: 'DELETE', path: '/menu-items/2', body: null }]));
   });
 
-  it('Reset is shown but disabled, with the reason on hover', async () => {
+  it('Reset asks legacy\'s question; Cancel sends nothing', async () => {
     signIn();
     seed();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const user = userEvent.setup();
     await mount();
     await screen.findByText('Console');
     const reset = screen.getByRole('button', { name: /Reset/ });
-    expect(reset).toBeDisabled();
-    expect(reset.parentElement).toHaveAttribute('title', 'Reset needs a zm-api endpoint that does not exist yet.');
+    expect(reset).toHaveAttribute('title', 'Reset to default values');
+    await user.click(reset);
+    expect(confirm).toHaveBeenCalledWith('Reset menu items to defaults?');
+    expect(sent).toHaveLength(0);
+    confirm.mockRestore();
+  });
+
+  it('Reset, once confirmed, POSTs once, drops unsaved rows and lists the defaults', async () => {
+    signIn();
+    seed();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    const { queryClient } = await mount();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    await screen.findByText('Console');
+    await user.click(screen.getByRole('button', { name: /Add/ }));
+    expect(rows()).toHaveLength(5);
+    await user.click(screen.getByRole('button', { name: /Reset/ }));
+    await waitFor(() => expect(rows()).toHaveLength(defaultMenu().length));
+    expect(sent).toEqual([{ method: 'POST', path: '/menu-items/reset', body: null }]);
+    expect(screen.queryByLabelText('Link for Wiki')).toBeNull();
+    // The classic navbar reads GET /system/menu; it follows without a reload.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['system', 'menu'] });
+    confirm.mockRestore();
+  });
+
+  it('a refused Reset shows the error above the table', async () => {
+    signIn();
+    seed();
+    server.use(http.post('/api/v3/menu-items/reset', () => HttpResponse.json({ error: 'Needs System Edit' }, { status: 403 })));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    await mount();
+    await screen.findByText('Console');
+    await user.click(screen.getByRole('button', { name: /Reset/ }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(rows()).toHaveLength(4);
+    confirm.mockRestore();
   });
 
   it('a System viewer sees the table with nothing editable and no buttons', async () => {
@@ -230,5 +274,6 @@ describe('ClassicMenuPage', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByRole('checkbox', { name: 'Enable Console' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Delete Watch' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Reset/ })).toBeNull();
   });
 });

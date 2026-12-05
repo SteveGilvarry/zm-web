@@ -1,4 +1,4 @@
-/** Settings → Menu (modern): draft edits, Save / Discard, sorting, disabled Reset. */
+/** Settings → Menu (modern): draft edits, Save / Discard, sorting, Reset behind a confirm. */
 import { describe, expect, it, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -34,12 +34,20 @@ afterAll(() => {
 });
 
 let sent: unknown[] = [];
+let resets = 0;
 function seed() {
   sent = [];
+  resets = 0;
+  let items = defaultMenu().slice(0, 3);
   server.use(
     http.get('/api/v3/me', () => HttpResponse.json({}, { status: 404 })),
     http.get('/api/v3/configs', () => HttpResponse.json({ items: [], total: 0, per_page: 1000, current_page: 1, last_page: 1 })),
-    http.get('/api/v3/menu-items', () => HttpResponse.json(defaultMenu().slice(0, 3))),
+    http.get('/api/v3/menu-items', () => HttpResponse.json(items)),
+    http.post('/api/v3/menu-items/reset', () => {
+      resets++;
+      items = defaultMenu();
+      return HttpResponse.json(items);
+    }),
     http.put('/api/v3/menu-items/:id', async ({ request, params }) => {
       sent.push({ id: Number(params.id), body: await request.json() });
       return HttpResponse.json(defaultMenu()[0]);
@@ -79,14 +87,53 @@ describe('modern Settings → Menu', () => {
     expect(within(consoleRow).getByText('/')).toBeInTheDocument();
   });
 
-  it('Reset is disabled and says why', async () => {
+  it('Reset asks first; Cancel sends nothing', async () => {
     signIn();
     seed();
+    const user = userEvent.setup();
     const { default: Page } = await import('./settings.menu');
     renderWithProviders(<Page />);
     await screen.findByText('Console');
-    const reset = screen.getByRole('button', { name: /Reset/ });
-    expect(reset).toBeDisabled();
-    expect(reset.parentElement).toHaveAttribute('title', 'Reset needs a zm-api endpoint that does not exist yet.');
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Put back the default navigation entries?');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(resets).toBe(0);
+  });
+
+  it('confirmed Reset POSTs once, discards the draft, lists the defaults and refreshes the navbar menu', async () => {
+    signIn();
+    seed();
+    const user = userEvent.setup();
+    const { default: Page } = await import('./settings.menu');
+    const { queryClient } = renderWithProviders(<Page />);
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    await screen.findByText('Console');
+    await user.click(screen.getByRole('checkbox', { name: 'Enable Watch' }));
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(defaultMenu().length + 1));
+    expect(resets).toBe(1);
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Enable Watch' })).toBeChecked();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['system', 'menu'] });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('a refused Reset is shown and the table stays', async () => {
+    signIn();
+    seed();
+    server.use(http.post('/api/v3/menu-items/reset', () => HttpResponse.json({ error: 'Needs System Edit' }, { status: 403 })));
+    const user = userEvent.setup();
+    const { default: Page } = await import('./settings.menu');
+    renderWithProviders(<Page />);
+    await screen.findByText('Console');
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reset' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(4);
   });
 });

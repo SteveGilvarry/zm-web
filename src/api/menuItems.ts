@@ -54,3 +54,11 @@ export async function updateMenuItem(id: number, input: Partial<Omit<MenuItemInp
 export async function deleteMenuItem(id: number): Promise<void> {
   return apiDelete(`/menu-items/${id}`);
 }
+
+/**
+ * Options → Menu's Reset (legacy `action=resetmenu`, zm-api#197): delete
+ * every row and put back the defaults a fresh install seeds. Returns them.
+ */
+export async function resetMenuItems(): Promise<MenuItem[]> {
+  return apiPost<undefined, MenuItem[]>('/menu-items/reset');
+}
