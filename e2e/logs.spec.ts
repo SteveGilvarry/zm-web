@@ -70,7 +70,8 @@ test.describe('Logs', () => {
       await expect(page.getByText(new RegExp(`Total:\\s*${SEED.logs.count}`)).first())
         .toBeVisible();
       await expect(page.locator('tbody tr').first()).toBeVisible();
-      await expect(page.getByRole('button', { name: /download csv/i })).toBeVisible();
+      // Classic has legacy's Export data menu; modern keeps its CSV button.
+      await expect(page.getByRole('button', { name: /^(download csv|export data)$/i })).toBeVisible();
     });
 
     test(`${skin}: the level filter asks for errors and worse @route:logs`, async ({
