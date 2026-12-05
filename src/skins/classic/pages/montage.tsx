@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { liveWallMonitors } from '@/features/monitors/wallMonitors';
-import { Funnel, FunnelX, Maximize, Pencil, Save, Shapes, Trash2, X } from 'lucide-react';
+import { Funnel, FunnelX, Maximize, Pause, Pencil, Play, Save, Shapes, Trash2, X } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -40,7 +40,8 @@ export default function ClassicMontagePage() {
   const url = useMontageUrlParams();
   const montage = useClassicMontage(visible, { urlLayoutId: url.layoutId });
   const { can } = usePerms();
-  const idle = useMontageIdle(page.isAuthenticated && montage.monitors.length > 0);
+  // A paused wall has nothing left to time out.
+  const idle = useMontageIdle(page.isAuthenticated && montage.monitors.length > 0 && !montage.paused);
   // The wall element the Fullscreen button expands. Owned here rather than by
   // the hook: a ref reached through the hook's result would make every read of
   // that object a ref read (react-hooks/refs).
@@ -149,6 +150,15 @@ export default function ClassicMontagePage() {
                 <ClassicIconButton onClick={() => toggleFullscreen(wallEl.current)} aria-label={t('Fullscreen')}>
                   <Maximize size={14} aria-hidden />
                 </ClassicIconButton>
+                {/* Legacy `#pauseAllBtn`: pause icon and "Pause All", then
+                    play_arrow and "Resume All" while the wall is stopped. */}
+                <ClassicIconButton
+                  onClick={montage.togglePaused}
+                  aria-label={montage.paused ? t('Resume All') : t('Pause All')}
+                  data-testid="montage-pause-all"
+                >
+                  {montage.paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
+                </ClassicIconButton>
                 {can('system', 'View') && (
                   <ClassicIconButton
                     onClick={() => montage.setShowZones(!montage.showZones)}
@@ -193,7 +203,7 @@ export default function ClassicMontagePage() {
                 showZones={montage.showZones}
                 ratioFor={montage.ratioFor}
                 onRatioChange={montage.setRatioFor}
-                streamsStopped={idle.prompted}
+                streamsStopped={idle.prompted || montage.paused}
               />
             </QueryState>
           </RequirePerm>
@@ -210,7 +220,8 @@ export default function ClassicMontagePage() {
         confirmText={t('Delete')}
         isLoading={montage.busy}
       />
-      {/* `ZM_WEB_VIEWING_TIMEOUT` — legacy's `areyoustillwatching` modal. */}
+      {/* `ZM_WEB_VIEWING_TIMEOUT` (from the bandwidth profile): legacy's
+          `areyoustillwatching` modal. */}
       <Modal isOpen={idle.prompted} onClose={idle.resume} title={t('Are you still watching?')}>
         <p className="text-sm mb-3">{t('Video paused. Continue watching?')}</p>
         <ClassicButton tone="primary" onClick={idle.resume}>{t('Yes')}</ClassicButton>

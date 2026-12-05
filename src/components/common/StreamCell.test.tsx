@@ -225,6 +225,36 @@ describe('StreamCell — gated tiles', () => {
     expect(stream.pause).toHaveBeenCalled();
   });
 
+  it('releaseNow: a started tile that leaves the viewport stops at once', () => {
+    const stream = makeStream();
+    mockHook.mockReturnValue(stream);
+    const { rerender } = render(<StreamCell protocol="webrtc" monitorId={1} autoStart gated releaseNow />);
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(stream.start).toHaveBeenCalledTimes(1);
+    stream.pause.mockClear();
+
+    inViewMock.mockReturnValue(false);
+    rerender(<StreamCell protocol="webrtc" monitorId={1} autoStart gated releaseNow />);
+    expect(stream.stop).toHaveBeenCalledTimes(1);
+    expect(stream.pause).not.toHaveBeenCalled();
+  });
+
+  it('releaseNow: a tile that never started only lets go, and unmounting a started one stops it', () => {
+    inViewMock.mockReturnValue(false);
+    const stream = makeStream();
+    mockHook.mockReturnValue(stream);
+    const { rerender, unmount } = render(<StreamCell protocol="webrtc" monitorId={1} autoStart gated releaseNow />);
+    expect(stream.stop).not.toHaveBeenCalled();
+    expect(stream.pause).toHaveBeenCalled();
+
+    inViewMock.mockReturnValue(true);
+    rerender(<StreamCell protocol="webrtc" monitorId={1} autoStart gated releaseNow />);
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(stream.start).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(stream.stop).toHaveBeenCalledTimes(1);
+  });
+
   it('tiles past the live-tile cap wait with a placeholder and start once a slot frees', () => {
     useUiStore.setState({ maxLiveTiles: 1 });
     const a = makeStream();

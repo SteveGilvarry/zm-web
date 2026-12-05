@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import type { Monitor } from '@/types';
 import { useAuthStore } from '@/stores/auth';
+import { useMontageStore } from '@/stores/montage';
 import { presetColumnsFromName, useClassicMontage } from './useClassicMontage';
 import { serialisePositions } from './layoutFormat';
 import { gridLayout } from './mosaic';
@@ -24,12 +25,18 @@ describe('presetColumnsFromName', () => {
 });
 
 const savedPositions = serialisePositions(gridLayout(2, 1, [3, 1]), 'outside');
+// Legacy's `Default` row as 1.39 saves it: gridstack with insideImgBottom.
+const defaultPositions = JSON.stringify({
+  gridStack: [{ x: 0, y: 0, w: 24, h: 30, id: '1' }, { x: 24, y: 0, w: 24, h: 30, id: '2' }],
+  monitorStatusPosition: 'insideImgBottom',
+});
 const server = setupServer(
   http.get('/api/v3/montage_layouts', () =>
     HttpResponse.json({
       items: [
         { id: 12, name: 'Test1', user_id: 1, positions: savedPositions },
         { id: 2, name: '1 Wide', user_id: 0, positions: null },
+        { id: 1, name: 'Default', user_id: 0, positions: defaultPositions },
       ],
       total: 2, per_page: 200, current_page: 1, last_page: 1,
     })),
@@ -38,7 +45,10 @@ beforeAll(() => {
   useAuthStore.setState({ accessToken: 't', refreshToken: 't', user: null, isAuthenticated: true });
   server.listen({ onUnhandledFrame: 'error' });
 });
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  useMontageStore.setState({ statusPosition: 'outside', classicLayoutId: 'preset:auto' });
+});
 afterAll(() => { server.close(); useAuthStore.getState().clearAuth(); });
 
 function wrapper() {
@@ -82,5 +92,43 @@ describe('useClassicMontage', () => {
     const { result } = renderHook(() => useClassicMontage(monitors), { wrapper: wrapper() });
     act(() => result.current.setLayoutId('preset:4w'));
     expect(result.current.columns).toBe(4);
+  });
+
+  it('opening a saved layout applies its monitor status position (legacy #8290)', async () => {
+    useMontageStore.setState({ statusPosition: 'outside' });
+    const { result } = renderHook(() => useClassicMontage(monitors), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.layoutOptions.some((o) => o.value === 'saved:1')).toBe(true));
+    act(() => result.current.setLayoutId('saved:1'));
+    await waitFor(() => expect(result.current.statusPosition).toBe('inside'));
+    // The operator can still change it afterwards.
+    act(() => result.current.setStatusPosition('hover'));
+    expect(result.current.statusPosition).toBe('hover');
+  });
+
+  it('a remembered saved layout applies its status position once the list loads', async () => {
+    useMontageStore.setState({ statusPosition: 'outside', classicLayoutId: 'saved:1' });
+    const { result } = renderHook(() => useClassicMontage(monitors), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.statusPosition).toBe('inside'));
+  });
+
+  it('a layout saved without a status position leaves it alone', async () => {
+    useMontageStore.setState({ statusPosition: 'hidden' });
+    const { result } = renderHook(() => useClassicMontage(monitors), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.layoutOptions.some((o) => o.value === 'saved:12')).toBe(true));
+    act(() => result.current.setLayoutId('preset:4w'));
+    act(() => result.current.setLayoutId('saved:12'));
+    // `Test1` was saved with outsideImgBottom.
+    await waitFor(() => expect(result.current.statusPosition).toBe('outside'));
+    act(() => result.current.setLayoutId('preset:4w'));
+    expect(result.current.statusPosition).toBe('outside');
+  });
+
+  it('Pause All stops the wall and Resume All starts it again', () => {
+    const { result } = renderHook(() => useClassicMontage(monitors), { wrapper: wrapper() });
+    expect(result.current.paused).toBe(false);
+    act(() => result.current.togglePaused());
+    expect(result.current.paused).toBe(true);
+    act(() => result.current.togglePaused());
+    expect(result.current.paused).toBe(false);
   });
 });

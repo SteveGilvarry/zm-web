@@ -330,9 +330,10 @@ describe('MontagePage (modern) — toolbar', () => {
     });
   });
 
-  it('stops the wall after ZM_WEB_VIEWING_TIMEOUT and asks before starting it again', async () => {
+  it('stops the wall after the profile viewing timeout and asks before starting it again', async () => {
     const user = userEvent.setup();
-    server.use(configListHandler({ ZM_WEB_VIEWING_TIMEOUT: '1' }));
+    // Legacy reads ZM_WEB_<H|M|L>_VIEWING_TIMEOUT by ZM_BANDWIDTH_DEFAULT.
+    server.use(configListHandler({ ZM_BANDWIDTH_DEFAULT: 'medium', ZM_WEB_M_VIEWING_TIMEOUT: '1' }));
     renderRoute('/montage');
     await findWall();
 
@@ -340,6 +341,23 @@ describe('MontagePage (modern) — toolbar', () => {
     expect(screen.getByTestId('montage-stopped-1')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(screen.queryByTestId('montage-stopped-1')).toBeNull());
+  });
+
+  it('Pause All stops every tile and Resume All starts them again', async () => {
+    const user = userEvent.setup();
+    renderRoute('/montage');
+    await findWall();
+    expect(screen.queryByTestId('montage-stopped-1')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Pause All' }));
+    expect(screen.getByTestId('montage-stopped-1')).toBeInTheDocument();
+    expect(screen.getByTestId('montage-stopped-2')).toBeInTheDocument();
+    const resume = screen.getByRole('button', { name: 'Resume All' });
+    expect(resume).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(resume);
+    expect(screen.queryByTestId('montage-stopped-1')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pause All' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('puts legacy\'s tile buttons (zoom, full screen, watch, edit) on each tile', async () => {

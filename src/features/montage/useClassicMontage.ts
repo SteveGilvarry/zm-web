@@ -98,6 +98,10 @@ export interface ClassicMontageState {
   setRatioFor: (monitorId: number, ratio: string) => void;
   protocol: StreamProtocol;
   setProtocol: (p: StreamProtocol) => void;
+  /** Legacy `#pauseAllBtn`: every stream on the wall is stopped. */
+  paused: boolean;
+  /** Pause All / Resume All. */
+  togglePaused: () => void;
   /** Legacy `#mfbflip`: the filter + controls panel is showing. */
   panelOpen: boolean;
   setPanelOpen: (open: boolean) => void;
@@ -176,6 +180,7 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [noPermOpen, setNoPermOpen] = useState(false);
+  const [paused, setPaused] = useState(false);
 
   const layoutsQ = useQuery({
     queryKey: QUERY_KEY,
@@ -242,14 +247,20 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
     : classicLayoutId;
   const preset = MONTAGE_PRESETS.find((p) => `preset:${p.id}` === layoutId);
 
-  // A saved layout carries its own Ratio choices (legacy `monitorRatio`).
+  // A saved layout carries its own Ratio choices (legacy `monitorRatio`) and
+  // monitor status position (`monitorStatusPosition`, montage.js
+  // `selectLayout`). Applied once per layout, after the list has loaded, so
+  // a layout remembered from last time gets them too.
   const savedRatios = activeSaved?.parsed.monitorRatio;
-  const appliedRatiosFor = useRef<string | null>(null);
+  const savedStatusPosition = activeSaved?.parsed.statusPosition;
+  const appliedLayoutFor = useRef<string | null>(null);
   useEffect(() => {
-    if (appliedRatiosFor.current === layoutId) return;
-    appliedRatiosFor.current = layoutId;
+    if (appliedLayoutFor.current === layoutId) return;
+    if (layoutId.startsWith('saved:') && !activeSaved) return;
+    appliedLayoutFor.current = layoutId;
     if (savedRatios) useMontageStore.getState().setMontageRatios(savedRatios);
-  }, [layoutId, savedRatios]);
+    if (savedStatusPosition) useMontageStore.getState().setStatusPosition(savedStatusPosition);
+  }, [layoutId, activeSaved, savedRatios, savedStatusPosition]);
 
   // A saved layout fixes the order; the monitors it names come first, the
   // rest (new cameras) follow. Presets keep the filter order.
@@ -427,6 +438,8 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
     setRatioFor: setMontageRatioFor,
     protocol,
     setProtocol,
+    paused,
+    togglePaused: () => setPaused((p) => !p),
     panelOpen: montagePanelOpen,
     setPanelOpen: setMontagePanelOpen,
     stage: {

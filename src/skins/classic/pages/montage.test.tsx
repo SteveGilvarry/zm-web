@@ -570,11 +570,14 @@ describe('ClassicMontagePage — old-format layouts', () => {
 });
 
 describe('ClassicMontagePage — viewing timeout', () => {
-  it('stops every stream after ZM_WEB_VIEWING_TIMEOUT and asks, then starts them again', async () => {
+  it('stops every stream after the profile viewing timeout and asks, then starts them again', async () => {
     const user = userEvent.setup();
     stub();
+    // Legacy defines ZM_WEB_VIEWING_TIMEOUT from ZM_WEB_H_VIEWING_TIMEOUT when
+    // ZM_BANDWIDTH_DEFAULT is high; there is no row by the short name.
     server.use(http.get('/api/v3/configs', () => HttpResponse.json(paged([
-      { id: 1, name: 'ZM_WEB_VIEWING_TIMEOUT', value: '1' },
+      { id: 1, name: 'ZM_BANDWIDTH_DEFAULT', value: 'high' },
+      { id: 2, name: 'ZM_WEB_H_VIEWING_TIMEOUT', value: '1' },
     ]))));
     await mount();
     await screen.findByTestId('stream-1');
@@ -585,6 +588,52 @@ describe('ClassicMontagePage — viewing timeout', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(screen.getByTestId('stream-1')).toBeInTheDocument());
+  });
+});
+
+describe('ClassicMontagePage — Pause All and off-screen tiles', () => {
+  it('Pause All stops every stream and flips to Resume All', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    await screen.findByTestId('stream-1');
+    expect(screen.getByTestId('stream-2')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Pause All' }));
+    expect(screen.queryByTestId('stream-1')).toBeNull();
+    expect(screen.queryByTestId('stream-2')).toBeNull();
+    expect(screen.getByTestId('montage-classic-stopped-1')).toBeInTheDocument();
+    const resume = screen.getByRole('button', { name: 'Resume All' });
+    expect(resume).toHaveAttribute('title', 'Resume All');
+
+    await user.click(resume);
+    expect(screen.getByTestId('stream-1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause All' })).toBeInTheDocument();
+  });
+
+  it('asks each tile to stop as soon as it leaves the viewport (legacy on_scroll)', async () => {
+    stub();
+    await mount();
+    await screen.findByTestId('stream-1');
+    const props = streamProps.filter((p) => p.monitorId === 1).at(-1)!;
+    expect(props).toMatchObject({ gated: true, releaseNow: true });
+  });
+
+  it('opening the Default layout switches the status position to Inside bottom', async () => {
+    const user = userEvent.setup();
+    useMontageStore.setState({ statusPosition: 'outside' });
+    stub({ layouts: [{
+      id: 1, name: 'Default', user_id: 0,
+      positions: JSON.stringify({
+        gridStack: [{ x: 0, y: 0, w: 24, h: 30, id: '1' }, { x: 24, y: 0, w: 24, h: 30, id: '2' }],
+        monitorStatusPosition: 'insideImgBottom',
+      }),
+    }] });
+    await mount();
+    const layout = await screen.findByRole('combobox', { name: 'Layout' });
+    await waitFor(() => expect(within(layout).getByRole('option', { name: 'Default' })).toBeInTheDocument());
+    await user.selectOptions(layout, 'saved:1');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Monitor status position' })).toHaveValue('inside'));
   });
 });
 
