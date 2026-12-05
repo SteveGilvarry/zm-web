@@ -4,6 +4,7 @@ import { AppShell } from '@/skins/AppShell';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { QueryState } from '@/components/common/QueryState';
 import { RequirePerm } from '@/features/auth/RequirePerm';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { useApiTokensPage } from '@/features/settings/useApiTokensPage';
 import { useOptionsTabs } from '@/features/settings/useOptionsTabs';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
@@ -24,6 +25,8 @@ export default function ClassicSettingsApiTokensPage() {
 
   if (!a.isAuthenticated) return null;
 
+  const viewOnly = (label: string) => (a.canEdit ? undefined : cannotEditReason(t, label, t('System')));
+
   return (
     <AppShell title={t('API')}>
       <main className="flex-1 p-4 overflow-auto bg-zinc-50">
@@ -41,21 +44,22 @@ export default function ClassicSettingsApiTokensPage() {
                   <>
                     <ClassicToolbar
                       end={
-                        <RequirePerm feature="system" level="Edit">
-                          <ClassicButton tone="danger" onClick={a.askRevokeAll} disabled={a.isRevokingAll}>
-                            {t('Revoke All Tokens')}
-                          </ClassicButton>
-                        </RequirePerm>
+                        <ClassicButton tone="danger" onClick={a.askRevokeAll} disabled={a.isRevokingAll} disabledReason={viewOnly(t('Revoke All Tokens'))}>
+                          {t('Revoke All Tokens')}
+                        </ClassicButton>
                       }
                     >
+                      {/* _options_api.php:37-39: Update and Revoke All Tokens are
+                          shown to everyone, disabled without System edit. */}
+                      <ClassicButton
+                        tone="primary"
+                        onClick={a.save}
+                        disabled={a.dirtyCount === 0 || a.isSaving}
+                        disabledReason={viewOnly(t('Update'))}
+                      >
+                        {t('Update')}
+                      </ClassicButton>
                       <RequirePerm feature="system" level="Edit">
-                        <ClassicButton
-                          tone="primary"
-                          onClick={a.save}
-                          disabled={a.dirtyCount === 0 || a.isSaving}
-                        >
-                          {t('Update')}
-                        </ClassicButton>
                         <ClassicButton onClick={a.resetDraft} disabled={a.dirtyCount === 0}>
                           {t('Cancel')}
                         </ClassicButton>

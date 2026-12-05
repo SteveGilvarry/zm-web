@@ -38,6 +38,28 @@ test.describe('Montage', () => {
     await expect(page.getByText(/4 cells/i)).toBeVisible();
   });
 
+  test('modern montage ratio 1:1 squares the tiles @route:montage', async ({
+    loggedInPage: page,
+  }) => {
+    await gotoSkin(page, '/montage', 'modern');
+
+    // The wall seeds a cell per capturing camera from the monitor list.
+    const tiles = page.locator('[data-testid^="montage-tile-"]');
+    await expect(tiles.first()).toBeVisible();
+
+    await page.getByRole('button', { name: /^Display$/ }).click();
+    await page.getByRole('combobox', { name: 'Ratio', exact: true }).selectOption('1:1');
+
+    const count = await tiles.count();
+    expect(count).toBeGreaterThan(0);
+    for (let i = 0; i < count; i++) {
+      await expect.poll(async () => {
+        const box = await tiles.nth(i).boundingBox();
+        return box ? Math.abs(box.width - box.height) : Infinity;
+      }).toBeLessThanOrEqual(1);
+    }
+  });
+
   test('classic: one grid cell per monitor @route:montage', async ({ loggedInPage: page }) => {
     await gotoSkin(page, '/montage', 'classic');
 

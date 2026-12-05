@@ -619,6 +619,25 @@ describe('ClassicEventsListPage — selection and failure states', () => {
     expect(screen.getByRole('button', { name: /^Archive$/ })).toBeEnabled();
   });
 
+  it('draws the edit verbs disabled with a reason for an events:View user', async () => {
+    const user = userEvent.setup();
+    signIn({ ...ALL_EDIT, user: 'viewer', perms: { ...ALL_EDIT.perms, events: 'View' } });
+    stub();
+    await mountAndSettle();
+
+    await user.click(screen.getAllByRole('checkbox', { name: /Select event/ })[0]);
+    // events.js:342-358: View, Export and Download follow the selection;
+    // Archive, Unarchive, Edit and Delete stay disabled without Events edit.
+    for (const name of ['View', 'Export', 'Download']) {
+      expect(screen.getByRole('button', { name })).toBeEnabled();
+    }
+    for (const name of ['Archive', 'Unarchive', 'Edit', 'Delete']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit Events`);
+    }
+  });
+
   it('renders an alert when the events query 500s', async () => {
     stub();
     server.use(http.get('/api/v3/events', () =>

@@ -472,15 +472,19 @@ describe('ClassicSettingsStoragePage', () => {
     expect(await screen.findByRole('button', { name: 'Default' })).toBeInTheDocument();
   });
 
-  it('read-only without system Edit: plain names, frozen marks, no verbs', async () => {
+  it('read-only without system Edit: plain names, frozen marks, verbs disabled', async () => {
     signIn(VIEWER);
     seed();
     await mount();
 
     await waitFor(() => expect(screen.getByText('Cold archive')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Cold archive' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Add New Storage' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    // _options_storage.php:9-10: both buttons shown, disabled.
+    for (const name of ['Add New Storage', 'Delete']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit System`);
+    }
     expect(screen.getByRole('checkbox', { name: 'Mark Cold archive' })).toBeDisabled();
   });
 

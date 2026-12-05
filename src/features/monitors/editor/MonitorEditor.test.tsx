@@ -805,3 +805,31 @@ describe('MonitorEditor — event commands need System edit', () => {
     useAuthStore.setState({ user: { iat: 0, exp: 0, user: 'admin' } });
   });
 });
+
+describe('MonitorEditor — ONVIF event tags and the Go2RTC back channel', () => {
+  it('saves Tag events from ONVIF from the ONVIF tab', async () => {
+    const user = userEvent.setup();
+    const captured = patchSpy();
+    renderWithProviders(<MonitorEditor monitor={{ ...monitor, onvif_event_tags: 0 }} onClose={() => {}} />);
+    await user.click(screen.getByRole('button', { name: /^onvif$/i }));
+    const row = screen.getByText('Tag events from ONVIF').closest('div')!;
+    await user.click(within(row).getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: /^save 1$/i }));
+    await waitFor(() => expect(captured()).toEqual({ onvif_event_tags: 1 }));
+  });
+
+  it('offers Disable Go2RTC audio backchannel only with Go2RTC on, and saves it', async () => {
+    const user = userEvent.setup();
+    const captured = patchSpy();
+    renderWithProviders(
+      <MonitorEditor monitor={{ ...monitor, go2rtc_enabled: 0, go2rtc_disable_back_channel: 0 }} onClose={() => {}} />,
+    );
+    await user.click(screen.getByRole('button', { name: /^viewing$/i }));
+    expect(screen.queryByText('Disable Go2RTC audio backchannel')).not.toBeInTheDocument();
+    await user.click(within(screen.getByText('Go2RTC').closest('div')!).getByRole('switch'));
+    const row = screen.getByText('Disable Go2RTC audio backchannel').closest('div')!;
+    await user.click(within(row).getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: /^save 2$/i }));
+    await waitFor(() => expect(captured()).toEqual({ go2rtc_enabled: 1, go2rtc_disable_back_channel: 1 }));
+  });
+});

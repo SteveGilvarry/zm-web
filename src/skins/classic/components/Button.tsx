@@ -7,6 +7,12 @@ export interface ClassicButtonProps extends ButtonHTMLAttributes<HTMLButtonEleme
   size?: ClassicButtonSize;
   /** Leading icon (lucide), drawn at 14px by the caller. */
   icon?: ReactNode;
+  /**
+   * Why the user cannot use this control. When set the button renders
+   * disabled with this as its title, as legacy draws edit verbs for a user
+   * who can view but not edit.
+   */
+  disabledReason?: string;
 }
 
 /** Legacy ZoneMinder toolbar button: `SCAN NETWORK`, `ADD`, `CLONE`, … */
@@ -17,10 +23,19 @@ export function ClassicButton({
   className,
   children,
   type = 'button',
+  disabledReason,
+  disabled,
+  title,
   ...rest
 }: ClassicButtonProps) {
   return (
-    <button type={type} className={classicButtonClass(tone, size, className)} {...rest}>
+    <button
+      type={type}
+      className={classicButtonClass(tone, size, className)}
+      disabled={disabled || disabledReason != null}
+      title={disabledReason ?? title}
+      {...rest}
+    >
       {icon && <span aria-hidden className="inline-flex leading-none">{icon}</span>}
       {children}
     </button>

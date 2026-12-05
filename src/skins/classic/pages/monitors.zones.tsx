@@ -8,7 +8,7 @@ import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
 import type { PagePropsMap } from '@/skins/types';
 import type { Monitor } from '@/types';
-import { RequirePerm } from '@/features/auth/RequirePerm';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { usePerms } from '@/features/auth/usePerms';
 import { useCanGoBack } from '@/features/nav/useCanGoBack';
 import { formatFpsLegacy, type MonitorRuntime } from '@/features/monitors/useMonitorStatuses';
@@ -196,18 +196,30 @@ export default function ClassicMonitorZonesPage({ monitorId }: PagePropsMap['mon
                   })}
                 </tbody>
               </ClassicTable>
-              <RequirePerm feature="monitors" level="Edit">
-                <div className="flex justify-end gap-2 mt-2">
-                  {/* Legacy's bare <button>s take the blue button colour (skin.css
-                      `button { background-color: var(--colorBackgroundButtons) }`). */}
-                  <ClassicButton tone="primary" icon={<PlusCircle size={14} />} onClick={() => page.openEditor('new')} disabled={!page.hasDimensions}>
-                    {t('Add New Zone')}
-                  </ClassicButton>
-                  <ClassicButton tone="primary" icon={<Trash2 size={14} />} onClick={page.deleteMarked} disabled={marked.size === 0 || page.busy}>
-                    {t('Delete')}
-                  </ClassicButton>
-                </div>
-              </RequirePerm>
+              {/* zones.php:136-139 (#8292): shown to everyone, disabled
+                  without Monitors edit. */}
+              <div className="flex justify-end gap-2 mt-2">
+                {/* Legacy's bare <button>s take the blue button colour (skin.css
+                    `button { background-color: var(--colorBackgroundButtons) }`). */}
+                <ClassicButton
+                  tone="primary"
+                  icon={<PlusCircle size={14} />}
+                  onClick={() => page.openEditor('new')}
+                  disabled={!page.hasDimensions}
+                  disabledReason={canEdit ? undefined : cannotEditReason(t, t('Add New Zone'), t('Monitors'))}
+                >
+                  {t('Add New Zone')}
+                </ClassicButton>
+                <ClassicButton
+                  tone="primary"
+                  icon={<Trash2 size={14} />}
+                  onClick={page.deleteMarked}
+                  disabled={marked.size === 0 || page.busy}
+                  disabledReason={canEdit ? undefined : cannotEditReason(t, t('Delete'), t('Monitors'))}
+                >
+                  {t('Delete')}
+                </ClassicButton>
+              </div>
             </div>
           </div>
         </QueryState>

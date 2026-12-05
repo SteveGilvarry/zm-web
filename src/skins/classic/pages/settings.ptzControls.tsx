@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Modal } from '@/components/common/Modal';
 import { QueryState } from '@/components/common/QueryState';
 import { RequirePerm } from '@/features/auth/RequirePerm';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { usePerms } from '@/features/auth/usePerms';
 import type { Control } from '@/api/controls';
 import { ControlEditorFields } from '@/features/controls/ControlEditorFields';
@@ -35,6 +36,7 @@ export default function ClassicSettingsPtzControlsPage() {
   const { can } = usePerms();
   useSiteTitle(t('Control'));
   const canEdit = can('control', 'Edit');
+  const viewOnly = (label: string) => (canEdit ? undefined : cannotEditReason(t, label, t('Control')));
 
   return (
     <AppShell title={t('Control')}>
@@ -53,22 +55,23 @@ export default function ClassicSettingsPtzControlsPage() {
                   >
                     <ClassicButton onClick={() => router.history.back()} aria-label={t('Back')} title={t('Back')}>←</ClassicButton>
                     <ClassicButton onClick={p.refetch} aria-label={t('Refresh')} title={t('Refresh')}>⟳</ClassicButton>
-                    <RequirePerm feature="control" level="Edit">
-                      <ClassicButton tone="primary" onClick={p.openCreate}>{t('Add')}</ClassicButton>
-                      <ClassicButton
-                        disabled={p.selectedRows.length !== 1}
-                        onClick={() => p.selectedRows[0] && p.openEdit(p.selectedRows[0].control)}
-                      >
-                        {t('Edit')}
-                      </ClassicButton>
-                      <ClassicButton
-                        tone="danger"
-                        disabled={p.selectedRows.length === 0}
-                        onClick={() => p.requestDelete(p.selectedRows.map((r) => r.control))}
-                      >
-                        {t('Delete')}
-                      </ClassicButton>
-                    </RequirePerm>
+                    {/* _options_controlcaps.php:12-15: shown to everyone, disabled without Control edit. */}
+                    <ClassicButton tone="primary" onClick={p.openCreate} disabledReason={viewOnly(t('Add'))}>{t('Add')}</ClassicButton>
+                    <ClassicButton
+                      disabled={p.selectedRows.length !== 1}
+                      disabledReason={viewOnly(t('Edit'))}
+                      onClick={() => p.selectedRows[0] && p.openEdit(p.selectedRows[0].control)}
+                    >
+                      {t('Edit')}
+                    </ClassicButton>
+                    <ClassicButton
+                      tone="danger"
+                      disabled={p.selectedRows.length === 0}
+                      disabledReason={viewOnly(t('Delete'))}
+                      onClick={() => p.requestDelete(p.selectedRows.map((r) => r.control))}
+                    >
+                      {t('Delete')}
+                    </ClassicButton>
                   </ClassicToolbar>
 
                   <QueryState

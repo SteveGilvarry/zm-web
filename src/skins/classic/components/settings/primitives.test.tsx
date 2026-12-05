@@ -34,6 +34,13 @@ describe('settings ClassicButton', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('type', 'button');
   });
 
+  it('renders disabled with the reason as its title when given one', () => {
+    renderWithProviders(<ClassicButton title="Add" disabledReason="Not allowed">Add</ClassicButton>);
+    const button = screen.getByRole('button', { name: 'Add' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', 'Not allowed');
+  });
+
   it('fires onClick for each tone', async () => {
     const onClick = vi.fn();
     renderWithProviders(

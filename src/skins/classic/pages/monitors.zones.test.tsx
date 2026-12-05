@@ -311,8 +311,12 @@ describe('ClassicMonitorZonesPage — the zones list', () => {
     await mount();
 
     await screen.findByRole('button', { name: 'All' });
-    expect(screen.queryByRole('button', { name: 'Add New Zone' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    // zones.php:136-139 (#8292): both buttons shown, disabled.
+    for (const name of ['Add New Zone', 'Delete']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit Monitors`);
+    }
     expect(screen.getByRole('checkbox', { name: 'Mark All' })).toBeDisabled();
   });
 

@@ -421,7 +421,7 @@ describe('ClassicSettingsPtzControlsPage', () => {
       expect(screen.getByText('You do not have permission to view this.')).toBeInTheDocument());
   });
 
-  it('read-only without control Edit: no mark column, no verbs, plain names', async () => {
+  it('read-only without control Edit: no mark column, verbs disabled, plain names', async () => {
     signIn(VIEWER);
     seed();
     await mount();
@@ -429,8 +429,12 @@ describe('ClassicSettingsPtzControlsPage', () => {
     await waitFor(() => expect(screen.getByText('Onvif PTZ')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Onvif PTZ' })).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    // _options_controlcaps.php:12-15: Add, Edit and Delete shown, disabled.
+    for (const name of ['Add', 'Edit', 'Delete']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit Control`);
+    }
   });
 
   it('a read-only user who deep-links into the editor gets the permission note', async () => {

@@ -172,7 +172,11 @@ describe('ClassicSettingsApiTokensPage', () => {
 
     expect(await screen.findByText('admin')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'API enabled for admin' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Revoke All Tokens' })).toBeNull();
+    // _options_api.php:37-39: Update and Revoke All Tokens shown, disabled.
+    for (const name of ['Update', 'Revoke All Tokens']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit System`);
+    }
   });
 });

@@ -329,13 +329,18 @@ describe('ClassicSettingsUsersPage', () => {
       expect(screen.getByRole('alert')).toHaveAttribute('data-state', 'unreachable'));
   });
 
-  it('read-only with only system View: list renders, no verbs, no mark column', async () => {
+  it('read-only with only system View: list renders, verbs disabled, no mark column', async () => {
     signIn(VIEWER);
     seed();
     await mount();
 
     await waitFor(() => expect(screen.getByText('admin@example.com')).toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: 'Add New User' })).toBeNull();
+    // _options_users.php:12-13: Add New User and Delete shown, disabled.
+    for (const name of ['Add New User', 'Delete']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit System`);
+    }
     expect(screen.queryByRole('checkbox')).toBeNull();
     // Export stays available to a viewer.
     expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument();

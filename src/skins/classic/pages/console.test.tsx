@@ -537,13 +537,23 @@ describe('ClassicConsolePage — verbs', () => {
     expect(screen.getByRole('checkbox', { name: 'Select all monitors on this page' })).toBeInTheDocument();
   });
 
-  it('hides the edit verbs and the selection column for a view-only user', async () => {
+  it('draws the edit verbs disabled, with a reason, for a view-only user', async () => {
     signIn({ iat: 0, exp: 0, user: 'viewer', perms: { monitors: 'View' } });
     stub();
     await mountAndSettle();
 
-    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    // console.php:184-210: the verb group renders for everyone, disabled.
+    const add = screen.getByRole('button', { name: 'Add' });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute('title', 'Your user is not allowed to add a new monitor');
+    for (const name of ['Clone', 'Edit', 'Delete', 'Select']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit Monitors`);
+    }
+    // Sort stays enabled (console.php:213) and Scan Network stays hidden.
+    expect(screen.getByRole('button', { name: 'Sort' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /scan network/i })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: 'Select all monitors on this page' })).toBeNull();
     // The read-only table is still there, its Source as text, not an editor link.
     expect(screen.getByTestId('console-classic-table')).toBeInTheDocument();

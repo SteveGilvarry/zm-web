@@ -601,8 +601,6 @@ describe('monitor editor fields match UpdateMonitorRequest', () => {
     object_detection_model: 'in no legacy form and read by no 1.39.41 daemon',
     object_detection_nms_threshold: 'in no legacy form and read by no 1.39.41 daemon',
     object_detection_object_threshold: 'in no legacy form and read by no 1.39.41 daemon',
-    go2rtc_disable_back_channel: 'new in zm-api as of 2026-12-06 (ZoneMinder 1.39.45); not built yet',
-    onvif_event_tags: 'new in zm-api as of 2026-12-06 (ZoneMinder 1.39.57); not built yet',
     enabled: 'monitor.php has no Enabled row since Capturing replaced it; the console toggles it',
     rtsp_describe: 'gone from monitor.php in 1.39',
     sequence: 'set by the console’s drag-to-sort',

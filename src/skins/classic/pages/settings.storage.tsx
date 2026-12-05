@@ -6,7 +6,7 @@ import { AppShell } from '@/skins/AppShell';
 import { Modal } from '@/components/common/Modal';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { QueryState } from '@/components/common/QueryState';
-import { RequirePerm } from '@/features/auth/RequirePerm';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { usePerms } from '@/features/auth/usePerms';
 import { STORAGE_SCHEMES, STORAGE_TYPES, useStoragePage } from '@/features/storage/useStoragePage';
 import { humanFilesize } from '@/lib/format';
@@ -31,6 +31,7 @@ export default function ClassicSettingsStoragePage() {
   if (!st.isAuthenticated) return null;
   const { formData, editingStorage, deleteTarget } = st;
   const canEdit = can('system', 'Edit');
+  const viewOnly = (label: string) => (canEdit ? undefined : cannotEditReason(t, label, t('System')));
 
   return (
     <AppShell title={t('Storage')}>
@@ -41,10 +42,9 @@ export default function ClassicSettingsStoragePage() {
             <OptionsRail tabs={tabs} active="storage" />
             <div className="flex-1 min-w-0 space-y-3">
               <ClassicToolbar end={<ClassicSearch value={st.searchQuery} onChange={st.setSearchQuery} placeholder={t('Search')} />}>
-                <RequirePerm feature="system" level="Edit">
-                  <ClassicButton tone="primary" onClick={st.openCreate}>{t('Add New Storage')}</ClassicButton>{' '}
-                  <ClassicButton tone="danger" onClick={st.deleteMarked} disabled={!st.canDeleteMarked}>{t('Delete')}</ClassicButton>
-                </RequirePerm>
+                {/* _options_storage.php:9-10: shown to everyone, disabled without System edit. */}
+                <ClassicButton tone="primary" onClick={st.openCreate} disabledReason={viewOnly(t('Add New Storage'))}>{t('Add New Storage')}</ClassicButton>{' '}
+                <ClassicButton tone="danger" onClick={st.deleteMarked} disabled={!st.canDeleteMarked} disabledReason={viewOnly(t('Delete'))}>{t('Delete')}</ClassicButton>
               </ClassicToolbar>
               {st.listError && (
                 <p role="alert" className="text-xs text-red-700">{t('Update failed: {{message}}', { message: st.listError })}</p>
