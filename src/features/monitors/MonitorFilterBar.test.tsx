@@ -184,6 +184,20 @@ describe('MonitorFilterBar — component', () => {
     expect(useMonitorFilterStore.getState().status).toEqual(['Running']);
   });
 
+  it('places the list fixed under its button, so a scrolling host panel cannot clip it', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MonitorFilterBar monitors={MONS} onChange={() => {}} />);
+    const button = screen.getByRole('button', { name: 'Capturing Any' });
+    button.getBoundingClientRect = () => ({
+      top: 100, bottom: 124, left: 300, right: 380, width: 80, height: 24, x: 300, y: 100, toJSON: () => ({}),
+    });
+    await user.click(button);
+    const list = await screen.findByRole('listbox', { name: /capturing options/i });
+    expect(list).toHaveClass('fixed');
+    expect(list.style.top).toBe('128px');
+    expect(list.style.insetInlineStart).toBe('300px');
+  });
+
   it('the Monitor list holds only monitors passing the other terms', async () => {
     useMonitorFilterStore.getState().setCapturing(['None']);
     const user = userEvent.setup();

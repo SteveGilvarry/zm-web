@@ -240,6 +240,29 @@ export function Chip({ label, emptyLabel, options, selected, onChange }: ChipPro
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // The list is placed `fixed` under its button, so a host panel with its
+  // own overflow (the console's Filters panel, a toolbar disclosure) cannot
+  // clip it. Placed on open, then again on any scroll or resize.
+  const [place, setPlace] = useState<{ top: number; start: number } | null>(null);
+  const measure = () => {
+    const button = buttonRef.current;
+    if (!button) return;
+    const r = button.getBoundingClientRect();
+    const rtl = getComputedStyle(button).direction === 'rtl';
+    setPlace({ top: r.bottom + 4, start: rtl ? window.innerWidth - r.right : r.left });
+  };
+  const remeasure = useEffectEvent(measure);
+  useEffect(() => {
+    if (!open) return;
+    const onMove = () => remeasure();
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);
+    return () => {
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
+    };
+  }, [open]);
 
   // Close on outside click.
   useEffect(() => {
@@ -278,8 +301,12 @@ export function Chip({ label, emptyLabel, options, selected, onChange }: ChipPro
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) measure();
+          setOpen(!open);
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
         // No aria-label: the name is the content (label, then the summary or
@@ -315,7 +342,8 @@ export function Chip({ label, emptyLabel, options, selected, onChange }: ChipPro
           role="listbox"
           aria-label={t('{{label}} options', { label })}
           aria-multiselectable="true"
-          className="absolute start-0 top-full mt-1 z-40 w-56 max-h-80 overflow-y-auto rounded border border-border bg-surface shadow-elevated p-1"
+          className="fixed z-50 w-56 max-h-80 overflow-y-auto rounded border border-border bg-surface shadow-elevated p-1"
+          style={place ? { top: place.top, insetInlineStart: place.start } : undefined}
         >
           {options.length === 0 ? (
             <div className="px-3 py-2 text-xs italic text-fg-dim">
