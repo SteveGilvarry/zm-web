@@ -566,3 +566,18 @@ Every classic area is past the Phase 3 bar of 85. Modern is under it on Console 
 Fixed the same day from the reports' findings: the timeline's scope with several groups or tags (it compared an array with `===`), Linked Monitors expressions overwritten on save (now a text input, the checkbox helper only for plain id lists), Deleted picks reaching the three walls, the navbar's `Watch` row captioned Cycle, Do Deletes editable on storage edits (#185), light/audio columns on the control tables (#177), the classic log Component filter as a multi-select (#186). Filed from the reports: zm-api#198, `GET /sessions` returns the PHP session blobs with password hashes to System viewers (the logout modal reads that route and needs four fields).
 
 **Remaining classic gaps worth a browser first:** the events filter form (Chosen single selects, blank first `Id =` term, `StorageDiskSpace`), the event page toolbar (one icon row, legacy's order), the classic PTZ panel's styling and preset modal, picture-click PTZ moves, Montage Review's doubled Monitor select and shared cookies, the full Linked Monitors expression builder, the Control tab's Edit button, legacy's per-user tag recency, Reset in the Menu tab (#197), the role editor's permission tables (#196), the alarm sound (#194), Generate Video until #191/#195.
+
+## 13. Release plan for 1.0 (2026-12-05)
+
+Both skins gate 1.0. The design is `docs/superpowers/specs/2026-12-05-release-1.0-design.md`; it sets the phases, how the 85 is calculated, the browser matrix and the listed omissions. Where it disagrees with Sections 9 and 10 above, it wins.
+
+| Phase | Contents | Exit | Status |
+|---|---|---|---|
+| **R0** Catch up | Level with upstream; API snapshot re-taken from zmdev; closed zm-api tickets checked against the box and consumed; PR queue cleared | CI green, snapshot matches the box | Planned: `docs/superpowers/plans/2026-12-05-release-r0-r1.md` |
+| **R1** Browser measurement | All 671 rows scored in a browser beside the PHP UI, both skins; Firefox and WebKit pass per page; real-device checklist | No row `verified: code`; ranked gap list with estimates | Planned, same file |
+| **R2** Build to the measured gaps | Modern console, watch, montage and review; classic by rank | Every area at 85 or more in both skins on browser-verified rows | Planned after R1 |
+| **R3** Test hardening | Five-project browser matrix required in CI; flow coverage manifest; changed-UI check; visual baselines; axe baseline at zero; nightly live run and spec diff | All of those are CI failures, not conventions | Matrix planned with R0; the rest after R1 |
+| **R4** Release preparation | Migration notes, deployment docs followed on a clean machine, CHANGELOG, Section 10 walked with evidence | Section 10 all green | Not planned yet |
+| **R5** Release candidate | `v1.0.0-rc.1` as zmdev's only UI; device pass on each rc | At least 14 days, the last 7 with no P0 or P1; then `v1.0.0` | Not planned yet |
+
+Found on 2026-12-05 while writing this: `main` had not moved since 2026-10-30; `/api/v3/sessions` is gone from zm-api (#198) and the logout modal still reads it; zm-api #34, #36, #136, #137, #146, #173 and #191 to #198 are closed upstream but the box's spec shows no route for several of them; CI runs e2e on desktop Chromium and one iPhone-profile file only, with no Firefox project.
