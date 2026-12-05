@@ -2574,6 +2574,7 @@
   "The RTSP transport FFmpeg uses. TCP interleaves within the RTSP control channel. Higher resolution cameras can smear over UDP; if so, try TCP. HTTP tunnelling passes proxies.": "",
   "The scan failed. Check that the API server can reach the camera network.": "",
   "The server is busy and asked us to slow down. Retrying shortly.": "",
+  "The shape of every tile; each tile can override it from its own controls": "",
   "The zone as the backend has it — the form beside the canvas is what changes it.": "",
   "The ZoneMinder <a>Github forum</a>": "",
   "The ZoneMinder <a>Slack channel</a>": "",

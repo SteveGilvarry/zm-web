@@ -30,7 +30,10 @@ setupMockServer();
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
-  useMontageStore.setState({ tree: leaf(null), protocol: 'webrtc', statusPosition: 'inside', showZones: false });
+  useMontageStore.setState({
+    tree: leaf(null), protocol: 'webrtc', statusPosition: 'inside', showZones: false,
+    montageRatio: 'auto', montageRatioById: {},
+  });
   useMonitorFilterStore.getState().reset();
   useUiStore.setState({ maxLiveTiles: 12 });
 });
@@ -572,5 +575,50 @@ describe('MontagePage (modern) — saved layouts', () => {
     expect(
       within(screen.getByLabelText('Saved layouts')).getByRole('option', { name: 'Night Wall' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('MontagePage (modern) — ratio', () => {
+  it('lists Auto, Real and legacy\'s presets in the Display popover', async () => {
+    const user = userEvent.setup();
+    renderRoute('/montage');
+    await findWall();
+    await openDisplay(user);
+
+    const select = screen.getByRole('combobox', { name: 'Ratio' });
+    const options = within(select).getAllByRole('option').map((o) => o.textContent);
+    expect(options).toHaveLength(21);
+    expect(options.slice(0, 3)).toEqual(['Auto', 'Real', '1:1 (1.000)']);
+    expect(options).toContain('16:9 (1.778)');
+    expect(options.at(-1)).toBe('11:4 (2.750)');
+    expect(select).toHaveValue('auto');
+  });
+
+  it('choosing 1:1 squares every tile', async () => {
+    const user = userEvent.setup();
+    renderRoute('/montage');
+    await findWall();
+    // Auto shapes the tiles to the fleet's nearest preset (both 16:9 here).
+    expect(screen.getByTestId('montage-tile-1').style.aspectRatio).toBe(`${16 / 9} / 1`);
+
+    await openDisplay(user);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ratio' }), '1:1');
+
+    expect(screen.getByTestId('montage-tile-1').style.aspectRatio).toBe('1 / 1');
+    expect(screen.getByTestId('montage-tile-2').style.aspectRatio).toBe('1 / 1');
+    expect(useMontageStore.getState().montageRatio).toBe('1:1');
+  });
+
+  it('a tile\'s own ratio overrides the one for all', async () => {
+    const user = userEvent.setup();
+    useMontageStore.setState({ montageRatio: '1:1' });
+    renderRoute('/montage');
+    await findWall();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ratio for Driveway' }), '4:3');
+
+    expect(screen.getByTestId('montage-tile-2').style.aspectRatio).toBe(`${4 / 3} / 1`);
+    expect(screen.getByTestId('montage-tile-1').style.aspectRatio).toBe('1 / 1');
+    expect(screen.getByRole('combobox', { name: 'Ratio for Front Door' })).toHaveValue('1:1');
   });
 });
