@@ -1,5 +1,5 @@
 import {
-  useState, useMemo, useImperativeHandle, useRef, type KeyboardEvent, type RefObject,
+  useState, useMemo, useImperativeHandle, useRef, useEffect, type KeyboardEvent, type RefObject,
 } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
@@ -45,6 +45,10 @@ export function TagChips({ eventId, currentTags, apiRef }: TagChipsProps) {
   const [input, setInput] = useState('');
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Blur closes the suggestions a moment later, so a click on one still
+  // lands. The timer is cancelled on unmount and before it is set again.
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(blurTimer.current), []);
 
   const { data: allTagsData } = useQuery({
     queryKey: ['tags'],
@@ -190,7 +194,10 @@ export function TagChips({ eventId, currentTags, apiRef }: TagChipsProps) {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKey}
             onFocus={() => setFocused(true)}
-            onBlur={() => setTimeout(() => setFocused(false), 150)}
+            onBlur={() => {
+              clearTimeout(blurTimer.current);
+              blurTimer.current = setTimeout(() => setFocused(false), 150);
+            }}
             placeholder={t('Add tag…')}
             className="flex-1 bg-transparent text-xs text-fg placeholder:text-fg-faint focus:outline-none"
           />

@@ -253,3 +253,27 @@ describe('TagChips — last tag used and the dropdown', () => {
     ]);
   });
 });
+
+describe('TagChips: the blur timer', () => {
+  it('is cancelled when the editor unmounts, so it cannot fire after the page is gone', () => {
+    server.use(http.get('/api/v3/tags', () => HttpResponse.json({
+      items: TAGS, total: TAGS.length, per_page: 200, current_page: 1, last_page: 1,
+    })));
+    const { unmount } = renderWithProviders(<TagChips eventId={42} currentTags={[]} />);
+    const input = screen.getByTestId('tag-input');
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    const set = vi.spyOn(globalThis, 'setTimeout');
+    act(() => {
+      input.focus();
+      input.blur();
+    });
+    const blurTimer = set.mock.results[set.mock.calls.findIndex((c) => c[1] === 150)]?.value;
+    expect(blurTimer).toBeDefined();
+
+    unmount();
+
+    expect(clear).toHaveBeenCalledWith(blurTimer);
+    clear.mockRestore();
+    set.mockRestore();
+  });
+});
