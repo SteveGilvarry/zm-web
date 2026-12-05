@@ -229,6 +229,27 @@ describe('useHlsStream — stop() resets state to idle', () => {
   });
 });
 
+describe('useHlsStream — the monitor changes under a mounted hook', () => {
+  it('drops the old player and goes idle, so start() serves the new monitor', async () => {
+    const before = instances.length;
+    const { result, rerender } = renderHook(({ id }) => useHlsStream(id), { initialProps: { id: 1 } });
+    attachVideo(result.current.videoRef);
+    act(() => { result.current.start(); });
+    await waitFor(() => expect(instances.length).toBeGreaterThan(before));
+    const inst = instances[instances.length - 1];
+    act(() => { inst.fire('hlsManifestParsed', { levels: [] }); });
+    expect(result.current.state).toBe('connected');
+
+    rerender({ id: 2 });
+    expect(inst.destroy).toHaveBeenCalled();
+    expect(result.current.state).toBe('idle');
+
+    act(() => { result.current.start(); });
+    expect(result.current.state).toBe('connecting');
+    await waitFor(() => expect(instances.length).toBeGreaterThan(before + 1));
+  });
+});
+
 describe('useHlsStream — fatal errors surface as "failed"', () => {
   it('a fatal non-network/non-media ERROR sets state="failed" with an error message', async () => {
     const before = instances.length;

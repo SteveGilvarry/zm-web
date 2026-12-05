@@ -23,7 +23,7 @@ import { useAvailableHeight } from '@/features/monitors/useStageFit';
 import { useWatchPage } from '@/features/monitors/useWatchPage';
 import { SCALE_VALUES } from '@/features/monitors/watchStage';
 import { useMonitorFilterRow } from '@/features/monitors/useMonitorFilterRow';
-import { useWatchCycle } from '@/features/cycle/useWatchCycle';
+import { useWatchCycle, watchCycleMonitors } from '@/features/cycle/useWatchCycle';
 import { useCanGoBack } from '@/features/nav/useCanGoBack';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
 import { Modal } from '@/components/common/Modal';
@@ -111,8 +111,9 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
   const canViewEvents = can('events', 'View');
   const events = useMonitorEvents(monitorId, page.isAuthenticated && !!monitor && canViewEvents);
   const filter = useMonitorFilterRow(page.siblings);
-  // Legacy rotates over the monitors the filter bar left, capturing ones only.
-  const cycleMonitors = filter.filtered.filter((m) => m.capturing !== 'None');
+  // Legacy rotates over the monitors the filter bar left, capturing ones
+  // only, with the one on screen appended when it is not among them.
+  const cycleMonitors = watchCycleMonitors(filter.filtered, page.siblings, monitorId);
   const cycle = useWatchCycle(monitorId, cycleMonitors, showCycle, {
     autoStart: page.cycleRequested,
     playing: page.isStreaming && !page.isPaused,

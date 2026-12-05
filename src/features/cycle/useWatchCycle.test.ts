@@ -15,7 +15,14 @@ vi.mock('@/features/config/useZmConfig', () => ({
   useZmConfig: (_name: string, fallback: unknown) => fallback,
 }));
 
-const { watchCyclePeriods, WATCH_CYCLE_PERIODS, useWatchCycle } = await import('./useWatchCycle');
+const { watchCyclePeriods, WATCH_CYCLE_PERIODS, useWatchCycle, watchCycleMonitors } = await import('./useWatchCycle');
+
+/** The navigation the rotation asks for; `search` keeps `cycle=true`. */
+const goTo = (monitorId: string) => ({
+  to: '/monitors/$monitorId',
+  params: { monitorId },
+  search: expect.any(Function),
+});
 
 const m = (id: number): Monitor =>
   ({ id, name: `Cam ${id}`, capturing: 'Always', width: 1920, height: 1080, orientation: 'ROTATE_0' }) as unknown as Monitor;
@@ -58,19 +65,13 @@ describe('useWatchCycle — rotation', () => {
     expect(result.current.countdown).toBe(7);
 
     act(() => { vi.advanceTimersByTime(7_000); });
-    expect(navigate).toHaveBeenCalledWith({
-      to: '/monitors/$monitorId',
-      params: { monitorId: '2' },
-    });
+    expect(navigate).toHaveBeenCalledWith(goTo('2'));
 
     // The route lands, and the rotation keeps walking from there.
     rerender({ id: 2 });
     navigate.mockClear();
     act(() => { vi.advanceTimersByTime(10_000); });
-    expect(navigate).toHaveBeenCalledWith({
-      to: '/monitors/$monitorId',
-      params: { monitorId: '3' },
-    });
+    expect(navigate).toHaveBeenCalledWith(goTo('3'));
   });
 
   it('stops when the sidebar is closed and asks for no navigation', () => {
@@ -98,7 +99,7 @@ describe('useWatchCycle — rotation', () => {
     expect(navigate).not.toHaveBeenCalled();
     act(() => result.current.togglePause());
     act(() => { vi.advanceTimersByTime(10_000); });
-    expect(navigate).toHaveBeenCalledWith({ to: '/monitors/$monitorId', params: { monitorId: '2' } });
+    expect(navigate).toHaveBeenCalledWith(goTo('2'));
   });
 
   it('only counts down while the stream is playing', () => {
@@ -123,7 +124,7 @@ describe('useWatchCycle — rotation', () => {
     vi.useFakeTimers();
     renderHook(() => useWatchCycle(1, [m(1), m(2)], true, { autoStart: true, playing: false, failed: true }));
     act(() => { vi.advanceTimersByTime(1_000); });
-    expect(navigate).toHaveBeenCalledWith({ to: '/monitors/$monitorId', params: { monitorId: '2' } });
+    expect(navigate).toHaveBeenCalledWith(goTo('2'));
   });
 
   it('stops the rotation when a monitor pill is clicked', () => {
@@ -131,7 +132,7 @@ describe('useWatchCycle — rotation', () => {
     const { result } = renderHook(() => useWatchCycle(1, [m(1), m(2), m(3)], true, { autoStart: true }));
     act(() => result.current.jumpTo(2));
     expect(result.current.isPaused).toBe(true);
-    expect(navigate).toHaveBeenCalledWith({ to: '/monitors/$monitorId', params: { monitorId: '3' } });
+    expect(navigate).toHaveBeenCalledWith(goTo('3'));
     navigate.mockClear();
     act(() => { vi.advanceTimersByTime(30_000); });
     expect(navigate).not.toHaveBeenCalled();
@@ -157,6 +158,43 @@ describe('useWatchCycle — rotation', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(result.current.current?.id).toBe(3);
     act(() => { vi.advanceTimersByTime(10_000); });
-    expect(navigate).toHaveBeenCalledWith({ to: '/monitors/$monitorId', params: { monitorId: '1' } });
+    expect(navigate).toHaveBeenCalledWith(goTo('1'));
+  });
+});
+
+describe('useWatchCycle — the URL across a move', () => {
+  it('keeps cycle=true, so the classic sidebar stays open as the rotation moves', () => {
+    vi.useFakeTimers();
+    renderHook(() => useWatchCycle(1, [m(1), m(2)], true, { autoStart: true }));
+    act(() => { vi.advanceTimersByTime(10_000); });
+    const { search } = navigate.mock.calls[0][0] as { search: (prev: Record<string, unknown>) => unknown };
+    expect(search({ cycle: true, edit: true, tab: 'zones' })).toEqual({ cycle: true });
+    expect(search({ edit: true })).toEqual({});
+  });
+});
+
+describe('watchCycleMonitors', () => {
+  const none = (id: number): Monitor => ({ ...m(id), capturing: 'None' }) as Monitor;
+  const deleted = (id: number): Monitor => ({ ...m(id), deleted: 1 }) as unknown as Monitor;
+
+  it('keeps the capturing, undeleted monitors in list order', () => {
+    const all = [m(1), none(2), deleted(3), m(4)];
+    expect(watchCycleMonitors(all, all, 1).map((x) => x.id)).toEqual([1, 4]);
+  });
+
+  it('appends the monitor on screen when it is not one of them (watch.php:66-74)', () => {
+    const all = [m(1), none(2), m(4)];
+    expect(watchCycleMonitors(all, all, 2).map((x) => x.id)).toEqual([1, 4, 2]);
+    // Filtered out by the filter bar: it comes from the full list.
+    expect(watchCycleMonitors([m(1)], all, 4).map((x) => x.id)).toEqual([1, 4]);
+  });
+
+  it('opening a non-capturing monitor with the sidebar up stays on it', () => {
+    vi.useFakeTimers();
+    const all = [m(1), none(2), m(4)];
+    const { result } = renderHook(() => useWatchCycle(2, watchCycleMonitors(all, all, 2), true));
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(result.current.current?.id).toBe(2);
   });
 });

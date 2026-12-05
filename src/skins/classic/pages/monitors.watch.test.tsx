@@ -18,10 +18,13 @@ import { useUiStore } from '@/stores/ui';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import type { UserClaims } from '@/types';
 
-const { routeSearch } = vi.hoisted(() => ({ routeSearch: { value: {} as Record<string, unknown> } }));
+const { routeSearch, routerNavigate } = vi.hoisted(() => ({
+  routeSearch: { value: {} as Record<string, unknown> },
+  routerNavigate: vi.fn(),
+}));
 
 vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => routerNavigate,
   useSearch: () => routeSearch.value,
   useParams: () => ({}),
   // jsdom starts with a single history entry, so Back is greyed as legacy
@@ -790,6 +793,21 @@ describe('ClassicMonitorWatchPage — cycle sidebar', () => {
     const sidebar = await screen.findByTestId('watch-cycle-sidebar');
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     expect(within(sidebar).getByRole('button', { name: 'Play Cycle' })).toBeInTheDocument();
+  });
+
+  it('stays on a non-capturing monitor opened with the sidebar up, listing it last', async () => {
+    useUiStore.setState({ classicCycleSidebarOpen: true });
+    const idle = { ...MONITOR, id: 6, name: 'Shed', capturing: 'None' };
+    stubOk({ monitors: [...SIBLINGS, idle] });
+    server.use(http.get('/api/v3/monitors/6', () => HttpResponse.json(idle)));
+    await mount(6);
+
+    const sidebar = await screen.findByTestId('watch-cycle-sidebar');
+    await waitFor(() => expect(within(sidebar).getAllByRole('button', { name: /Driveway|Back Gate|Side Path|Shed/ })
+      .map((b) => b.textContent)).toEqual(['Driveway', 'Back Gate', 'Side Path', 'Shed']));
+    expect(within(sidebar).getByRole('button', { name: 'Shed' })).toHaveAttribute('aria-current', 'true');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(routerNavigate).not.toHaveBeenCalled();
   });
 
   it('saves the period like zmCyclePeriod', async () => {

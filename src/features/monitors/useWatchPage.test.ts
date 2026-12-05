@@ -152,6 +152,33 @@ describe('useWatchPage', () => {
     expect(hlsStream.start).not.toHaveBeenCalled();
   });
 
+  it('starts the new monitor when the id changes in place, and resets per-monitor state', async () => {
+    stubMonitor();
+    server.use(
+      http.get('/api/v3/monitors/9', () => HttpResponse.json({ ...monitor, id: 9, name: 'Yard' })),
+      http.get('/api/v3/monitor-status/9', () => HttpResponse.json({ monitor_id: 9, status: 'Connected' })),
+      http.get('/api/v3/monitors/9/actions', () => HttpResponse.json([])),
+      http.patch('/api/v3/monitors/9/alarm', () => HttpResponse.json({ ...monitor, id: 9 })),
+    );
+    const { result, rerender } = renderHook(({ id }) => useWatchPage(id), {
+      wrapper: makeWrapper(),
+      initialProps: { id: 7 },
+    });
+    await waitFor(() => expect(webrtcStream.start).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.alarm.available).toBe(true));
+    act(() => result.current.alarm.force());
+    await waitFor(() => expect(result.current.alarm.forced).toBe(true));
+
+    rerender({ id: 9 });
+
+    // A forced alarm on 7 says nothing about 9.
+    expect(result.current.alarm.forced).toBe(false);
+    await waitFor(() => expect(result.current.monitor?.name).toBe('Yard'));
+    await waitFor(() => expect(webrtcStream.start).toHaveBeenCalledTimes(2));
+    // The protocol choice survives the switch.
+    expect(result.current.protocol).toBe('webrtc');
+  });
+
   it('does not auto-start when the monitor is not capturing', async () => {
     stubMonitor({ capturing: 'None' });
     const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
@@ -253,6 +280,27 @@ describe('useWatchPage', () => {
     // First camera's Previous is the last one.
     expect(result.current.prevMonitorId).toBe(9);
     expect(result.current.nextMonitorId).toBe(7);
+  });
+
+  it('walks what legacy cycles: capturing, undeleted monitors, plus this one', async () => {
+    stubMonitor();
+    server.use(http.get('/api/v3/monitors', () => HttpResponse.json({
+      items: [
+        { ...monitor, id: 5, name: 'Drive' },
+        { ...monitor, id: 6, name: 'Shed', capturing: 'None' },
+        { ...monitor, id: 7, name: 'Gate' },
+        { ...monitor, id: 8, name: 'Old', deleted: 1 },
+        { ...monitor, id: 9, name: 'Yard' },
+      ],
+      total: 5, per_page: 1000, current_page: 1, last_page: 1,
+    })));
+    const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.siblings).toHaveLength(5));
+    // The counter reads 2/3, not 3/5.
+    expect(result.current.cycleMonitors.map((m) => m.id)).toEqual([5, 7, 9]);
+    expect(result.current.siblingIndex).toBe(1);
+    expect(result.current.prevMonitorId).toBe(5);
+    expect(result.current.nextMonitorId).toBe(9);
   });
 
   it('offers no navigation when the monitor is the only one', async () => {

@@ -95,7 +95,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
     monitor, monitorLoading, events, liveStats, runtime, protocol, activeStream,
     isStreaming, isConnecting, isActive, fellBackToHls, ptzState, alarm, liveAlarm, monitorActions,
     isMuted, volume, setVolume,
-    siblings, siblingIndex, prevMonitorId, nextMonitorId,
+    cycleMonitors, siblingIndex, prevMonitorId, nextMonitorId,
     isFullscreen, isWide,
     editorOpen, openEditor, closeEditor, editorTab, setEditorTab, updateModes, isUpdating,
     startStream, stopStream, pauseStream, isPaused, viewingFps, changeProtocol, toggleFullscreen,
@@ -109,7 +109,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
   const [cycleOn, setCycleOn] = useState(page.cycleRequested);
   const cycle = useWatchCycle(
     monitorId,
-    siblings.filter((m) => m.capturing !== 'None'),
+    cycleMonitors,
     cycleOn,
     {
       autoStart: page.cycleRequested,
@@ -730,7 +730,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
                 <ChevronLeft size={14} className="rtl:-scale-x-100" aria-hidden />
               </Link>
               <span className="text-xs font-mono tabular-nums text-fg-faint">
-                {siblingIndex + 1}/{siblings.length}
+                {siblingIndex + 1}/{cycleMonitors.length}
               </span>
               <Link
                 to="/monitors/$monitorId"

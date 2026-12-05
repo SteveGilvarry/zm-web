@@ -332,8 +332,11 @@ export function useHlsStream(monitorId: number): StreamHookResult {
     attemptSession();
   }, [monitorId, destroyPlayer, setState, t]);
 
-  // Drop the player on unmount. No DELETE /stop — see the header comment.
-  useEffect(() => destroyPlayer, [destroyPlayer]);
+  // Drop the player on unmount, and when the monitor changes under a
+  // mounted hook (the Watch page switching camera in place): the old player
+  // would keep playing the old monitor, and `start` refuses while one is up.
+  // No DELETE /stop, see the header comment.
+  useEffect(() => stop, [monitorId, stop]);
 
   return { videoRef, state, error, start, stop, pause: stop, hasAudio };
 }

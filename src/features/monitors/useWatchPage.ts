@@ -24,6 +24,7 @@ import { useMonitorAlarmState } from '@/features/alarms/useMonitorAlarmState';
 import { useAlarmSound } from '@/features/alarms/useAlarmSound';
 import type { AlarmState } from '@/features/alarms/alarmWatch';
 import { useManualActions, type ManualActionsState } from '@/features/ptz/useManualActions';
+import { watchCycleMonitors } from '@/features/cycle/useWatchCycle';
 import type { LiveStats, Monitor, StreamProtocol, ZmEvent } from '@/types';
 
 export interface WatchModeUpdate {
@@ -174,11 +175,15 @@ export interface WatchPageState {
   isDownloading: boolean;
   /**
    * Move between cameras without going back to the console — the legacy
-   * Watch page's monitor nav. `siblings` is every monitor in list order;
-   * `prevMonitorId` / `nextMonitorId` wrap, and are null while the list is
-   * loading or when this is the only monitor.
+   * Watch page's monitor nav. `siblings` is every monitor in list order.
+   * `cycleMonitors` is what legacy's nav and cycle walk: the capturing,
+   * undeleted ones, plus this monitor when it is not one of them.
+   * `siblingIndex` is this monitor's place in `cycleMonitors`;
+   * `prevMonitorId` / `nextMonitorId` step through it and wrap, and are null
+   * while the list is loading or when this is the only monitor in it.
    */
   siblings: Monitor[];
+  cycleMonitors: Monitor[];
   siblingIndex: number;
   prevMonitorId: number | null;
   nextMonitorId: number | null;
@@ -292,6 +297,17 @@ export function useWatchPage(monitorId: number): WatchPageState {
   const isActive = activeStream.state !== 'idle';
   // A paused <video> is only meaningful while the session is up.
   if (isPaused && !isActive) setIsPaused(false);
+
+  // The route reuses this component when only `$monitorId` changes (the
+  // cycle advancing, Next/Prev, a cycle pill), so state that belongs to one
+  // monitor is reset here rather than by a remount, which would also throw
+  // away the cycle and the protocol choice.
+  const [stateFor, setStateFor] = useState(id);
+  const monitorChanged = stateFor !== id;
+  if (monitorChanged) {
+    setStateFor(id);
+    setIsPaused(false);
+  }
   const viewingFps = useViewingFps(activeStream.videoRef, isStreaming && !isPaused);
 
   // Fetch monitor details
@@ -322,6 +338,11 @@ export function useWatchPage(monitorId: number): WatchPageState {
   // when the protocol changes so a switch after auto-start plays too.
   const autoStarted = useRef<StreamProtocol | null>(null);
   const isWebSite = monitor?.type === 'WebSite';
+  // A new monitor needs its own start. Declared before the auto-start effect
+  // so it runs first in the commit that brings the new id.
+  useEffect(() => {
+    autoStarted.current = null;
+  }, [id]);
   useEffect(() => {
     if (!monitor || autoStarted.current === protocol || viewMode !== 'stream') return;
     if (monitor.type === 'WebSite') return;
@@ -376,6 +397,10 @@ export function useWatchPage(monitorId: number): WatchPageState {
   });
   const [alarmForced, setAlarmForced] = useState(false);
   const [alarmError, setAlarmError] = useState<string | null>(null);
+  if (monitorChanged) {
+    setAlarmForced(false);
+    setAlarmError(null);
+  }
   const alarmMutation = useMutation({
     mutationFn: (action: 'on' | 'cancel') =>
       controlMonitorAlarm(id, action === 'on'
@@ -636,12 +661,13 @@ export function useWatchPage(monitorId: number): WatchPageState {
     isAuthenticated && !isNaN(id) && controlEnabled && !!monitor && !isWebSite,
     siblings,
   );
-  const siblingIndex = siblings.findIndex((m) => m.id === id);
+  const cycleMonitors = watchCycleMonitors(siblings, siblings, id);
+  const siblingIndex = cycleMonitors.findIndex((m) => m.id === id);
   // Wrap, so the last camera's Next is the first — an operator stepping
   // through a wall should not hit a dead end at either end.
   const neighbour = (step: number): number | null => {
-    if (siblingIndex < 0 || siblings.length < 2) return null;
-    return siblings[(siblingIndex + step + siblings.length) % siblings.length].id;
+    if (siblingIndex < 0 || cycleMonitors.length < 2) return null;
+    return cycleMonitors[(siblingIndex + step + cycleMonitors.length) % cycleMonitors.length].id;
   };
 
   return {
@@ -695,6 +721,7 @@ export function useWatchPage(monitorId: number): WatchPageState {
     downloadImage: () => { void downloadImage(); },
     isDownloading,
     siblings,
+    cycleMonitors,
     siblingIndex,
     prevMonitorId: neighbour(-1),
     nextMonitorId: neighbour(1),
