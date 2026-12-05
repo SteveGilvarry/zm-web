@@ -1,6 +1,7 @@
 import type { ZmEvent } from '@/types';
 import type { Frame } from '@/api/frames';
 import type { Tag } from '@/api/tags';
+import type { MediaJob } from '@/api/eventVideos';
 
 /**
  * An event as `GET /api/v3/events` serves one. Note the shapes that have
@@ -65,6 +66,29 @@ export function makeTag(overrides: Partial<Tag> = {}): Tag {
     name: 'Important',
     create_date: '2026-08-01T00:00:00Z',
     event_count: 3,
+    ...overrides,
+  };
+}
+
+/**
+ * A media job (`GET /api/v3/jobs/{id}`, and what `POST /events/{id}/videos`
+ * answers with a 202). `status` is `queued`, `running`, `done`, `failed` or
+ * `cancelled`; a done video job names its file in `output`.
+ */
+export function makeMediaJob(overrides: Partial<MediaJob> = {}): MediaJob {
+  return {
+    id: 1,
+    kind: 'video',
+    event_id: 1,
+    monitor_id: 1,
+    params: {},
+    status: 'queued',
+    output: null,
+    error: null,
+    created_by: 1,
+    created_at: '2026-08-21T09:20:00Z',
+    started_at: null,
+    finished_at: null,
     ...overrides,
   };
 }

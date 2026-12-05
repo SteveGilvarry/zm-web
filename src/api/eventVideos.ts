@@ -41,9 +41,12 @@ export async function listEventVideos(eventId: number): Promise<EventVideo[]> {
   return apiGet<EventVideo[]>(`/events/${eventId}/videos`);
 }
 
-/** Queue the job; the file turns up in `listEventVideos` when it is done. */
-export async function generateEventVideo(eventId: number, req: GenerateVideoRequest = {}): Promise<void> {
-  await apiPost<GenerateVideoRequest, unknown>(`/events/${eventId}/videos`, req);
+/**
+ * Queue a `video` job (202). Follow it with `getMediaJob`; once it is `done`
+ * its `output` names the file in `listEventVideos` (zm-api#191).
+ */
+export async function generateEventVideo(eventId: number, req: GenerateVideoRequest = {}): Promise<MediaJob> {
+  return apiPost<GenerateVideoRequest, MediaJob>(`/events/${eventId}/videos`, req);
 }
 
 export async function deleteEventVideo(eventId: number, name: string): Promise<void> {
