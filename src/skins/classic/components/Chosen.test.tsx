@@ -209,6 +209,20 @@ describe('ClassicChosen single mode', () => {
     expect(single).toHaveBeenCalledWith('Ondemand');
   });
 
+  it('jumps to a typed match without a search box, as a native select does', async () => {
+    mountSingle(null, {}, [
+      { value: '', label: 'Choose Filter' },
+      { value: '9001', label: 'e2e-PurgeWhenFull*' },
+      { value: '9003', label: 'e2e-Recent motion' },
+    ]);
+    trigger().focus();
+    // Part of the name, not only its start, and a space inside the typed text.
+    await userEvent.keyboard('Recent m');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    await userEvent.keyboard('{Enter}');
+    expect(single).toHaveBeenCalledWith('9003');
+  });
+
   it('searches by substring above ten options and picks with Enter', async () => {
     mountSingle(null, {}, many);
     await userEvent.click(trigger());

@@ -310,6 +310,9 @@ function ChosenSingle({
   const rootRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Type-ahead when there is no search field: what was typed in the last
+  // second, as a native select keeps it.
+  const typed = useRef({ text: '', at: 0 });
 
   const searchable = options.length > searchThreshold;
   const chosen = value == null ? undefined : options.find((o) => o.value === value);
@@ -351,8 +354,29 @@ function ChosenSingle({
     close(true);
   };
 
+  // Without a search field, typing on the box jumps to the first option
+  // whose label starts with the typed text, else the first that contains it.
+  const typeAhead = (e: KeyboardEvent<HTMLElement>): boolean => {
+    if (searchable || e.currentTarget !== triggerRef.current) return false;
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return false;
+    const now = e.timeStamp;
+    const text = (now - typed.current.at > 1000 ? '' : typed.current.text) + e.key;
+    // A lone space opens or picks, as on a native select.
+    if (text === ' ') return false;
+    e.preventDefault();
+    typed.current = { text, at: now };
+    const q = text.toLowerCase();
+    const choices = options.filter((o) => !o.disabled);
+    let at = choices.findIndex((o) => o.label.trim().toLowerCase().startsWith(q));
+    if (at < 0) at = choices.findIndex((o) => o.label.toLowerCase().includes(q));
+    if (!open) setOpen(true);
+    if (at >= 0) setHighlight(at);
+    return true;
+  };
+
   // Shared by the box (no search field) and the search field.
   const onListKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (typeAhead(e)) return;
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
