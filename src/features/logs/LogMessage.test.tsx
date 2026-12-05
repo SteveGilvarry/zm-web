@@ -19,7 +19,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 let granted: Partial<Record<PermFeature, PermLevel>> = {};
-const RANK: Record<PermLevel, number> = { None: 0, View: 1, Edit: 2 };
+const RANK: Record<PermLevel, number> = { None: 0, View: 1, Edit: 2, Create: 3 };
 vi.mock('@/features/auth/usePerms', () => ({
   usePerms: () => ({
     can: (f: PermFeature, l: PermLevel) => RANK[granted[f] ?? 'None'] >= RANK[l],
