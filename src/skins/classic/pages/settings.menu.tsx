@@ -77,12 +77,17 @@ export default function ClassicMenuPage() {
                     >
                       <ArrowUpDown size={14} aria-hidden /> {t('Sort')}
                     </ClassicButton>
-                    {/* A disabled button swallows hover, so the reason sits on a wrapper. */}
-                    <span title={m.resetUnavailableReason}>
-                      <ClassicButton disabled className="bg-[#f0ad4e] border-[#eea236] text-white">
-                        <RotateCcw size={14} aria-hidden /> {t('Reset')}
-                      </ClassicButton>
-                    </span>
+                    {/* Legacy's btn-warning, behind a native confirm() as in _options_menu.php. */}
+                    <ClassicButton
+                      title={t('Reset to default values')}
+                      tone="warning"
+                      disabled={m.isResetting}
+                      onClick={() => {
+                        if (window.confirm(t('Reset menu items to defaults?'))) m.reset();
+                      }}
+                    >
+                      <RotateCcw size={14} aria-hidden /> {t('Reset')}
+                    </ClassicButton>
                   </div>
                 )}
 

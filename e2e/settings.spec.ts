@@ -436,6 +436,25 @@ test.describe('Settings — menu', () => {
       await expect(page.getByRole('button', { name: /^save$/i })).toBeVisible();
     });
   }
+
+  // The seeded box has zm_create.sql's menu rows and nothing else, so a
+  // reset leaves it as it found it.
+  test('modern: Reset asks, then puts back the default entries @route:settings.menu', async ({ loggedInPage: page }) => {
+    test.skip(seededOnly.condition, seededOnly.reason);
+    await gotoSkin(page, '/settings/menu', 'modern');
+    await page.getByRole('button', { name: /^reset$/i }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: /^cancel$/i }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole('button', { name: /^reset$/i }).click();
+    const reset = page.waitForResponse(
+      (r) => r.url().endsWith('/api/v3/menu-items/reset') && r.request().method() === 'POST',
+    );
+    await page.getByRole('dialog').getByRole('button', { name: /^reset$/i }).click();
+    expect((await reset).status()).toBe(200);
+    await expect(page.getByRole('checkbox', { name: 'Enable Console' })).toBeChecked();
+  });
 });
 
 test.describe('Settings — privacy', () => {

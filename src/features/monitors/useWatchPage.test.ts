@@ -442,6 +442,60 @@ describe('useWatchPage — live alarm state', () => {
     focus.mockRestore();
   });
 
+  it('plays ZM_WEB_ALARM_SOUND once on a new alarm when ZM_WEB_SOUND_ON_ALARM is on', async () => {
+    const played: string[] = [];
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      played.push(this.src);
+      return Promise.resolve();
+    });
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    configs.value = { ZM_WEB_SOUND_ON_ALARM: '1', ZM_WEB_ALARM_SOUND: 'snap.ogg' };
+    live.value = { alarm_state: 'idle', alarms_disabled: false, analysing: true };
+    stubMonitor();
+    const { result, unmount } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.liveAlarm.state).toBe('idle'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(play).not.toHaveBeenCalled();
+
+    live.value = { alarm_state: 'alarm', alarms_disabled: false, analysing: true };
+    act(() => result.current.liveAlarm.toggle());
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    expect(new URL(played[0]).pathname).toBe('/api/v3/system/sounds/snap.ogg');
+
+    // Alarm to Alert is the same alarm: no second sound (MonitorStream.js isAlarmed).
+    live.value = { alarm_state: 'alert', alarms_disabled: false, analysing: true };
+    act(() => result.current.liveAlarm.toggle());
+    await waitFor(() => expect(result.current.liveAlarm.state).toBe('alert'));
+    live.value = { alarm_state: 'idle', alarms_disabled: false, analysing: true };
+    act(() => result.current.liveAlarm.toggle());
+    await waitFor(() => expect(result.current.liveAlarm.state).toBe('idle'));
+    expect(play).toHaveBeenCalledTimes(1);
+    // Unmount while pause() is still stubbed: leaving the page cuts the sound.
+    unmount();
+    vi.restoreAllMocks();
+  });
+
+  it('plays nothing on an alarm when ZM_WEB_SOUND_ON_ALARM is off or ZM_WEB_ALARM_SOUND is empty', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    for (const value of [
+      { ZM_WEB_SOUND_ON_ALARM: '0', ZM_WEB_ALARM_SOUND: 'snap.ogg' },
+      { ZM_WEB_SOUND_ON_ALARM: '1', ZM_WEB_ALARM_SOUND: '' },
+    ]) {
+      configs.value = value;
+      live.value = { alarm_state: 'idle', alarms_disabled: false, analysing: true };
+      stubMonitor();
+      const { result, unmount } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+      await waitFor(() => expect(result.current.liveAlarm.state).toBe('idle'));
+      await new Promise((r) => setTimeout(r, 50));
+      live.value = { alarm_state: 'alarm', alarms_disabled: false, analysing: true };
+      act(() => result.current.liveAlarm.toggle());
+      await waitFor(() => expect(result.current.liveAlarm.state).toBe('alarm'));
+      unmount();
+    }
+    expect(play).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
   it('flips Force Alarm to Cancel while the stream is in Alarm or Alert, whoever raised it', async () => {
     live.value = { alarm_state: 'alert', alarms_disabled: false, analysing: true };
     stubMonitor();

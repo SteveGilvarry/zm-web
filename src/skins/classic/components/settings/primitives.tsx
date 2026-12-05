@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
  * token set, and it must not drift with the modern theme.
  */
 
-type Tone = 'default' | 'primary' | 'danger';
+type Tone = 'default' | 'primary' | 'danger' | 'warning';
 
 export function ClassicButton({
   tone = 'default',
@@ -26,6 +26,7 @@ export function ClassicButton({
         tone === 'default' && 'bg-zinc-100 border-zinc-400 text-zinc-800 hover:bg-zinc-200',
         tone === 'primary' && 'bg-[#337ab7] border-[#2e6da4] text-white hover:bg-[#286090]',
         tone === 'danger' && 'bg-[#d9534f] border-[#d43f3a] text-white hover:bg-[#c9302c]',
+        tone === 'warning' && 'bg-[#f0ad4e] border-[#eea236] text-white hover:bg-[#ec971f]',
         className,
       )}
       {...rest}

@@ -38,4 +38,12 @@ describe('applyPreset', () => {
     expect('type' in out).toBe(false);
     expect('control_id' in out).toBe(false);
   });
+
+  it('turns the decimal-string max_fps into the number the create request takes', () => {
+    expect(applyPreset({ ...amcrest, max_fps: '5.000' }).max_fps).toBe(5);
+    expect(applyPreset({ ...amcrest, max_fps: '0.500' }).max_fps).toBe(0.5);
+    // Blank or unparsable keeps the form's own value, as a null does.
+    expect('max_fps' in applyPreset({ ...amcrest, max_fps: '' })).toBe(false);
+    expect('max_fps' in applyPreset({ ...amcrest, max_fps: 'NULL' })).toBe(false);
+  });
 });

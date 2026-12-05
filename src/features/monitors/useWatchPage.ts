@@ -21,6 +21,7 @@ import { useDocumentVisible } from '@/hooks/useDocumentVisible';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import { useViewingFps } from './useViewingFps';
 import { useMonitorAlarmState } from '@/features/alarms/useMonitorAlarmState';
+import { useAlarmSound } from '@/features/alarms/useAlarmSound';
 import type { AlarmState } from '@/features/alarms/alarmWatch';
 import { useManualActions, type ManualActionsState } from '@/features/ptz/useManualActions';
 import type { LiveStats, Monitor, StreamProtocol, ZmEvent } from '@/types';
@@ -392,10 +393,11 @@ export function useWatchPage(monitorId: number): WatchPageState {
   // MonitorStream.js `setAlarmState`: on the way into an alarm, legacy plays
   // `ZM_WEB_ALARM_SOUND` from `ZM_DIR_SOUNDS` when `ZM_WEB_SOUND_ON_ALARM`
   // is on, raises the window when `ZM_WEB_POPUP_ON_ALARM` is on, and
-  // refreshes the events table at the start and at the end. The sound is
-  // left out: the file lives under legacy's web root, and neither zm-api nor
-  // zm-web serves it.
+  // refreshes the events table at the start and at the end.
   const popupOnAlarm = useZmConfig('ZM_WEB_POPUP_ON_ALARM', false);
+  const soundOnAlarm = useZmConfig('ZM_WEB_SOUND_ON_ALARM', false);
+  const alarmSoundFile = useZmConfig('ZM_WEB_ALARM_SOUND', '');
+  const playAlarmSound = useAlarmSound(soundOnAlarm ? alarmSoundFile : '');
   const refreshEvents = () => {
     void queryClient.invalidateQueries({ queryKey: ['monitorEvents', id] });
   };
@@ -404,6 +406,7 @@ export function useWatchPage(monitorId: number): WatchPageState {
     isAuthenticated && !isNaN(id) && !!monitor && monitor.capturing !== 'None' && monitor.type !== 'WebSite',
     {
       onStart: () => {
+        playAlarmSound();
         if (popupOnAlarm) window.focus();
         refreshEvents();
       },

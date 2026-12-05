@@ -13,7 +13,7 @@ const preset = {
   id: 4, model_id: null, name: 'Axis IP, 640x480, mpjpeg', type: 'Remote',
   device: null, channel: null, format: null, protocol: 'http', method: 'simple', host: 'NULL', port: '80',
   path: '/axis-cgi/mjpg/video.cgi?resolution=640x480', sub_path: null,
-  width: 640, height: 480, palette: 3, max_fps: 5, controllable: 0, control_id: null,
+  width: 640, height: 480, palette: 3, max_fps: '5.000', controllable: 0, control_id: null,
   control_device: null, control_address: null, default_rate: 100, default_scale: '100',
 };
 const inspectResult = {

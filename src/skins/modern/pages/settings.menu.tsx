@@ -53,12 +53,10 @@ export default function SettingsMenuPage() {
               </div>
               {m.canEdit && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span title={m.resetUnavailableReason}>
-                    <Button size="sm" variant="ghost" disabled>
-                      <RotateCcw size={13} aria-hidden />
-                      {t('Reset')}
-                    </Button>
-                  </span>
+                  <Button size="sm" variant="ghost" onClick={m.requestReset} disabled={m.isResetting}>
+                    <RotateCcw size={13} aria-hidden />
+                    {t('Reset')}
+                  </Button>
                   <Button size="sm" variant={m.sorting ? 'secondary' : 'ghost'} onClick={m.toggleSorting} aria-pressed={m.sorting}>
                     <GripVertical size={13} aria-hidden />
                     {m.sorting ? t('Done sorting') : t('Sort')}
@@ -234,6 +232,16 @@ export default function SettingsMenuPage() {
         confirmText={t('Delete')}
         variant="danger"
         isLoading={m.isDeleting}
+      />
+      <ConfirmDialog
+        isOpen={m.resetConfirmOpen}
+        onClose={m.cancelReset}
+        onConfirm={m.reset}
+        title={t('Reset menu')}
+        message={t('Put back the default navigation entries? Every custom entry, label, icon and the order are lost, along with unsaved changes.')}
+        confirmText={t('Reset')}
+        variant="danger"
+        isLoading={m.isResetting}
       />
     </AppShell>
   );

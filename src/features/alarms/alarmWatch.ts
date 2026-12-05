@@ -38,11 +38,6 @@ export function statusMap(list: readonly MonitorStatusRecord[]): Map<number, str
   return new Map(list.map((s) => [s.monitor_id, String(s.status)]));
 }
 
-/** Where legacy's alarm sounds live: `web/sounds/<ZM_WEB_ALARM_SOUND>`. */
-export function alarmSoundUrl(fileName: string): string {
-  return `/zm/sounds/${encodeURIComponent(fileName)}`;
-}
-
 /**
  * One monitor's shared-memory alarm state, as `GET /monitor-status/{id}`
  * reports it (`zmu -s`): ZoneMinder's `STATE_*` names, lower-cased.

@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw/http';
 import type { JsonBodyType } from 'msw';
 import { setupServer } from 'msw/node';
 import { useAuthStore } from '@/stores/auth';
-import { listMenuItems, getSystemMenu, getMenuItem, createMenuItem, updateMenuItem, deleteMenuItem } from './menuItems';
+import { listMenuItems, getSystemMenu, getMenuItem, createMenuItem, updateMenuItem, deleteMenuItem, resetMenuItems } from './menuItems';
 const server = setupServer();
 let seen: Array<{ method: string; url: string; body: unknown }> = [];
 /** Answer any route with `reply`, recording method, URL and JSON body. */
@@ -47,5 +47,11 @@ describe('menu items (zm-api#144)', () => {
     record(null, 204);
     await deleteMenuItem(9);
     expect(seen[0]).toMatchObject({ method: 'DELETE', url: '/api/v3/menu-items/9' });
+  });
+  it('resets to the defaults with a bodiless POST and returns the new rows (zm-api#197)', async () => {
+    record([{ id: 1, menu_key: 'Console', enabled: true, icon_type: 'material', sort_order: 10 }]);
+    const rows = await resetMenuItems();
+    expect(seen).toEqual([{ method: 'POST', url: '/api/v3/menu-items/reset', body: null }]);
+    expect(rows.map((r) => r.menu_key)).toEqual(['Console']);
   });
 });

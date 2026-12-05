@@ -5,6 +5,7 @@ import {
   createMenuItem,
   deleteMenuItem,
   listMenuItems,
+  resetMenuItems,
   updateMenuItem,
   type MenuItem,
   type MenuItemInput,
@@ -83,7 +84,8 @@ export function renumber(rows: readonly MenuRow[]): MenuRow[] {
  * Options → Menu (`_options_menu.php`, `options.js`): one form over every
  * navbar row. Edits stay local until Save; Add appends an unsaved row;
  * Sort turns on reordering; deleting a saved row asks first and happens at
- * once, as legacy submits it on its own. Reset has no zm-api endpoint.
+ * once, as legacy submits it on its own. Reset puts back the defaults a
+ * fresh install has and drops any unsaved edits.
  */
 export function useMenuPage() {
   const { t } = useTranslation();
@@ -206,6 +208,31 @@ export function useMenuPage() {
     },
   });
 
+  /* ----- Reset to the defaults (legacy `action=resetmenu`) ---------------- */
+
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const resetMutation = useMutation({
+    mutationFn: resetMenuItems,
+    onSuccess: (items) => {
+      queryClient.setQueryData(MENU_ITEMS_KEY, items);
+      toast.success(t('Menu reset to defaults'));
+      setDraft(null);
+      setSorting(false);
+    },
+    onError: (e: Error) => {
+      setError(e.message);
+      toast.apiError(e);
+    },
+    onSettled: () => {
+      setResetConfirmOpen(false);
+      invalidate();
+    },
+  });
+  const reset = () => {
+    setError(null);
+    resetMutation.mutate();
+  };
+
   return {
     isAuthenticated,
     canEdit,
@@ -231,9 +258,12 @@ export function useMenuPage() {
       setError(null);
     },
 
-    /** zm-api has no endpoint that restores the default rows (zm-api#197). */
-    resetAvailable: false,
-    resetUnavailableReason: t('Reset needs a zm-api endpoint that does not exist yet.'),
+    /** Runs at once; the page asks first (classic with legacy's confirm()). */
+    reset,
+    isResetting: resetMutation.isPending,
+    resetConfirmOpen,
+    requestReset: () => setResetConfirmOpen(true),
+    cancelReset: () => setResetConfirmOpen(false),
 
     deleteTarget,
     requestDelete: (row: MenuRow) => setDeleteTarget(row),
