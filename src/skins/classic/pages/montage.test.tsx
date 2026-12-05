@@ -173,6 +173,16 @@ describe('ClassicMontagePage', () => {
     expect(screen.queryByRole('button', { name: 'Fit' })).toBeNull();
   });
 
+  it('sets the filter labels inline before their controls, as legacy montage does', async () => {
+    stub();
+    await mount();
+
+    await screen.findByTestId('montage-classic-grid');
+    for (const label of ['Group', 'Name', 'Capturing', 'Monitor']) {
+      expect(screen.getByText(label, { selector: 'label' }).parentElement).toHaveClass('flex-row');
+    }
+  });
+
   it('narrows the wall through the filter row', async () => {
     const user = userEvent.setup();
     stub();
