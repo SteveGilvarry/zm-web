@@ -381,6 +381,7 @@ const CALLS: Record<string, Record<string, Call>> = {
     statNumber: 'pure',
     getHealthCheck: { args: [] },
     systemLogRotate: { args: [] },
+    getAlarmSoundUrl: { url: ['snap.ogg'] },
   },
   tags: {
     listTags: { args: [] },
