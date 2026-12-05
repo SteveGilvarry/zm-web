@@ -17,9 +17,10 @@ four things, and every option below provides all four:
 
 **Which one to pick.** Option D is where this is going and what a fresh install
 should end up with: `zm-api` serves `dist/` itself, so the whole UI is one
-binary plus one directory — no PHP, no Apache, no nginx. It needs a change in
-`zm-api` that has not landed yet. Until it does, Option A (the container) is
-the supported path, and B/C exist for people who already run a web server.
+binary plus one directory: no PHP, no Apache, no nginx. It landed in zm-api
+`d61268d` and is what the dev box runs, but it has three known problems (listed
+under Option D). Until they are fixed, Option A (the container) is the
+supported path, and B/C exist for people who already run a web server.
 
 ## Option A: the container
 
@@ -120,13 +121,13 @@ ZM_WEB_ROOT=/var/www/zm-web caddy run --config docker/Caddyfile
 
 For a LAN-only name add `tls internal` inside the site block.
 
-## Option D (target): served by `zm-api`
+## Option D: served by `zm-api`
 
 The four requirements above are not four programs. `zm-api` already terminates
 TLS (`rustls`, with ACME/Let's Encrypt built in — `[server.tls]` and
 `[server.acme]` in its `settings/base.toml`), already compresses responses, and
-already ships a systemd unit and a Debian package. The only thing it does not
-do is hand back the files in `dist/`. Once it does:
+already ships a systemd unit and a Debian package. Since `d61268d` it also
+serves the files in `dist/`:
 
 ```
                        ┌──────────────────────────────┐
@@ -143,30 +144,33 @@ No reverse proxy, because there is nothing to proxy to — the API and the app
 are the same origin by construction, which also retires the CORS configuration
 and the `ZM_API_BASE` cross-origin case.
 
-**What `zm-api` needs to add** (all of it inside `src/routes/mod.rs`;
-`tower-http`'s `fs` and `set-header` features are already enabled):
+**Turning it on.** zm-api's `[web]` config section, or its environment:
 
-1. A `ServeDir` rooted at a configured `web_root` (default `/usr/share/zm_web`),
-   with `not_found_service` pointing at `dist/index.html` — that is the SPA
-   fallback.
-2. Route order: the API router first, the static service as the fallback. A
-   request for `/events/29246` must reach `index.html`, and one for
-   `/api/v3/events/29246` must not.
-3. Cache-control, matching what `docker/nginx.conf.template` sets today:
-   `/assets/*` → `public, max-age=31536000, immutable`; `index.html` →
-   `no-cache`; `config.js` → `no-store`.
-4. The five security headers from `docker/headers.conf`, including the CSP.
-   Same policy, moved from nginx into a `SetResponseHeaderLayer`.
-5. `config.js` written at start-up (or served from config) the way
-   `docker/entrypoint.sh` writes it now — or dropped entirely, since a
-   same-origin install has nothing to configure.
+```sh
+APP_WEB__ENABLED=true
+APP_WEB__ROOT=/usr/share/zm-web   # the contents of dist/
+```
+
+The dev box runs this way: ZoneMinder 1.39.59, zm-api master `2bf3a04`,
+zm-web on port 8080.
+
+**Known problems, 2026-12-06:**
+
+- [zm-api#311](https://github.com/ZoneMinder/zm-api/issues/311): static files
+  go through the general rate limiter, so a cold page load spends the request
+  budget meant for the API.
+- [zm-api#313](https://github.com/ZoneMinder/zm-api/issues/313): `config.js`
+  is cached for a year instead of not at all, and the CSP has no `worker-src`.
+- Because of #311, the general rate limiter must be relaxed: zm-api's shipped
+  production limits (1 req/s sustained, burst 120) do not leave enough for a
+  page load plus the API calls behind it.
 
 **What the install looks like then.** Two packages from one repo pair:
 
 | | |
 |---|---|
 | `zm_api` | the binary, `packaging/systemd/zm_api.service`, JWT keys generated on first run — all of this exists today (deb/rpm/arch via `scripts/package.sh`) |
-| `zm-web` | `dist/` into `/usr/share/zm_web/`, nothing else — does not exist yet |
+| `zm-web` | `dist/` into `/usr/share/zm-web/`, nothing else. Does not exist yet. |
 
 Install both, point `zm-api` at the ZoneMinder database, done. The web package
 is architecture-independent and has no runtime dependencies: it is a directory
