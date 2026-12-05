@@ -672,8 +672,11 @@ describe('ClassicMontageReviewPage — Events, All Events from live, fps', () =>
     await mount();
     await screen.findByTestId('review-classic-grid');
     const bar = screen.getByRole('toolbar', { name: 'Review range' });
-    const start = (screen.getByLabelText('Date Time >=') as HTMLInputElement).value;
-    const end = (screen.getByLabelText('Date Time <=') as HTMLInputElement).value;
+    // A datetime-local input drops a `:00` seconds part from its value, so a
+    // window that starts on a whole minute reads back five characters short.
+    const withSeconds = (v: string) => (v.length === 16 ? `${v}:00` : v);
+    const start = withSeconds((screen.getByLabelText('Date Time >=') as HTMLInputElement).value);
+    const end = withSeconds((screen.getByLabelText('Date Time <=') as HTMLInputElement).value);
 
     await user.click(within(bar).getByRole('button', { name: 'Events' }));
 
