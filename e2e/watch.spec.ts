@@ -108,8 +108,12 @@ test.describe('Watch', () => {
     }) => {
       await gotoSkin(page, `/monitors/${MON}`, skin);
       // Pin HLS so the request the switch sends is known: the seeded WebRTC
-      // start fails and could fall back to HLS on its own.
+      // start fails and could fall back to HLS on its own. Wait for that
+      // start, so the switch below happens after this monitor has started
+      // rather than inside the auto-start delay.
+      const first = liveStart(page, MON, 'enable_hls');
       await UI[skin].selectHls(page);
+      await first;
 
       let target: number;
       let started: Promise<unknown>;
