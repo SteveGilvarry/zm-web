@@ -192,6 +192,12 @@ const CALLS: Record<string, Record<string, Call>> = {
     createRole: { args: [{ name: 'r' }] },
     updateRole: { args: [1, { name: 'r' }] },
     deleteRole: { args: [1] },
+    listRoleMonitorPermissions: { args: [1] },
+    setRoleMonitorPermission: { args: [1, 2, 'View'] },
+    clearRoleMonitorPermission: { args: [1, 2] },
+    listRoleGroupPermissions: { args: [1] },
+    setRoleGroupPermission: { args: [1, 2, 'Edit'] },
+    clearRoleGroupPermission: { args: [1, 2] },
   },
   eventSummaries: {
     listEventSummaries: { args: [] },

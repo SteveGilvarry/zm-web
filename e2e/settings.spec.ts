@@ -361,6 +361,58 @@ test.describe('Settings — roles', () => {
   }
 });
 
+/**
+ * A role's per-monitor permission (zm-api#196) round-trips: set one radio in
+ * the editor, Save, read the row back from the API and in the reopened
+ * editor. The probe role is created and deleted through the API.
+ */
+test.describe('Settings — role monitor permissions', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  for (const skin of SKINS) {
+    test(`${skin}: a monitor permission saves and reads back @route:settings.roles.edit`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      const monitorId = SEED.monitors.driveway;
+      const monitorName = SEED.monitors.names[monitorId];
+      await gotoSkin(page, '/settings/roles', skin);
+      const created = await apiFetch(page, '/api/v3/roles', {
+        method: 'POST',
+        body: { name: `e2e-probe-role-${testInfo.project.name}-${skin}-${Date.now()}` },
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      const roleId = (created.body as { id: number }).id;
+
+      // Classic: legacy's inline radios, grouped per row by the monitor name.
+      // Modern: the permission matrix names each radio "<monitor>: <level>".
+      const radio = (level: string) =>
+        skin === 'classic'
+          ? page.getByRole('radiogroup', { name: monitorName, exact: true }).getByRole('radio', { name: level, exact: true })
+          : page.getByRole('radio', { name: `${monitorName}: ${level}`, exact: true });
+
+      try {
+        await gotoSkin(page, `/settings/roles/${roleId}`, skin);
+        await expect(radio('Inherit')).toBeChecked();
+        await radio('View').check();
+        const saved = page.waitForResponse(
+          (r) => r.url().endsWith(`/api/v3/roles/${roleId}/monitors-permissions/${monitorId}`) && r.request().method() === 'PUT',
+          { timeout: 15_000 },
+        );
+        await page.getByRole('button', { name: /^save$/i }).click();
+        expect((await saved).status()).toBe(200);
+
+        const rows = await apiFetch(page, `/api/v3/roles/${roleId}/monitors-permissions`);
+        expect(rows.body).toEqual([expect.objectContaining({ target_id: monitorId, permission: 'View' })]);
+
+        await gotoSkin(page, `/settings/roles/${roleId}`, skin);
+        await expect(radio('View')).toBeChecked();
+      } finally {
+        await apiFetch(page, `/api/v3/roles/${roleId}`, { method: 'DELETE' });
+      }
+    });
+  }
+});
+
 test.describe('Settings — encoder templates', () => {
   for (const skin of SKINS) {
     test(`${skin}: the template list offers a new template @route:settings.encoderTemplates`, async ({
