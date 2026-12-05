@@ -96,7 +96,17 @@ jobs:
           curl -fsSI "http://localhost:8080/$asset" | grep -qi immutable
 
   e2e-seeded:
-    name: e2e (seeded)
+    # One job per browser, each its own check. `e2e (seeded)` keeps its name
+    # and its projects because branch protection requires it by that name.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 'e2e (seeded)',        projects: '--project=chromium --project=mobile', install: 'chromium webkit', flaky: '' }
+          - { name: 'e2e (firefox)',       projects: '--project=firefox',                   install: 'firefox',         flaky: '--fail-on-flaky-tests' }
+          - { name: 'e2e (webkit)',        projects: '--project=webkit',                    install: 'webkit',          flaky: '--fail-on-flaky-tests' }
+          - { name: 'e2e (mobile-chrome)', projects: '--project=mobile-chrome',             install: 'chromium',        flaky: '--fail-on-flaky-tests' }
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     # A cold rust-cache spends ~19 min building zm_api before a test runs.
     # At 45 the job was cancelled mid-suite, which also meant the cache never
@@ -116,7 +126,8 @@ jobs:
           cache-dependency-path: zm-web/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: zm_api }
+        # One shared key so the four browser jobs reuse one zm_api build cache.
+        with: { workspaces: zm_api, shared-key: zm-api }
       - name: ffmpeg dev libraries (zm_api build)
         run: |
           sudo apt-get update
@@ -128,7 +139,7 @@ jobs:
       # Playwright runs on WebKit. Installing only chromium failed all twelve
       # of its tests at launch — and did so invisibly until the job started
       # getting far enough to run them.
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps ${{ matrix.install }}
         working-directory: zm-web
 
       - name: MariaDB + schema + seed
@@ -161,8 +172,11 @@ jobs:
 
       # Playwright starts its own Vite dev server on :5174; the global setup
       # fails fast with instructions if the stack is not up.
-      - name: Seeded e2e (chromium + 390px)
-        run: npm run test:e2e:seeded:ci
+      # The `e2e (seeded)` entry runs the same projects as
+      # `npm run test:e2e:seeded:ci`. The new engines fail on a flaky test so
+      # a retry cannot hide one while they wait to become required.
+      - name: Seeded e2e (${{ matrix.name }})
+        run: npx playwright test ${{ matrix.projects }} ${{ matrix.flaky }}
         working-directory: zm-web
         env:
           E2E_MODE: seeded
@@ -171,7 +185,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report-seeded
+          name: playwright-report-seeded-${{ strategy.job-index }}
           path: |
             zm-web/playwright-report
             zm-web/test-results
