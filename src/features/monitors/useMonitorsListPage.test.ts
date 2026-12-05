@@ -1,28 +1,40 @@
-import { describe, expect, it, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw/http';
-import { setupServer } from 'msw/node';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
+import { useMonitorFilterStore } from '@/stores/monitorFilter';
+import { db, server, setupMockServer } from '@/test/msw/server';
+import { makeMonitor } from '@/test/fixtures';
 import { useMonitorsListPage } from './useMonitorsListPage';
+import { useMonitorsTableStore } from './monitorsTable';
 
 vi.mock('@tanstack/react-router', () => ({
   useSearch: () => ({}),
   useNavigate: () => vi.fn(),
 }));
 
-const server = setupServer();
+setupMockServer();
+
 beforeAll(() => {
   useAuthStore.setState({
     accessToken: 'test', refreshToken: 'test', user: null, isAuthenticated: true,
   });
-  server.listen({ onUnhandledFrame: 'error' });
 });
-afterEach(() => server.resetHandlers());
-afterAll(() => {
-  server.close();
-  useAuthStore.getState().clearAuth();
+afterAll(() => useAuthStore.getState().clearAuth());
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  useMonitorsTableStore.getState().resetAll();
+  useMonitorFilterStore.getState().reset();
+  db.monitors = [
+    makeMonitor({ id: 1, name: 'Front Door', capturing: 'Always', sequence: 3, path: 'rtsp://10.0.0.5/a' }),
+    makeMonitor({ id: 2, name: 'Back Yard', capturing: 'Always', sequence: 1, path: 'rtsp://192.0.2.1/zz' }),
+    makeMonitor({ id: 3, name: 'Garage', capturing: 'None', sequence: 2, path: 'rtsp://10.0.0.7/b' }),
+  ];
+  server.use(http.get('/api/v3/live/sessions', () => HttpResponse.json([2])));
 });
 
 function makeWrapper() {
@@ -33,54 +45,146 @@ function makeWrapper() {
     createElement(QueryClientProvider, { client: queryClient }, children);
 }
 
-const monitors = [
-  { id: 1, name: 'Front Door', capturing: 'Always', width: 1920, height: 1080 },
-  { id: 2, name: 'Back Yard', capturing: 'Always', width: 1920, height: 1080 },
-  { id: 3, name: 'Garage', capturing: 'None', width: 640, height: 480 },
-];
-
-function stubList() {
-  server.use(
-    http.get('/api/v3/monitors', () =>
-      HttpResponse.json({ items: monitors, total: 3, per_page: 24, current_page: 1, last_page: 1 }),
-    ),
-    http.get('/api/v3/live/sessions', () => HttpResponse.json([2])),
-  );
+async function renderPage() {
+  const hook = renderHook(() => useMonitorsListPage(), { wrapper: makeWrapper() });
+  await waitFor(() => expect(hook.result.current.monitors).toHaveLength(3));
+  return hook;
 }
 
+const ids = (ms: Array<{ id: number }>) => ms.map((m) => m.id);
+
 describe('useMonitorsListPage', () => {
-  it('loads the page of monitors and the live session ids', async () => {
-    stubList();
-    const { result } = renderHook(() => useMonitorsListPage(), { wrapper: makeWrapper() });
-    await waitFor(() => expect(result.current.monitors).toHaveLength(3));
-    expect(result.current.filteredMonitors).toHaveLength(3);
-    expect(result.current.total).toBe(3);
+  it('loads every monitor in sequence order and the live session ids', async () => {
+    const { result } = await renderPage();
+    expect(ids(result.current.matching)).toEqual([2, 3, 1]);
+    expect(ids(result.current.rows)).toEqual([2, 3, 1]);
     expect(result.current.totalPages).toBe(1);
     await waitFor(() => expect(result.current.liveSessionIds.has(2)).toBe(true));
   });
 
-  it('filters by search text and by status', async () => {
-    stubList();
-    const { result } = renderHook(() => useMonitorsListPage(), { wrapper: makeWrapper() });
-    await waitFor(() => expect(result.current.monitors).toHaveLength(3));
+  it('searches name, source and path, and filters by status', async () => {
+    const { result } = await renderPage();
     await waitFor(() => expect(result.current.liveSessions).toEqual([2]));
 
     act(() => result.current.setSearchQuery('front'));
-    expect(result.current.filteredMonitors.map((m) => m.name)).toEqual(['Front Door']);
+    expect(ids(result.current.matching)).toEqual([1]);
+    act(() => result.current.setSearchQuery('192.0.2'));
+    expect(ids(result.current.matching)).toEqual([2]);
+    act(() => result.current.setSearchQuery('/b'));
+    expect(ids(result.current.matching)).toEqual([3]);
 
     act(() => result.current.setSearchQuery(''));
     act(() => result.current.setStatusFilter('inactive'));
-    expect(result.current.filteredMonitors.map((m) => m.id)).toEqual([3]);
-
+    expect(ids(result.current.matching)).toEqual([3]);
     act(() => result.current.setStatusFilter('streaming'));
-    expect(result.current.filteredMonitors.map((m) => m.id)).toEqual([2]);
-
+    expect(ids(result.current.matching)).toEqual([2]);
     act(() => result.current.setStatusFilter('active'));
-    expect(result.current.filteredMonitors.map((m) => m.id)).toEqual([1, 2]);
+    expect(ids(result.current.matching)).toEqual([2, 1]);
+  });
+
+  it('sorts by a column, flips it, and resets to the sequence order', async () => {
+    const { result } = await renderPage();
+    expect(result.current.isDefaultSort).toBe(true);
+    act(() => result.current.toggleSort('name'));
+    expect(ids(result.current.matching)).toEqual([2, 1, 3]);
+    act(() => result.current.toggleSort('name'));
+    expect(ids(result.current.matching)).toEqual([3, 1, 2]);
+    expect(result.current.isDefaultSort).toBe(false);
+    act(() => result.current.resetSort());
+    expect(ids(result.current.matching)).toEqual([2, 3, 1]);
+  });
+
+  it('pages with the chosen size and keeps the page in range', async () => {
+    db.monitors = Array.from({ length: 30 }, (_, i) => makeMonitor({ id: i + 1, name: `Cam ${i + 1}`, sequence: i + 1 }));
+    const { result } = renderHook(() => useMonitorsListPage(), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.monitors).toHaveLength(30));
+    // ZM_WEB_EVENTS_PER_PAGE falls back to 25.
+    expect(result.current.pageSize).toBe(25);
+    expect(result.current.totalPages).toBe(2);
+    act(() => result.current.setPage(2));
+    expect(ids(result.current.rows)).toEqual([26, 27, 28, 29, 30]);
+    act(() => result.current.setPageSize(10));
+    expect(result.current.page).toBe(1);
+    expect(result.current.totalPages).toBe(3);
+    act(() => result.current.setPage(9));
+    expect(result.current.page).toBe(3);
+    act(() => result.current.setPageSize(0));
+    expect(result.current.rows).toHaveLength(30);
+    expect(result.current.pageSizeOptions).toEqual([10, 25, 50, 100, 200, 0]);
+  });
+
+  it('adds a configured page size the legacy list lacks', async () => {
+    server.use(http.get('/api/v3/configs', () => HttpResponse.json({
+      items: [{ name: 'ZM_WEB_EVENTS_PER_PAGE', value: '30' }], total: 1, per_page: 1000, current_page: 1, last_page: 1,
+    })));
+    const { result } = await renderPage();
+    await waitFor(() => expect(result.current.pageSize).toBe(30));
+    expect(result.current.pageSizeOptions).toEqual([10, 25, 30, 50, 100, 200, 0]);
+  });
+
+  it('selects rows, toggles the page, and Select narrows to the checked rows', async () => {
+    const { result } = await renderPage();
+    expect(result.current.canSelect).toBe(true);
+    act(() => result.current.toggleSelected(1));
+    act(() => result.current.toggleSelected(3));
+    expect([...result.current.selectedIds].sort()).toEqual([1, 3]);
+    act(() => result.current.toggleSelected(3));
+    expect([...result.current.selectedIds]).toEqual([1]);
+
+    act(() => result.current.toggleAllOnPage());
+    expect(result.current.selectedIds.size).toBe(3);
+    act(() => result.current.toggleAllOnPage());
+    expect(result.current.selectedIds.size).toBe(0);
+
+    act(() => result.current.toggleSelected(1));
+    act(() => result.current.toggleSelected(2));
+    act(() => result.current.selectChecked());
+    expect(useMonitorFilterStore.getState().monitorIds).toEqual([2, 1]);
+    expect(result.current.selectedIds.size).toBe(0);
+    await waitFor(() => expect(ids(result.current.matching)).toEqual([2, 1]));
+    expect(result.current.filterCount).toBe(2);
+
+    // Nothing checked: Select leaves the filter alone.
+    act(() => result.current.selectChecked());
+    expect(useMonitorFilterStore.getState().monitorIds).toEqual([2, 1]);
+    act(() => result.current.clearSelection());
+  });
+
+  it('keeps sort and search across a remount', async () => {
+    const first = await renderPage();
+    act(() => first.result.current.toggleSort('name'));
+    act(() => first.result.current.setSearchQuery('a'));
+    first.unmount();
+
+    const { result } = await renderPage();
+    expect(result.current.sortKey).toBe('name');
+    expect(result.current.searchQuery).toBe('a');
+  });
+
+  it('looks up manufacturer and model names only while the column shows', async () => {
+    let calls = 0;
+    server.use(
+      http.get('/api/v3/manufacturers', () => {
+        calls += 1;
+        return HttpResponse.json({ items: [{ id: 4, name: 'Axis' }], total: 1, per_page: 500, current_page: 1, last_page: 1 });
+      }),
+      http.get('/api/v3/models', () =>
+        HttpResponse.json({ items: [{ id: 6, name: 'P1375', manufacturer_id: 4 }], total: 1, per_page: 500, current_page: 1, last_page: 1 })),
+    );
+    const { result } = await renderPage();
+    expect(result.current.isVisible('manufacturer')).toBe(false);
+    expect(calls).toBe(0);
+    act(() => result.current.toggleColumn('manufacturer'));
+    act(() => result.current.toggleColumn('model'));
+    await waitFor(() => expect(result.current.manufacturerName(4)).toBe('Axis'));
+    await waitFor(() => expect(result.current.modelName(6)).toBe('P1375'));
+    expect(result.current.modelName(null)).toBe('');
+    expect(result.current.modelName(99)).toBe('');
+    act(() => result.current.resetColumns());
+    expect(result.current.isVisible('model')).toBe(false);
   });
 
   it('requestDelete asks first and only deletes on confirm', async () => {
-    stubList();
     let deleted: string[] = [];
     server.use(
       http.delete('/api/v3/monitors/:id', ({ params }) => {
@@ -89,8 +193,7 @@ describe('useMonitorsListPage', () => {
       }),
     );
     const confirmSpy = vi.spyOn(window, 'confirm');
-    const { result } = renderHook(() => useMonitorsListPage(), { wrapper: makeWrapper() });
-    await waitFor(() => expect(result.current.monitors).toHaveLength(3));
+    const { result } = await renderPage();
 
     confirmSpy.mockReturnValue(false);
     act(() => result.current.requestDelete(3, 'Garage'));
@@ -103,17 +206,16 @@ describe('useMonitorsListPage', () => {
     await waitFor(() => expect(deleted).toEqual(['3']));
   });
 
-  it('toggles view mode and seeds the Add editor', async () => {
-    stubList();
-    const { result } = renderHook(() => useMonitorsListPage(), { wrapper: makeWrapper() });
+  it('starts in the table, toggles view mode and seeds the Add editor', async () => {
+    const { result } = await renderPage();
+    expect(result.current.viewMode).toBe('table');
+    act(() => result.current.setViewMode('grid'));
     expect(result.current.viewMode).toBe('grid');
-    act(() => result.current.setViewMode('list'));
-    expect(result.current.viewMode).toBe('list');
     expect(result.current.addSeed).toBeNull();
     act(() => result.current.openAdd());
     // The seed names the monitor after the next id across every monitor.
     await waitFor(() => expect(result.current.addSeed).not.toBeNull());
-    expect(result.current.addSeed!.values.name).toMatch(/^Monitor-\d+$/);
+    expect(result.current.addSeed!.values.name).toBe('Monitor-4');
     act(() => result.current.closeAdd());
     expect(result.current.addSeed).toBeNull();
   });

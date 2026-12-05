@@ -1,48 +1,99 @@
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getMonitor, getMonitors, getLiveSessions } from '@/api/monitors';
+import { getAllMonitors, getMonitor, getLiveSessions } from '@/api/monitors';
 import { deleteMonitor } from '@/api/monitors-crud';
+import { listManufacturers } from '@/api/manufacturers';
+import { listModels } from '@/api/models';
 import { useAuthStore } from '@/stores/auth';
+import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { useToast } from '@/components/common/toastStore';
+import { usePerms } from '@/features/auth/usePerms';
+import { useZmConfig } from '@/features/config/useZmConfig';
+import { pageSlice } from '@/features/console/consoleTable';
 import { useMonitorStatuses, type MonitorRuntime } from './useMonitorStatuses';
+import { useMonitorFilter } from './useMonitorFilter';
 import { useRouteSearch, searchFlag } from './useRouteSearch';
 import { cloneSeed, newMonitorSeed } from './editor/newMonitor';
 import type { MonitorEditorSeed } from './editor/useMonitorEditor';
+import {
+  DEFAULT_MONITORS_TABLE_VIEW,
+  MONITORS_PAGE_SIZES,
+  clampPage,
+  pageCount,
+  searchMonitors,
+  sortMonitors,
+  useMonitorsTableStore,
+  type MonitorsColumnKey,
+  type MonitorsSortDir,
+  type MonitorsSortKey,
+  type MonitorsViewMode,
+} from './monitorsTable';
 import type { Monitor } from '@/types';
 
-export type MonitorsViewMode = 'grid' | 'list';
+export type { MonitorsViewMode } from './monitorsTable';
 export type MonitorsStatusFilter = 'all' | 'active' | 'inactive' | 'streaming';
 
 export const MONITORS_STATUS_FILTERS: readonly MonitorsStatusFilter[] = [
   'all', 'active', 'inactive', 'streaming',
 ];
-export const MONITORS_PAGE_SIZE = 24;
+
+/** Legacy `zm_Config` default for the console page size (`ZM_WEB_EVENTS_PER_PAGE`). */
+const DEFAULT_PAGE_SIZE = 25;
 
 export interface MonitorsListPageState {
   isAuthenticated: boolean;
   isLoading: boolean;
   isError: boolean;
   error: unknown;
-  /** Monitors on the current page, unfiltered. */
+  /** Every live monitor, unfiltered. */
   monitors: Monitor[];
-  /** Monitors on the current page that pass the search + status filters. */
-  filteredMonitors: Monitor[];
-  /** Server-side total across all pages (undefined until loaded). */
-  total: number | undefined;
-  totalPages: number;
-  page: number;
-  setPage: Dispatch<SetStateAction<number>>;
+  /** Monitors passing the filter chips, the status filter and the search, sorted, across all pages. */
+  matching: Monitor[];
+  /** The current page of `matching`: what the page renders. */
+  rows: Monitor[];
   liveSessions: number[];
   liveSessionIds: Set<number>;
   /** Capture-process state per monitor (`/monitor-status`, 5 s poll). */
   runtimeById: Record<number, MonitorRuntime>;
+
   viewMode: MonitorsViewMode;
   setViewMode: (mode: MonitorsViewMode) => void;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   statusFilter: MonitorsStatusFilter;
   setStatusFilter: (f: MonitorsStatusFilter) => void;
+  /** Filter chips narrowing the list (the shared monitor filter). */
+  filterCount: number;
+
+  /* Table */
+  isVisible: (key: MonitorsColumnKey) => boolean;
+  toggleColumn: (key: MonitorsColumnKey) => void;
+  resetColumns: () => void;
+  sortKey: MonitorsSortKey;
+  sortDir: MonitorsSortDir;
+  toggleSort: (key: MonitorsSortKey) => void;
+  resetSort: () => void;
+  isDefaultSort: boolean;
+  page: number;
+  setPage: (page: number) => void;
+  totalPages: number;
+  /** Rows per page; 0 shows every row. */
+  pageSize: number;
+  setPageSize: (size: number) => void;
+  pageSizeOptions: number[];
+  manufacturerName: (id: number | null | undefined) => string;
+  modelName: (id: number | null | undefined) => string;
+
+  /* Selection: legacy's checkbox column, editors only. */
+  canSelect: boolean;
+  selectedIds: Set<number>;
+  toggleSelected: (id: number) => void;
+  toggleAllOnPage: () => void;
+  clearSelection: () => void;
+  /** Legacy Select: the Monitor filter takes the checked rows. */
+  selectChecked: () => void;
+
   /** What the Add / Clone editor starts from; null while it is closed. */
   addSeed: MonitorEditorSeed | null;
   /** Opens the full editor on a new monitor (`Monitor-N`, the box's defaults). */
@@ -58,22 +109,35 @@ export interface MonitorsListPageState {
 }
 
 /**
- * Data + filter state for the Monitors list. Both skins render from this;
- * only the presentation of the filtered rows differs.
+ * Data, table and filter state for the Monitors list. Every monitor is
+ * loaded once and filtered, searched, sorted and paged here, as legacy's
+ * console table does it; the table state survives a reload like legacy's
+ * `zmConsoleTable` cookie.
  */
 export function useMonitorsListPage(): MonitorsListPageState {
   const { t } = useTranslation();
   const { isAuthenticated } = useAuthStore();
+  const { can } = usePerms();
   const qc = useQueryClient();
   const toast = useToast();
   const search = useRouteSearch();
-  const [viewMode, setViewMode] = useState<MonitorsViewMode>('grid');
-  // Add seeds from every monitor, not just this page: the new name takes
-  // the next id and must not collide.
+  const table = useMonitorsTableStore();
+  const setMonitorIds = useMonitorFilterStore((s) => s.setMonitorIds);
+
+  const { data: allMonitors, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['monitors', 'all'],
+    queryFn: () => getAllMonitors(),
+    enabled: isAuthenticated,
+    refetchInterval: 30000,
+  });
+  const monitors = useMemo(() => allMonitors ?? [], [allMonitors]);
+
+  // Add seeds from every monitor: the new name takes the next id and must
+  // not collide.
   const [addSeed, setAddSeed] = useState<MonitorEditorSeed | null>(null);
   const addMutation = useMutation({
     mutationFn: async () =>
-      newMonitorSeed((await getMonitors({ page: 1, page_size: 1000 })).items, {}, { prefix: t('Monitor') }),
+      newMonitorSeed(await qc.fetchQuery({ queryKey: ['monitors', 'all'], queryFn: () => getAllMonitors() }), {}, { prefix: t('Monitor') }),
     onSuccess: setAddSeed,
     onError: toast.apiError,
   });
@@ -88,8 +152,11 @@ export function useMonitorsListPage(): MonitorsListPageState {
   // against every monitor; nothing is written until Save (legacy `dupId`).
   const cloneMutation = useMutation({
     mutationFn: async (id: number) => {
-      const [source, all] = await Promise.all([getMonitor(id), getMonitors({ page: 1, page_size: 1000 })]);
-      return cloneSeed(source, all.items);
+      const [source, all] = await Promise.all([
+        getMonitor(id),
+        qc.fetchQuery({ queryKey: ['monitors', 'all'], queryFn: () => getAllMonitors() }),
+      ]);
+      return cloneSeed(source, all);
     },
     onSuccess: setAddSeed,
     onError: toast.apiError,
@@ -102,17 +169,7 @@ export function useMonitorsListPage(): MonitorsListPageState {
     },
     onError: toast.apiError,
   });
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<MonitorsStatusFilter>('all');
-  const [page, setPage] = useState(1);
-  const pageSize = MONITORS_PAGE_SIZE;
-
-  const { data: monitorsData, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['monitors', page, pageSize],
-    queryFn: () => getMonitors({ page, page_size: pageSize }),
-    enabled: isAuthenticated,
-    refetchInterval: 30000,
-  });
+  const [statusFilter, setStatusFilterState] = useState<MonitorsStatusFilter>('all');
 
   const { data: liveSessions = [] } = useQuery({
     queryKey: ['liveSessions'],
@@ -122,31 +179,75 @@ export function useMonitorsListPage(): MonitorsListPageState {
   });
 
   const { byId: runtimeById } = useMonitorStatuses();
+  const filter = useMonitorFilter(monitors);
 
-  const monitors = useMemo(() => monitorsData?.items || [], [monitorsData?.items]);
-  const totalPages = monitorsData?.last_page || 1;
+  // Name lookups only while their column is on screen.
+  const isVisible = (key: MonitorsColumnKey) => !table.hidden.includes(key);
+  const wantNames = table.viewMode === 'table';
+  const manufacturersQ = useQuery({
+    queryKey: ['manufacturers'],
+    queryFn: () => listManufacturers({ page: 1, page_size: 500 }),
+    enabled: isAuthenticated && wantNames && isVisible('manufacturer'),
+    staleTime: 5 * 60_000,
+  });
+  const modelsQ = useQuery({
+    queryKey: ['models'],
+    queryFn: () => listModels({ page: 1, page_size: 500 }),
+    enabled: isAuthenticated && wantNames && isVisible('model'),
+    staleTime: 5 * 60_000,
+  });
+  const manufacturers = manufacturersQ.data?.items;
+  const models = modelsQ.data?.items;
+  const manufacturerName = useMemo(() => nameLookup(manufacturers), [manufacturers]);
+  const modelName = useMemo(() => nameLookup(models), [models]);
 
-  const filteredMonitors = useMemo(() => {
-    return monitors.filter((monitor) => {
-      // Search filter
-      if (searchQuery && !monitor.name.toLowerCase().includes(searchQuery.toLowerCase())) {
-        return false;
-      }
-
-      // Status filter
-      if (statusFilter === 'active' && monitor.capturing === 'None') {
-        return false;
-      }
-      if (statusFilter === 'inactive' && monitor.capturing !== 'None') {
-        return false;
-      }
-      if (statusFilter === 'streaming' && !liveSessions.includes(monitor.id)) {
-        return false;
-      }
-
+  const { search: searchQuery, sortKey, sortDir } = table;
+  const matching = useMemo(() => {
+    const byStatus = filter.filtered.filter((m) => {
+      if (statusFilter === 'active') return m.capturing !== 'None';
+      if (statusFilter === 'inactive') return m.capturing === 'None';
+      if (statusFilter === 'streaming') return liveSessions.includes(m.id);
       return true;
     });
-  }, [monitors, searchQuery, statusFilter, liveSessions]);
+    return sortMonitors(searchMonitors(byStatus, searchQuery), sortKey, sortDir, { manufacturerName, modelName });
+  }, [filter.filtered, statusFilter, liveSessions, searchQuery, sortKey, sortDir, manufacturerName, modelName]);
+
+  const configPageSize = useZmConfig('ZM_WEB_EVENTS_PER_PAGE', DEFAULT_PAGE_SIZE);
+  const pageSize = table.pageSize ?? configPageSize;
+  const totalPages = pageCount(matching.length, pageSize);
+  const page = clampPage(table.page, totalPages);
+  const rows = useMemo(() => pageSlice(matching, page, pageSize), [matching, page, pageSize]);
+  const pageSizeOptions = useMemo(() => {
+    const opts: number[] = [...MONITORS_PAGE_SIZES];
+    if (!opts.includes(pageSize)) opts.splice(opts.length - 1, 0, pageSize);
+    return opts.sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : a - b));
+  }, [pageSize]);
+
+  /* ----- Selection ------------------------------------------------------- */
+  const canSelect = can('monitors', 'Edit');
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
+  const toggleSelected = (id: number) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  const toggleAllOnPage = () =>
+    setSelectedIds((prev) => {
+      const ids = rows.map((m) => m.id);
+      const all = ids.length > 0 && ids.every((id) => prev.has(id));
+      const next = new Set(prev);
+      ids.forEach((id) => (all ? next.delete(id) : next.add(id)));
+      return next;
+    });
+  const clearSelection = () => setSelectedIds(new Set());
+  const selectChecked = () => {
+    const ids = matching.filter((m) => selectedIds.has(m.id)).map((m) => m.id);
+    if (ids.length === 0) return;
+    setMonitorIds(ids);
+    table.setPage(1);
+    clearSelection();
+  };
 
   const requestDelete = (id: number, name: string) => {
     if (confirm(t('Delete monitor "{{name}}"? This removes its config and any future captures; existing event recordings are kept until storage is reclaimed.', { name }))) {
@@ -160,20 +261,40 @@ export function useMonitorsListPage(): MonitorsListPageState {
     isError,
     error,
     monitors,
-    filteredMonitors,
-    total: monitorsData?.total,
-    totalPages,
-    page,
-    setPage,
+    matching,
+    rows,
     liveSessions,
     liveSessionIds: new Set(liveSessions),
     runtimeById,
-    viewMode,
-    setViewMode,
+    viewMode: table.viewMode,
+    setViewMode: table.setViewMode,
     searchQuery,
-    setSearchQuery,
+    setSearchQuery: table.setSearch,
     statusFilter,
-    setStatusFilter,
+    setStatusFilter: (f) => { setStatusFilterState(f); table.setPage(1); },
+    filterCount: filter.activeCount,
+    isVisible,
+    toggleColumn: table.toggleColumn,
+    resetColumns: table.resetColumns,
+    sortKey,
+    sortDir,
+    toggleSort: table.toggleSort,
+    resetSort: table.resetSort,
+    isDefaultSort: sortKey === DEFAULT_MONITORS_TABLE_VIEW.sortKey && sortDir === DEFAULT_MONITORS_TABLE_VIEW.sortDir,
+    page,
+    setPage: table.setPage,
+    totalPages,
+    pageSize,
+    setPageSize: table.setPageSize,
+    pageSizeOptions,
+    manufacturerName,
+    modelName,
+    canSelect,
+    selectedIds,
+    toggleSelected,
+    toggleAllOnPage,
+    clearSelection,
+    selectChecked,
     addSeed,
     openAdd: () => addMutation.mutate(),
     closeAdd: () => setAddSeed(null),
@@ -182,4 +303,8 @@ export function useMonitorsListPage(): MonitorsListPageState {
     requestDelete,
     busy: cloneMutation.isPending || deleteMutation.isPending,
   };
+}
+
+function nameLookup(items: Array<{ id: number; name: string }> | undefined) {
+  return (id: number | null | undefined) => (id == null ? '' : items?.find((x) => x.id === id)?.name ?? '');
 }
