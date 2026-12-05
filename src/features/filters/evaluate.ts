@@ -4,6 +4,7 @@ import {
   attrMeta, resolveDateValue, splitTagIds, TAG_ANY, TAG_NONE, type FilterAttrKind,
 } from './attrs';
 import { buildTermTree, type TermTree } from './tree';
+import { zonedParts } from '@/lib/timezone';
 
 /**
  * Best-effort client-side evaluation of a ZoneMinder term list against a
@@ -13,10 +14,11 @@ import { buildTermTree, type TermTree } from './tree';
  * dates, date/time/weekday decompositions, Monitor/MonitorName, Tags — and
  * for the Reports chart.
  *
- * Time: zm-api stamps server-local DATETIMEs with `Z`, so every comparison
- * here is done in UTC on those stamps; absolute user values are parsed the
- * same way (see `toRfc3339`). That keeps `StartDate`, `StartTime` and
- * `StartWeekday` consistent with what the daemon computes in server time.
+ * Time: zm-api returns real UTC instants, so datetimes compare as instants
+ * and the term's value resolves in the filter zone (see `resolveDateValue`).
+ * `StartDate`, `StartTime` and `StartWeekday` (and the End and Current
+ * ones) decompose in the filter zone too, so `StartTime >= 08:00` means
+ * 08:00 on the server's clock, as MySQL computes it for the daemon.
  *
  * Attributes the client cannot know (disk usage, server ids, group
  * membership, file-system checks, alarmed zone) are treated as matching and
@@ -25,6 +27,8 @@ import { buildTermTree, type TermTree } from './tree';
 export interface EvaluateContext {
   monitors?: Monitor[];
   now?: Date;
+  /** The filter zone: `ZM_TIMEZONE`, or undefined for the viewer's zone. */
+  timeZone?: string;
 }
 
 const CLIENT_UNEVALUABLE = new Set([
@@ -48,7 +52,7 @@ export function evaluateFilter(
   const { tree } = buildTermTree(query.terms);
   const monitorNames = new Map<number, string>();
   for (const m of ctx.monitors ?? []) monitorNames.set(m.id, m.name);
-  const env: Env = { now: ctx.now ?? new Date(), monitorNames };
+  const env: Env = { now: ctx.now ?? new Date(), monitorNames, timeZone: ctx.timeZone };
 
   const matched = tree == null ? events.slice() : events.filter((e) => walk(tree, e, env));
 
@@ -68,6 +72,7 @@ export function evaluateFilter(
 interface Env {
   now: Date;
   monitorNames: Map<number, string>;
+  timeZone?: string;
 }
 
 function walk(node: TermTree, e: ZmEvent, env: Env): boolean {
@@ -81,6 +86,7 @@ function fieldValue(attr: string, kind: FilterAttrKind, e: ZmEvent, env: Env): u
   const start = e.start_date_time ? Date.parse(e.start_date_time) : null;
   const end = e.end_date_time ? Date.parse(e.end_date_time) : null;
   const nowMs = env.now.getTime();
+  const tz = env.timeZone;
   switch (attr) {
     case 'Id': return e.id;
     // Legacy `Monitor` is a monitor id too (`FilterTerm::sql_attr()` maps it
@@ -94,16 +100,16 @@ function fieldValue(attr: string, kind: FilterAttrKind, e: ZmEvent, env: Env): u
     case 'StartDateTime':
     case 'DateTime': return start;
     case 'EndDateTime': return end;
-    case 'StartDate': return start == null ? null : datePart(start);
-    case 'EndDate': return end == null ? null : datePart(end);
-    case 'StartTime': return start == null ? null : timePart(start);
-    case 'EndTime': return end == null ? null : timePart(end);
-    case 'StartWeekday': return start == null ? null : weekday(start);
-    case 'EndWeekday': return end == null ? null : weekday(end);
+    case 'StartDate': return start == null ? null : datePart(start, tz);
+    case 'EndDate': return end == null ? null : datePart(end, tz);
+    case 'StartTime': return start == null ? null : timePart(start, tz);
+    case 'EndTime': return end == null ? null : timePart(end, tz);
+    case 'StartWeekday': return start == null ? null : weekday(start, tz);
+    case 'EndWeekday': return end == null ? null : weekday(end, tz);
     case 'CurrentDateTime': return nowMs;
-    case 'CurrentDate': return datePart(nowMs);
-    case 'CurrentTime': return timePart(nowMs);
-    case 'CurrentWeekday': return weekday(nowMs);
+    case 'CurrentDate': return datePart(nowMs, tz);
+    case 'CurrentTime': return timePart(nowMs, tz);
+    case 'CurrentWeekday': return weekday(nowMs, tz);
     case 'Length': return e.length == null ? null : Number(e.length);
     case 'Frames': return e.frames;
     case 'AlarmFrames': return e.alarm_frames;
@@ -203,13 +209,13 @@ function compare(kind: FilterAttrKind, lhs: unknown, raw: string, env: Env): num
       return Math.sign(l - r);
     }
     case 'datetime': {
-      const r = resolveDateValue(raw, env.now);
+      const r = resolveDateValue(raw, env.now, env.timeZone);
       if (r == null || typeof lhs !== 'number' || Number.isNaN(lhs)) return null;
       return Math.sign(lhs - r);
     }
     case 'date': {
-      const r = resolveDateValue(raw, env.now);
-      const rs = r == null ? raw.trim() : datePart(r);
+      const r = resolveDateValue(raw, env.now, env.timeZone);
+      const rs = r == null ? raw.trim() : datePart(r, env.timeZone);
       return cmpStr(String(lhs), rs);
     }
     case 'time': {
@@ -299,17 +305,23 @@ function likeMatch(haystack: string, pattern: string): boolean {
   }
 }
 
-function datePart(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** `YYYY-MM-DD` on the filter zone's calendar. */
+function datePart(ms: number, timeZone?: string): string {
+  const p = zonedParts(ms, timeZone);
+  return `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-${pad2(p.day)}`;
 }
 
-function timePart(ms: number): string {
-  return new Date(ms).toISOString().slice(11, 19);
+/** `HH:MM:SS` on the filter zone's clock. */
+function timePart(ms: number, timeZone?: string): string {
+  const p = zonedParts(ms, timeZone);
+  return `${pad2(p.hour)}:${pad2(p.minute)}:${pad2(p.second)}`;
 }
 
-/** MySQL WEEKDAY(): 0 = Monday … 6 = Sunday. */
-function weekday(ms: number): number {
-  return (new Date(ms).getUTCDay() + 6) % 7;
+/** MySQL WEEKDAY() in the filter zone: 0 = Monday … 6 = Sunday. */
+function weekday(ms: number, timeZone?: string): number {
+  return (zonedParts(ms, timeZone).weekday + 6) % 7;
 }
 
 function normaliseTime(raw: string): string | null {

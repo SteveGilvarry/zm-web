@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getEvents } from '@/api/events';
 import { previewFilter, type FilterQuery } from '@/api/filters';
 import type { Monitor, ZmEvent } from '@/types';
+import { useServerTimeZone } from '@/features/config/useDateTimeFormat';
 import { evaluateFilter, unevaluableAttrs } from './evaluate';
 import { termsToAst } from './toAst';
 
@@ -45,7 +46,10 @@ export function useFilterPreview(
   query: FilterQuery,
   opts: { monitors: Monitor[]; enabled: boolean },
 ): FilterPreviewState {
-  const astRes = useMemo(() => termsToAst(query), [query]);
+  // Dates in the terms are wall clocks in the server's zone (legacy reads
+  // them with strtotime there) and go to zm-api as real instants.
+  const timeZone = useServerTimeZone();
+  const astRes = useMemo(() => termsToAst(query, new Date(), timeZone), [query, timeZone]);
   const astKey = astRes.ok ? JSON.stringify(astRes.ast) : null;
 
   // Reset to page 1 whenever the effective AST changes (derived during
@@ -70,8 +74,8 @@ export function useFilterPreview(
   });
 
   const clientMatches = useMemo(
-    () => (astRes.ok ? [] : evaluateFilter(query, clientQ.data?.items ?? [], { monitors: opts.monitors })),
-    [astRes.ok, query, clientQ.data, opts.monitors],
+    () => (astRes.ok ? [] : evaluateFilter(query, clientQ.data?.items ?? [], { monitors: opts.monitors, timeZone })),
+    [astRes.ok, query, clientQ.data, opts.monitors, timeZone],
   );
 
   if (astRes.ok) {

@@ -1,14 +1,15 @@
 /**
  * attrs — the relative-date grammar ZoneMinder inherits from strtotime.
- * Every unit the parser knows has to resolve against `now`, in UTC, because
- * zm-api stamps server-local DATETIMEs with `Z`.
+ * Every unit the parser knows has to resolve against `now`. The zone is
+ * pinned to UTC here so the expectations read plainly; the filter-zone rules
+ * themselves are covered in attrs.zone.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import { resolveDateValue, toRfc3339 } from './attrs';
 
 const now = new Date('2026-05-24T12:00:00Z');
 const at = (v: string) => {
-  const ms = resolveDateValue(v, now);
+  const ms = resolveDateValue(v, now, 'UTC');
   return ms == null ? null : new Date(ms).toISOString();
 };
 
@@ -39,10 +40,10 @@ describe('resolveDateValue — relative expressions', () => {
   });
 
   it('an empty or unrecognised value resolves to nothing', () => {
-    expect(resolveDateValue('', now)).toBeNull();
-    expect(resolveDateValue('   ', now)).toBeNull();
-    expect(resolveDateValue('next tuesday', now)).toBeNull();
-    expect(resolveDateValue('-1 fortnight', now)).toBeNull();
+    expect(resolveDateValue('', now, 'UTC')).toBeNull();
+    expect(resolveDateValue('   ', now, 'UTC')).toBeNull();
+    expect(resolveDateValue('next tuesday', now, 'UTC')).toBeNull();
+    expect(resolveDateValue('-1 fortnight', now, 'UTC')).toBeNull();
   });
 
   it('absolute values win over the relative grammar', () => {
@@ -52,10 +53,19 @@ describe('resolveDateValue — relative expressions', () => {
 });
 
 describe('toRfc3339', () => {
-  it('stamps a zoneless value Z and keeps an explicit zone', () => {
-    expect(toRfc3339('2026-01-02 03:04')).toBe('2026-01-02T03:04:00Z');
-    expect(toRfc3339('2026-01-02T03:04:05')).toBe('2026-01-02T03:04:05Z');
-    expect(toRfc3339('2026-01-02T03:04:05+02:00')).toBe('2026-01-02T03:04:05+02:00');
+  it('reads a zoneless value in the filter zone and keeps an explicit zone', () => {
+    expect(toRfc3339('2026-01-02 03:04', 'UTC')).toBe('2026-01-02T03:04:00Z');
+    expect(toRfc3339('2026-01-02T03:04:05', 'UTC')).toBe('2026-01-02T03:04:05Z');
+    expect(toRfc3339('2026-01-02T03:04:05', 'Australia/Melbourne')).toBe('2026-01-01T16:04:05Z');
+    expect(toRfc3339('2026-01-02T03:04:05+02:00', 'Australia/Melbourne')).toBe('2026-01-02T01:04:05Z');
+    expect(toRfc3339('2026-01-02T03:04:05+0200')).toBe('2026-01-02T01:04:05Z');
+    expect(toRfc3339('2026-01-02T03:04:05Z', 'America/Los_Angeles')).toBe('2026-01-02T03:04:05Z');
+  });
+
+  it('refuses a date that does not exist', () => {
+    expect(toRfc3339('2026-02-30', 'UTC')).toBeNull();
+    expect(toRfc3339('2026-13-01', 'UTC')).toBeNull();
+    expect(toRfc3339('2026-01-01 25:00', 'UTC')).toBeNull();
   });
 
   it('refuses anything that is not an absolute datetime', () => {

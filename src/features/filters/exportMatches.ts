@@ -17,13 +17,15 @@ import { CLIENT_PREVIEW_WINDOW } from './useFilterPreview';
 export async function fetchExportMatches(
   query: FilterQuery,
   monitors: Monitor[],
+  /** The filter zone (`ZM_TIMEZONE`), undefined for the viewer's. */
+  timeZone?: string,
 ): Promise<{ events: ZmEvent[]; total: number }> {
-  const ast = termsToAst(query);
+  const ast = termsToAst(query, new Date(), timeZone);
   if (ast.ok) {
     const page = await previewFilter(ast.ast, { page: 1, page_size: EXPORT_MAX_EVENTS });
     return { events: page.items, total: page.total };
   }
   const recent = await getEvents({ page: 1, page_size: CLIENT_PREVIEW_WINDOW });
-  const matched = evaluateFilter(query, recent.items, { monitors });
+  const matched = evaluateFilter(query, recent.items, { monitors, timeZone });
   return { events: matched.slice(0, EXPORT_MAX_EVENTS), total: matched.length };
 }

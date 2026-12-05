@@ -7,6 +7,7 @@ import { useToast } from '@/components/common/toastStore';
 import { usePerms } from '@/features/auth/usePerms';
 import { useMe } from '@/features/auth/useMe';
 import { useZmConfig } from '@/features/config/useZmConfig';
+import { useServerTimeZone } from '@/features/config/useDateTimeFormat';
 import { getAllMonitors } from '@/api/monitors';
 import { getStorageList } from '@/api/storage';
 import { getUsers } from '@/api/users';
@@ -184,6 +185,8 @@ export function termsFromSearch(raw: string | undefined): FilterTerm[] | null {
 export function useFiltersPage(): FiltersPageState {
   const { t } = useTranslation();
   const { isAuthenticated } = useAuthStore();
+  // The filter zone: term dates are wall clocks in ZM_TIMEZONE (else the viewer's).
+  const timeZone = useServerTimeZone();
   const { can } = usePerms();
   const canEdit = can('events', 'Edit');
   const canEditSystem = can('system', 'Edit');
@@ -360,8 +363,8 @@ export function useFiltersPage(): FiltersPageState {
   const debug = useMemo(() => {
     if (!draftQuery && !selectedFilter) return null;
     if (selectedFilter?.filter) return { source: 'backend' as const, ast: null, backendAst: selectedFilter.filter };
-    return { source: 'draft' as const, ast: draftQuery ? termsToAst(draftQuery) : null, backendAst: null };
-  }, [draftQuery, selectedFilter]);
+    return { source: 'draft' as const, ast: draftQuery ? termsToAst(draftQuery, new Date(), timeZone) : null, backendAst: null };
+  }, [draftQuery, selectedFilter, timeZone]);
 
   /**
    * Legacy `validateForm()`: a hard error stops the save, a confirm asks
@@ -397,7 +400,10 @@ export function useFiltersPage(): FiltersPageState {
     cancel: () => setConfirm(null),
   });
 
-  const reviewSearch = useMemo(() => (draftQuery ? reviewSearchFromQuery(draftQuery) : {}), [draftQuery]);
+  const reviewSearch = useMemo(
+    () => (draftQuery ? reviewSearchFromQuery(draftQuery, new Date(), timeZone) : {}),
+    [draftQuery, timeZone],
+  );
 
   return {
     isAuthenticated,

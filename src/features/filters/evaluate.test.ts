@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateFilter, unevaluableAttrs } from './evaluate';
+import { evaluateFilter as evaluateIn, unevaluableAttrs, type EvaluateContext } from './evaluate';
 import { parseFilterQuery, type FilterQuery, type FilterTerm } from '@/api/filters';
 import type { Monitor, ZmEvent } from '@/types';
 import { PURGE_WHEN_FULL_QUERY_JSON } from './liveFixtures';
+
+// These fixtures are written as a server in UTC, so Date, Time and Weekday
+// decompose in UTC whatever zone the suite runs in. The filter-zone cases
+// are in evaluate.zone.test.ts.
+const evaluateFilter = (query: FilterQuery, events: ZmEvent[], ctx: EvaluateContext = {}) =>
+  evaluateIn(query, events, { timeZone: 'UTC', ...ctx });
 
 const e = (overrides: Partial<ZmEvent>): ZmEvent =>
   ({
