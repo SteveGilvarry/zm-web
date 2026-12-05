@@ -1480,12 +1480,6 @@ export interface components {
              */
             total_swap?: number | null;
         };
-        CreateSessionRequest: {
-            /** Format: int32 */
-            access?: number | null;
-            data?: string | null;
-            id: string;
-        };
         CreateSnapshotEventRequest: {
             /**
              * Format: int64
@@ -2557,10 +2551,13 @@ export interface components {
             serial_number?: string | null;
         };
         /**
-         * @description A permission level, ordered `None < View < Edit`.
+         * @description A permission level, ordered `None < View < Edit < Create`.
+         *
+         *     `Create` only exists for `Monitors`: ZoneMinder lets `Edit` change
+         *     existing monitors but only `Create` add new ones.
          * @enum {string}
          */
-        Level: "None" | "View" | "Edit";
+        Level: "None" | "View" | "Edit" | "Create";
         /** @description Light capabilities (#190) */
         LightCapabilities: {
             /** @description `POST .../indicator-light/{on|off}` */
@@ -3719,18 +3716,6 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
-        /** @description Paginated response for sessions */
-        PaginatedSessionsResponse: {
-            /** Format: int64 */
-            current_page: number;
-            items: components["schemas"]["SessionResponse"][];
-            /** Format: int64 */
-            last_page: number;
-            /** Format: int64 */
-            per_page: number;
-            /** Format: int64 */
-            total: number;
-        };
         /** @description Paginated response for snapshot-event associations */
         PaginatedSnapshotEventsResponse: {
             /** Format: int64 */
@@ -4233,6 +4218,26 @@ export interface components {
         };
         /** @enum {string} */
         Rtsp2WebType: "HLS" | "MSE" | "WebRTC";
+        /**
+         * @description Signed RTSP links to a monitor's live video, for players that take one
+         *     URL (Home Assistant, VLC, NVRs).
+         */
+        RtspLinkResponse: {
+            /**
+             * Format: int64
+             * @description Unix time the link stops working.
+             */
+            expires_at: number;
+            /** @description RTSP over TLS, when the server has an RTSPS port. */
+            tls_url?: string | null;
+            /** @description The signature alone (`st`). */
+            token: string;
+            /**
+             * @description Plain RTSP. Video only, RTP over the RTSP connection (TCP).
+             * @example rtsp://zm.lan:8554/live/1?st=1.m.1.3.1760000000.1762592000.Q2…
+             */
+            url: string;
+        };
         /** @description Auto-scan capabilities */
         ScanCapabilities: {
             can_auto_scan: boolean;
@@ -4373,12 +4378,6 @@ export interface components {
         };
         ServiceStatusResponse: {
             status: string;
-        };
-        SessionResponse: {
-            /** Format: int32 */
-            access?: number | null;
-            data?: string | null;
-            id: string;
         };
         /** @description Query parameters for `GET /api/v3/events/{id}/similar`. */
         SimilarQueryParams: {
@@ -5484,11 +5483,6 @@ export interface components {
             zmeventnotification?: boolean | null;
             zmstats?: boolean | null;
             zmtrigger?: boolean | null;
-        };
-        UpdateSessionRequest: {
-            /** Format: int32 */
-            access?: number | null;
-            data?: string | null;
         };
         UpdateSnapshotRequest: {
             /** Format: int32 */
