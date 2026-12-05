@@ -124,6 +124,33 @@ test.describe('Monitor editor', () => {
     });
   }
 
+  // Legacy `#eventsBtn` (`monitor.php:490`): the calendar button in the
+  // editor header opens this monitor's events. Read-only: nothing is saved.
+  test('classic editor links to the monitor\'s events @route:monitors.watch', async ({
+    loggedInPage: page,
+  }) => {
+    const id = SEED.monitors.frontDoor;
+    await gotoSkin(page, `/monitors/${id}`, 'classic');
+    await page
+      .getByRole('button', { name: /edit configuration|^edit monitor$|^edit$/i })
+      .first()
+      .click();
+    const editor = page.getByTestId('monitor-editor');
+    await expect(editor).toBeVisible({ timeout: 15_000 });
+
+    const link = editor.getByRole('link', { name: 'Events', exact: true });
+    await expect(link).toHaveAttribute('href', `/events?monitor_id=${id}`);
+    // The events list for one monitor id asks GET /api/v3/events for that monitor.
+    const listed = page.waitForRequest((r) => {
+      const url = new URL(r.url());
+      return url.pathname === '/api/v3/events' && url.searchParams.get('monitor_id') === String(id);
+    }, { timeout: 30_000 });
+    await link.click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/events');
+    expect(new URL(page.url()).searchParams.get('monitor_id')).toBe(String(id));
+    await listed;
+  });
+
   // Legacy Clone (`?view=monitor&dupId=N`) opens the editor filled from the
   // source and creates nothing until Save. A one-click POST here would start
   // a second capture against the same camera.
