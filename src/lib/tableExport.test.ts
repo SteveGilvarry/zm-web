@@ -83,6 +83,36 @@ describe('buildExportText', () => {
     );
   });
 
+  it('sql doubles backslashes, so a trailing one cannot escape the closing quote', () => {
+    const sql = buildExportText([{ id: 1, name: 'C:\\tmp\\', notes: "x\\' OR 1" }], columns, 'sql', 'Events');
+    expect(sql).toBe("INSERT INTO `Events` (`Id`,`Name`,`Notes`) VALUES ('1','C:\\\\tmp\\\\','x\\\\'' OR 1');");
+  });
+
+  describe('text a spreadsheet would run as a formula', () => {
+    const risky = [{ id: -5, name: '=HYPERLINK("http://x","y")', notes: '@SUM(A1)' }, { id: 2, name: '+1+1', notes: '-2.5' }];
+
+    it('csv and txt lead it with an apostrophe; numbers stay as they are', () => {
+      const csv = buildExportText(risky, columns, 'csv', 'Events');
+      expect(csv.split('\n').slice(1)).toEqual([
+        `-5,"'=HYPERLINK(""http://x"",""y"")",'@SUM(A1)`,
+        "2,'+1+1,-2.5",
+      ]);
+      expect(buildExportText(risky, columns, 'txt', 'Events')).toBe(csv);
+    });
+
+    it('excel does the same', () => {
+      const xls = buildExportText(risky, columns, 'excel', 'Events');
+      expect(xls).toContain("<td>-5</td><td>&#39;=HYPERLINK(&quot;http://x&quot;,&quot;y&quot;)</td><td>&#39;@SUM(A1)</td>");
+      expect(xls).toContain("<td>2</td><td>&#39;+1+1</td><td>-2.5</td>");
+    });
+
+    it('json, xml and sql keep the text as written', () => {
+      expect(JSON.parse(buildExportText(risky, columns, 'json', 'Events')).data[0].Name).toBe('=HYPERLINK("http://x","y")');
+      expect(buildExportText(risky, columns, 'xml', 'Events')).toContain('<column-3>@SUM(A1)</column-3>');
+      expect(buildExportText(risky, columns, 'sql', 'Events')).toContain("'+1+1'");
+    });
+  });
+
   it('no rows still gives the header', () => {
     expect(buildExportText([], columns, 'csv', 'x')).toBe('Id,Name,Notes');
     expect(buildExportText([], columns, 'sql', 'x')).toBe('');

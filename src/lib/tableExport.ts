@@ -6,7 +6,8 @@
  * holds, with no dependency.
  *
  * Where legacy is unsafe it is not copied: XML and HTML text is escaped
- * (legacy writes it raw), and SQL quotes identifiers and doubles quotes.
+ * (legacy writes it raw), SQL quotes identifiers and doubles quotes and
+ * backslashes, and text a spreadsheet would run as a formula is defused.
  */
 
 export type ExportFormat = 'json' | 'xml' | 'csv' | 'txt' | 'sql' | 'excel';
@@ -56,11 +57,24 @@ const XML_ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '
 const escapeXml = (s: string) => s.replace(/[&<>"']/g, (c) => XML_ENTITIES[c]);
 const escapeHtml = (s: string) => escapeXml(s).replace(/&apos;/g, '&#39;');
 const sqlIdent = (s: string) => `\`${s.replace(/`/g, '``')}\``;
-const sqlValue = (v: unknown) => `'${text(v).replace(/'/g, "''")}'`;
+// MySQL reads a backslash as an escape, so it is doubled along with the quote.
+const sqlValue = (v: unknown) => `'${text(v).replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
+
+/**
+ * A cell for a file a spreadsheet opens (CSV, TXT, MS-Excel). Text that
+ * starts with `=`, `+`, `-`, `@`, tab or CR would run as a formula there, and
+ * event notes and log messages can hold text from outside. Such text gets a
+ * leading apostrophe; plain numbers are left alone.
+ */
+function sheetText(value: unknown): string {
+  const s = text(value);
+  if (typeof value === 'number') return s;
+  return /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
+}
 
 function toCsv(rows: ExportRow[], columns: ExportColumn[]): string {
   const header = columns.map((c) => escapeCsvField(c.label)).join(',');
-  const body = rows.map((r) => columns.map((c) => escapeCsvField(r[c.key])).join(','));
+  const body = rows.map((r) => columns.map((c) => escapeCsvField(sheetText(r[c.key]))).join(','));
   return [header, ...body].join('\n');
 }
 
@@ -92,7 +106,7 @@ function toExcel(rows: ExportRow[], columns: ExportColumn[], sheet: string): str
   // The plugin's default "xlshtml": an HTML table Excel opens as a sheet.
   const cell = (tag: 'th' | 'td', v: unknown) => `<${tag}>${escapeHtml(text(v)).replace(/\r?\n/g, '<br>')}</${tag}>`;
   const head = `<tr>${columns.map((c) => cell('th', c.label)).join('')}</tr>`;
-  const body = rows.map((r) => `<tr>${columns.map((c) => cell('td', r[c.key])).join('')}</tr>`).join('');
+  const body = rows.map((r) => `<tr>${columns.map((c) => cell('td', sheetText(r[c.key]))).join('')}</tr>`).join('');
   return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">'
     + '<head><meta charset="utf-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>'
     + `<x:Name>${escapeHtml(sheet)}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>`
