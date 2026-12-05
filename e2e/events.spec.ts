@@ -95,7 +95,7 @@ test.describe('Events list', () => {
       const open = async (val: string) => {
         const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val }]);
         const pending = page.waitForResponse(
-          (r) => r.url().endsWith('/api/v3/filters/preview') && r.request().method() === 'POST',
+          (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview') && r.request().method() === 'POST',
           { timeout: 15_000 },
         );
         await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
