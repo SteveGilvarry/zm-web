@@ -72,6 +72,22 @@ test.describe('Montage Review', () => {
       await expect(visibleText(page, 'e2e-Driveway')).toBeVisible();
     });
   }
+
+  test('classic review filter has one Monitor select @route:montagereview', async ({
+    loggedInPage: page,
+  }) => {
+    await gotoSkin(page, '/montagereview', 'classic');
+    // The page has loaded its monitors once a lane is drawn.
+    await expect(visibleText(page, 'e2e-Front Door')).toBeVisible();
+
+    // Legacy keeps the Monitor select with the event terms and leaves it out
+    // of the folded monitor filter bar, so opening the bar adds no second one.
+    await page.getByRole('button', { name: 'Monitor Filters' }).click();
+    const bar = page.getByRole('group', { name: 'Monitor filter bar' });
+    await expect(bar.getByRole('combobox', { name: 'Group', exact: true })).toBeVisible();
+    await expect(bar.getByRole('combobox', { name: 'Monitor', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Monitor', exact: true })).toHaveCount(1);
+  });
 });
 
 /** See cycle.spec.ts — the classic filter bar hides camera names in <option>s. */
