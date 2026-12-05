@@ -16,7 +16,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useEventsColumnsStore } from '@/stores/eventsColumns';
 import { useEventPlaybackStore } from '@/stores/eventPlayback';
 import { useUiStore } from '@/stores/ui';
-import { chosenChips, pickChosen } from '@/test/chosen';
+import { chosenChips, pickChosen, pickChosenSingle } from '@/test/chosen';
 
 /* ---------------------------------------------------------------- router */
 
@@ -230,9 +230,11 @@ describe('ClassicEventsListPage — rendering', () => {
     expect(await chosenOptions(user, 'Group')).toContain('Front Yard');
     expect(await chosenOptions(user, 'Monitor')).toContain('2 Driveway');
     expect(await chosenOptions(user, 'Tags')).toContain('person');
+    // Archive Status is a Chosen single select (`chosen chosen-auto-width`).
     const archived = screen.getByLabelText(/Archive Status/);
-    expect(within(archived).getByRole('option', { name: 'Unarchived Only' })).toBeInTheDocument();
-    expect(within(archived).getByRole('option', { name: 'Archived Only' })).toBeInTheDocument();
+    expect(archived).toBe(screen.getByRole('combobox', { name: 'Archive Status' }));
+    expect(archived).toHaveTextContent('All');
+    expect(await chosenOptions(user, 'Archive Status')).toEqual(['All', 'Unarchived Only', 'Archived Only']);
   });
 
   it('hides the Group field when the install has no groups', async () => {
@@ -269,7 +271,7 @@ describe('ClassicEventsListPage — filters', () => {
     stub();
     await mountAndSettle();
 
-    await user.selectOptions(screen.getByLabelText(/Archive Status/), 'archived');
+    await pickChosenSingle(user, 'Archive Status', 'Archived Only');
     await waitFor(() => expect(eventRequests.at(-1)?.get('archived')).toBe('true'));
   });
 

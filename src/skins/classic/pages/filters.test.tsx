@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import { renderWithProviders } from '@/test/render';
+import { chosenChips, pickChosen, pickChosenSingle } from '@/test/chosen';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/components/common/toastStore';
 import {
@@ -127,12 +128,34 @@ async function mount() {
   return renderWithProviders(<Page />);
 }
 
-/** Wait for the saved-filter list to land in the chooser. */
+/**
+ * Wait for the saved-filter list to land in the chooser (a Chosen single
+ * select, as legacy's `select.chosen`) and return the drop's options.
+ */
 async function chooser() {
-  const select = await screen.findByLabelText('Use Filter');
-  // Legacy decorates the label: `*` = runs in background, `&` = concurrent.
-  await waitFor(() => expect(within(select).getByRole('option', { name: 'PurgeWhenFull*' })).toBeInTheDocument());
-  return select;
+  const box = await screen.findByRole('combobox', { name: 'Use Filter' });
+  await waitFor(async () => {
+    if (box.getAttribute('aria-expanded') !== 'true') await userEvent.click(box);
+    // Legacy decorates the label: `*` = runs in background, `&` = concurrent.
+    expect(within(screen.getByRole('listbox', { name: 'Use Filter' })).getByRole('option', { name: /PurgeWhenFull\*$/ })).toBeInTheDocument();
+  });
+  const labels = within(screen.getByRole('listbox', { name: 'Use Filter' })).getAllByRole('option').map((o) => o.textContent ?? '');
+  await userEvent.keyboard('{Escape}');
+  return labels;
+}
+
+/** Pick a saved filter by id in the Use Filter box. */
+async function chooseFilter(user: ReturnType<typeof userEvent.setup>, id: string) {
+  await chooser();
+  await user.click(screen.getByRole('combobox', { name: 'Use Filter' }));
+  const option = screen.getByRole('listbox', { name: 'Use Filter' }).querySelector(`[data-value="${id}"]`);
+  await user.click(option as HTMLElement);
+}
+
+/** Load filter 1 so the Query fieldset (sort row) is on screen. */
+async function chosenFilterLoaded(user: ReturnType<typeof userEvent.setup>) {
+  await chooseFilter(user, '1');
+  await screen.findByLabelText('Sort by');
 }
 
 describe('ClassicFiltersPage', () => {
@@ -140,10 +163,11 @@ describe('ClassicFiltersPage', () => {
     stub();
     await mount();
 
-    const select = await chooser();
+    const labels = await chooser();
     // Background `*` and concurrent `&` decorate the option label, as legacy does.
-    expect(within(select).getByRole('option', { name: 'Nightly*&' })).toBeInTheDocument();
-    expect(within(select).getByRole('option', { name: 'Choose Filter' })).toBeInTheDocument();
+    expect(labels).toContain('Nightly*&');
+    expect(labels).toContain('Choose Filter');
+    expect(screen.getByRole('combobox', { name: 'Use Filter' })).toHaveTextContent('Choose Filter');
 
     expect(screen.getByLabelText('Name')).toHaveValue('');
     expect(screen.getByLabelText('User to run filter as')).toBeInTheDocument();
@@ -169,22 +193,59 @@ describe('ClassicFiltersPage', () => {
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
+  it('draws Use Filter, User, Sort and Skip Locked as Chosen single selects, as legacy does', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    await chosenFilterLoaded(user);
+    for (const name of ['Use Filter', 'User to run filter as', 'Sort by', 'Sort direction', 'Skip Locked']) {
+      const box = screen.getByLabelText(name);
+      expect(box).toHaveAttribute('role', 'combobox');
+      expect(box.tagName).toBe('BUTTON');
+    }
+    expect(screen.getByLabelText('User to run filter as')).toHaveTextContent('admin');
+    await pickChosenSingle(user, 'User to run filter as', 'operator');
+    expect(screen.getByLabelText('User to run filter as')).toHaveTextContent('operator');
+  });
+
+  it('draws a Tags term as a Chosen box of chips, No Tag and Any Tag first', async () => {
+    const user = userEvent.setup();
+    stub();
+    server.use(http.get('/api/v3/tags', () => HttpResponse.json(paged([
+      { id: 3, name: 'test' }, { id: 4, name: 'delivery' },
+    ]))));
+    await mount();
+    await chooser();
+    await user.click(screen.getByRole('button', { name: 'Add condition' }));
+    await user.selectOptions(within(screen.getByTestId('filter-term')).getByLabelText('Attribute'), 'Tags');
+    const value = await within(screen.getByTestId('filter-term')).findByRole('combobox', { name: 'Value' });
+    await user.click(value);
+    await waitFor(() => expect(within(screen.getByRole('listbox', { name: 'Value' })).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['No Tag', 'Any Tag', 'delivery', 'test']));
+    await user.keyboard('{Escape}');
+    await pickChosen(user, 'Value', 'test', 'delivery');
+    expect(chosenChips('Value')).toEqual(['test', 'delivery']);
+    // No Tag only works as the whole value, so picking it drops the tags.
+    await pickChosen(user, 'Value', 'No Tag');
+    expect(chosenChips('Value')).toEqual(['No Tag']);
+  });
+
   it('loads a chosen filter: terms into the builder, columns into the checkboxes', async () => {
     const user = userEvent.setup();
     stub();
     await mount();
 
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
 
     expect(screen.getByLabelText('Name')).toHaveValue('PurgeWhenFull');
     expect(screen.getAllByTestId('filter-term')).toHaveLength(3);
     expect(screen.getByLabelText('Delete all matches')).toBeChecked();
     expect(screen.getByLabelText('Run filter in background')).toBeChecked();
     expect(screen.getByLabelText('Archive all matches')).not.toBeChecked();
-    expect(screen.getByLabelText('Sort by')).toHaveValue('Id');
-    expect(screen.getByLabelText('Sort direction')).toHaveValue('1');
+    expect(screen.getByLabelText('Sort by')).toHaveTextContent('Id');
+    expect(screen.getByLabelText('Sort direction')).toHaveTextContent('Asc');
     expect(screen.getByLabelText('Limit to first')).toHaveValue(100);
-    expect(screen.getByLabelText('Skip Locked')).toHaveValue('0');
+    expect(screen.getByLabelText('Skip Locked')).toHaveTextContent('No');
 
     // Selection is pushed to the URL so the form is linkable.
     expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({ replace: true }));
@@ -204,7 +265,7 @@ describe('ClassicFiltersPage', () => {
     await mount();
     expect(screen.queryByTestId('filter-log')).toBeNull();
 
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
     const panel = await screen.findByTestId('filter-log');
     expect(within(panel).getByText('Filter log')).toBeInTheDocument();
     expect(await within(panel).findByText('Purged 3 events')).toBeInTheDocument();
@@ -221,7 +282,7 @@ describe('ClassicFiltersPage', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(body).toBeDefined());
@@ -244,7 +305,7 @@ describe('ClassicFiltersPage', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '2');
+    await chooseFilter(user, '2');
     await user.click(screen.getByLabelText('Archive all matches'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -287,7 +348,7 @@ describe('ClassicFiltersPage', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
     await user.clear(screen.getByLabelText('Name'));
     await user.type(screen.getByLabelText('Name'), 'PurgeWhenFull spare');
     await user.click(screen.getByRole('button', { name: 'Save As' }));
@@ -302,7 +363,7 @@ describe('ClassicFiltersPage', () => {
     const user = userEvent.setup();
     stub();
     await mount();
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
     const query = screen.getByRole('group', { name: 'Query' });
     expect(within(query).getAllByTestId('filter-term')).toHaveLength(3);
     expect(within(query).getByLabelText('Sort by')).toBeInTheDocument();
@@ -317,7 +378,7 @@ describe('ClassicFiltersPage', () => {
     const user = userEvent.setup();
     stub();
     await mount();
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
     await user.clear(screen.getByLabelText('Name'));
     expect(screen.getByRole('button', { name: 'Save As' })).toBeDisabled();
   });
@@ -332,7 +393,7 @@ describe('ClassicFiltersPage', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(await screen.findByText(/Delete the filter "PurgeWhenFull"\?/)).toBeInTheDocument();
@@ -352,7 +413,7 @@ describe('ClassicFiltersPage', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
 
@@ -390,7 +451,7 @@ describe('ClassicFiltersPage', () => {
     stub();
     await mount();
 
-    await user.selectOptions(await chooser(), '9');
+    await chooseFilter(user, '9');
 
     const box = await screen.findByTestId('unreadable-query');
     expect(box).toHaveTextContent('no "terms" array');
@@ -413,10 +474,10 @@ describe('ClassicFiltersPage', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '2');
-    await user.selectOptions(screen.getByLabelText('Sort by'), 'MaxScore');
-    await user.selectOptions(screen.getByLabelText('Sort direction'), '1');
-    await user.selectOptions(screen.getByLabelText('Skip Locked'), '1');
+    await chooseFilter(user, '2');
+    await pickChosenSingle(user, 'Sort by', 'Max. Score');
+    await pickChosenSingle(user, 'Sort direction', 'Asc');
+    await pickChosenSingle(user, 'Skip Locked', 'Yes');
     const limit = screen.getByLabelText('Limit to first');
     await user.clear(limit);
     await user.type(limit, '25');
@@ -466,7 +527,7 @@ describe('ClassicFiltersPage', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '2');
+    await chooseFilter(user, '2');
     await user.click(screen.getByLabelText('Execute command on all matches'));
     await user.type(await screen.findByLabelText('Command'), '/bin/true');
     await user.click(screen.getByLabelText('Copy all matches'));
@@ -489,7 +550,7 @@ describe('ClassicFiltersPage', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '2');
+    await chooseFilter(user, '2');
 
     await user.click(screen.getByLabelText('Email details of all matches'));
     await user.type(await screen.findByLabelText('Email To'), 'ops@example.net');
@@ -535,7 +596,7 @@ describe('ClassicFiltersPage', () => {
     stub();
     await mount();
 
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
     const name = screen.getByLabelText('Name');
     await user.clear(name);
     await user.type(name, 'Scribbled over');
@@ -557,7 +618,7 @@ describe('ClassicFiltersPage', () => {
     expect(await screen.findByTestId('filter-debug')).toBeInTheDocument();
 
     // `Update DiskSpace` carries the backend's own parse in `filter`.
-    await user.selectOptions(screen.getByLabelText('Use Filter'), '2');
+    await chooseFilter(user, '2');
     await waitFor(() => expect(screen.getByTestId('filter-debug')).toHaveTextContent('"disk_space"'));
 
     await user.click(screen.getByRole('button', { name: 'Debug' }));
@@ -582,7 +643,7 @@ describe('ClassicFiltersPage', () => {
     await mount();
 
     // `Update DiskSpace` maps cleanly onto the backend AST.
-    await user.selectOptions(await chooser(), '2');
+    await chooseFilter(user, '2');
     await user.click(screen.getByRole('button', { name: 'Preview matches' }));
 
     expect(await screen.findByText('Event-5150')).toBeInTheDocument();
@@ -596,7 +657,7 @@ describe('ClassicFiltersPage', () => {
     stub();
     await mount();
 
-    await user.selectOptions(await chooser(), '2');
+    await chooseFilter(user, '2');
     expect(screen.getByRole('link', { name: 'View matches' })).toHaveAttribute(
       'href', expect.stringContaining('/montagereview'),
     );
@@ -636,10 +697,8 @@ describe('ClassicFiltersPage', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '2');
-    const runAs = screen.getByLabelText('User to run filter as');
-    await waitFor(() => expect(within(runAs).getByRole('option', { name: 'operator' })).toBeInTheDocument());
-    await user.selectOptions(runAs, '2');
+    await chooseFilter(user, '2');
+    await pickChosenSingle(user, 'User to run filter as', 'operator');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(body).toBeDefined());
@@ -699,7 +758,7 @@ describe('ClassicFiltersPage', () => {
     stub();
     await mount();
 
-    await user.selectOptions(await chooser(), '1');
+    await chooseFilter(user, '1');
     expect(screen.getAllByTestId('filter-term')).toHaveLength(3);
 
     await user.click(screen.getAllByRole('button', { name: 'Remove condition' })[0]);
@@ -719,8 +778,7 @@ describe('ClassicFiltersPage — legacy header details', () => {
   it('sorts the chooser by name, case-insensitively', async () => {
     stub();
     await mount();
-    const select = await chooser();
-    const names = within(select).getAllByRole('option').map((o) => o.textContent);
+    const names = await chooser();
     expect(names).toEqual(['Choose Filter', 'Nightly*&', 'Old dashboard filter*', 'PurgeWhenFull*', 'Update DiskSpace*']);
   });
 
@@ -728,9 +786,7 @@ describe('ClassicFiltersPage — legacy header details', () => {
     stub();
     server.use(configs({ ZM_WEB_ID_ON_FILTER: '1' }));
     await mount();
-    const select = await screen.findByLabelText('Use Filter');
-    await waitFor(() =>
-      expect(within(select).getByRole('option', { name: '1 PurgeWhenFull*' })).toBeInTheDocument());
+    await waitFor(async () => expect(await chooser()).toContain('1 PurgeWhenFull*'));
   });
 
   it('shows the loaded filter\u2019s id and its [background] / [concurrent] tags', async () => {
@@ -738,7 +794,7 @@ describe('ClassicFiltersPage — legacy header details', () => {
     stub();
     await mount();
 
-    await user.selectOptions(await chooser(), '4');
+    await chooseFilter(user, '4');
     expect(await screen.findByText('[background] [concurrent]')).toBeInTheDocument();
     // The read-only Id row legacy shows for a stored filter.
     expect(screen.getByText('4')).toBeInTheDocument();
@@ -748,8 +804,11 @@ describe('ClassicFiltersPage — legacy header details', () => {
     stub();
     await mount();
     const runAs = await screen.findByLabelText('User to run filter as');
-    await waitFor(() => expect(runAs).toHaveValue('1'));
-    expect(within(runAs).queryByRole('option', { name: /none/i })).toBeNull();
+    await waitFor(() => expect(runAs).toHaveTextContent('admin'));
+    const user = userEvent.setup();
+    await user.click(runAs);
+    expect(within(screen.getByRole('listbox', { name: 'User to run filter as' })).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['admin', 'operator']);
   });
 
   it('hides the actions their ZM_OPT_* row switches off', async () => {
@@ -785,7 +844,7 @@ describe('ClassicFiltersPage — legacy header details', () => {
     }));
     await mount();
 
-    await user.selectOptions(await chooser(), '2');
+    await chooseFilter(user, '2');
     await user.click(screen.getByLabelText('Email details of all matches'));
     await user.type(await screen.findByLabelText('Email Server'), 'smtp.example.com');
     await user.click(screen.getByLabelText('Move all matches'));

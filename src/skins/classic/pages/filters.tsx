@@ -15,6 +15,7 @@ import { limitFromInput } from '@/features/filters/validate';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
 import { classicInput, classicSelect } from '../components/events/styles';
 import { ClassicFilterLogPanel } from '../components/FilterLogPanel';
+import { ClassicChosen } from '../components/Chosen';
 
 const btnBar = 'px-3 py-1.5 text-xs font-semibold uppercase border rounded-sm disabled:opacity-50 disabled:cursor-not-allowed';
 const grey = clsx(btnBar, 'bg-[#e9ecef] border-[#adb5bd] text-zinc-800 hover:bg-[#dde1e5]');
@@ -57,20 +58,22 @@ export default function ClassicFiltersPage() {
           <div className="px-4 py-2 border-b border-[#dee2e6] space-y-2">
             <div className="grid grid-cols-[10rem_minmax(0,32rem)] items-center gap-x-2 gap-y-2 justify-center">
               <label htmlFor="use-filter" className="text-end text-sm text-zinc-700">{t('Use Filter')}</label>
-              <select
+              {/* Legacy: `select.chosen` (filter.php:184), "Choose Filter" first. */}
+              <ClassicChosen
+                mode="single"
                 id="use-filter"
-                value={selectedId ?? ''}
-                onChange={(e) => startEditing(filters.find((f) => f.id === Number(e.target.value)) ?? null)}
-                className={clsx(classicSelect, 'w-full')}
-              >
-                <option value="">{t('Choose Filter')}</option>
-                {filters.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {idOnFilter ? `${f.id} ${f.name}` : f.name}
-                    {f.background === 1 ? '*' : ''}{f.concurrent === 1 ? '&' : ''}
-                  </option>
-                ))}
-              </select>
+                label={t('Use Filter')}
+                value={selectedId == null ? '' : String(selectedId)}
+                onChange={(v) => startEditing(filters.find((f) => f.id === Number(v)) ?? null)}
+                options={[
+                  { value: '', label: t('Choose Filter') },
+                  ...filters.map((f) => ({
+                    value: String(f.id),
+                    label: `${idOnFilter ? `${f.id} ${f.name}` : f.name}${f.background === 1 ? '*' : ''}${f.concurrent === 1 ? '&' : ''}`,
+                  })),
+                ]}
+                className="w-full"
+              />
               {selectedFilter && (selectedFilter.background === 1 || selectedFilter.concurrent === 1) && (
                 <>
                   <span />
@@ -90,16 +93,17 @@ export default function ClassicFiltersPage() {
               <label htmlFor="filter-name" className="text-end text-sm text-zinc-700">{t('Name')}</label>
               <input id="filter-name" value={draftName} maxLength={64} onChange={(e) => setDraftName(e.target.value)} className={clsx(classicInput, 'w-full')} />
               <label htmlFor="filter-user" className="text-end text-sm text-zinc-700">{t('User to run filter as')}</label>
-              <select
+              <ClassicChosen
+                mode="single"
                 id="filter-user"
-                value={String(s.draftUserId ?? '')}
-                onChange={(e) => setColumn('user_id', e.target.value === '' ? null : Number(e.target.value))}
-                className={clsx(classicSelect, 'w-40')}
+                label={t('User to run filter as')}
+                value={s.draftUserId == null ? null : String(s.draftUserId)}
+                onChange={(v) => setColumn('user_id', v == null || v === '' ? null : Number(v))}
+                options={users.map((u) => ({ value: String(u.id), label: u.username }))}
                 disabled={users.length === 0}
                 title={users.length === 0 ? t('Listing users needs System view permission.') : undefined}
-              >
-                {users.map((u) => <option key={u.id} value={u.id}>{u.username}</option>)}
-              </select>
+                className="w-40"
+              />
             </div>
 
             {/* Terms + sort: legacy's "Query" fieldset (filter.php:189, new since 1.39.22). */}
@@ -114,27 +118,46 @@ export default function ClassicFiltersPage() {
                 </div>
               ) : draftQuery ? (
                 <>
-                  <RuleBuilder variant="classic" query={draftQuery} monitors={monitors} storage={storage} onChange={setDraftQuery} />
+                  <RuleBuilder
+                    variant="classic"
+                    query={draftQuery}
+                    monitors={monitors}
+                    storage={storage}
+                    onChange={setDraftQuery}
+                    // Legacy's Tags and Group values are Chosen multi-selects (Filter.php:1211-1252, 1307).
+                    renderMultiSelect={(p) => <ClassicChosen {...p} className="min-w-[12em]" />}
+                  />
                   <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-zinc-700">
+                    {/* Sort by, direction and Skip Locked are `select.chosen` (filter.php:214-227). */}
                     <label htmlFor="filter-sort">{t('Sort by')}</label>
-                    <select id="filter-sort" value={draftQuery.sort_field ?? ''} onChange={(e) => setDraftQuery({ ...draftQuery, sort_field: e.target.value })} className={classicSelect}>
-                      {FILTER_SORT_FIELDS.map((f) => <option key={f} value={f}>{sortLabels[f]}</option>)}
-                    </select>
-                    <select aria-label={t('Sort direction')} value={draftQuery.sort_asc === '1' ? '1' : '0'} onChange={(e) => setDraftQuery({ ...draftQuery, sort_asc: e.target.value })} className={classicSelect}>
-                      <option value="1">{t('Asc')}</option>
-                      <option value="0">{t('Desc')}</option>
-                    </select>
+                    <ClassicChosen
+                      mode="single"
+                      id="filter-sort"
+                      label={t('Sort by')}
+                      value={draftQuery.sort_field ?? ''}
+                      onChange={(v) => setDraftQuery({ ...draftQuery, sort_field: v ?? '' })}
+                      options={FILTER_SORT_FIELDS.map((f) => ({ value: f, label: sortLabels[f] }))}
+                      className="w-44"
+                    />
+                    <ClassicChosen
+                      mode="single"
+                      label={t('Sort direction')}
+                      value={draftQuery.sort_asc === '1' ? '1' : '0'}
+                      onChange={(v) => setDraftQuery({ ...draftQuery, sort_asc: v ?? '0' })}
+                      options={[{ value: '1', label: t('Asc') }, { value: '0', label: t('Desc') }]}
+                      className="w-24"
+                    />
                     <label htmlFor="filter-skip-locked">{t('Skip Locked')}</label>
-                    <select
+                    <ClassicChosen
+                      mode="single"
                       id="filter-skip-locked"
+                      label={t('Skip Locked')}
                       value={draftQuery.skip_locked === '1' ? '1' : '0'}
-                      onChange={(e) => setDraftQuery({ ...draftQuery, skip_locked: e.target.value })}
+                      onChange={(v) => setDraftQuery({ ...draftQuery, skip_locked: v ?? '0' })}
                       title={t('Leave out events another filter is already working on. Requires Lock Rows.')}
-                      className={classicSelect}
-                    >
-                      <option value="0">{t('No')}</option>
-                      <option value="1">{t('Yes')}</option>
-                    </select>
+                      options={[{ value: '0', label: t('No') }, { value: '1', label: t('Yes') }]}
+                      className="w-20"
+                    />
                     <label htmlFor="filter-limit">{t('Limit to first')}</label>
                     <input id="filter-limit" type="number" min={0} value={draftQuery.limit ?? '0'} onChange={(e) => setDraftQuery({ ...draftQuery, limit: limitFromInput(e.target.value) })} className={clsx(classicInput, 'w-24')} />
                     <span>{t('results only')}</span>
