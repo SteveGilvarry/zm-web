@@ -168,6 +168,7 @@ const CALLS: Record<string, Record<string, Call>> = {
     createMenuItem: { args: [{ menu_key: 'Console' }] },
     updateMenuItem: { args: [1, { enabled: false }] },
     deleteMenuItem: { args: [1] },
+    resetMenuItems: { args: [] },
   },
   monitorActions: {
     listMonitorActions: { args: [1] },
