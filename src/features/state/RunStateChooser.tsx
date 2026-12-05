@@ -32,13 +32,17 @@ export function RunStateChooser({ isOpen, onClose, running }: RunStateChooserPro
     }
   }, [c, onClose]);
 
-  // Legacy offers what the supervisor can do from here, pre-selected:
-  // Stop and Restart while running, Start while stopped (`state.php:23-31`).
-  // With the status unknown, all three.
+  // Legacy offers what the supervisor can do from here: Stop and Restart
+  // while running, Start while stopped (`state.php:26-31`). With the status
+  // unknown, all three. Stop or Start is marked selected, and so is the
+  // active saved state after it, so the browser shows the active state when
+  // there is one (`state.php:33-39`).
   const daemonChoices = running === true ? ['stop', 'restart'] : running === false ? ['start'] : ['start', 'stop', 'restart'];
-  const defaultChoice = running === true ? 'stop' : running === false ? 'start' : '';
+  const activeState = c.states.find((s) => s.is_active === 1)?.name;
+  const defaultChoice = activeState ?? (running === true ? 'stop' : running === false ? 'start' : '');
+  // Wait for the states so the active one can win over Stop.
   useEffect(() => {
-    if (isOpen && c.choice === '' && defaultChoice) c.setChoice(defaultChoice);
+    if (isOpen && c.choice === '' && !c.statesLoading && defaultChoice) c.setChoice(defaultChoice);
   }, [isOpen, c, defaultChoice]);
 
   const close = () => {
@@ -85,18 +89,8 @@ export function RunStateChooser({ isOpen, onClose, running }: RunStateChooserPro
               className={clsx('mt-1 text-fg', fieldClasses('md'))}
             >
               {!defaultChoice && <option value="">{t('Choose…')}</option>}
-              <optgroup label={t('Daemons')}>
-                {daemonChoices.map((d) => <option key={d} value={d}>{choiceLabel(d)}</option>)}
-              </optgroup>
-              {c.states.length > 0 && (
-                <optgroup label={t('Saved states')}>
-                  {c.states.map((s) => (
-                    <option key={s.id} value={s.name}>
-                      {s.is_active === 1 ? t('{{name}} (active)', { name: s.name }) : s.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
+              {daemonChoices.map((d) => <option key={d} value={d}>{choiceLabel(d)}</option>)}
+              {c.states.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
             </select>
           </label>
           <label className="block text-label text-fg-dim">
