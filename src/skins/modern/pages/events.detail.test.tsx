@@ -824,23 +824,31 @@ describe('EventDetailPage — list-context navigation', () => {
     }));
   });
 
-  it('plays on arrival when the run was started with autoplay', async () => {
+  it('plays on arrival, as legacy\'s <video autoplay> does', async () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     stubBase();
-    useEventPlaybackStore.setState({ navScope: { monitorId: null, ids: [100, 101], autoplay: true } });
+    server.use(http.get('/api/v3/events/:id/info', () => HttpResponse.json({
+      event_id: 100, video_codec: 'H264', width: 1920, height: 1080, duration_seconds: 60,
+      file_size: 1, in_progress: false, playable_direct: true, recommended_mode: 'direct',
+    })));
     await mount();
 
     await waitFor(() => expect(play).toHaveBeenCalled());
     play.mockRestore();
   });
 
-  it('does not autoplay without the flag', async () => {
-    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
-    stubBase();
+  it('plays an event still recording from its playlist, without the mp4', async () => {
+    stubBase({ event: makeEvent({ id: 100, monitor_id: 1, end_date_time: '' }) });
+    server.use(http.get('/api/v3/events/:id/info', () => HttpResponse.json({
+      event_id: 100, video_codec: 'Unknown', width: 0, height: 0, duration_seconds: 0,
+      file_size: 0, in_progress: true, playable_direct: false, recommended_mode: 'event',
+    })));
     await mount();
-    await waitFor(() => expect(screen.getByText('Event 100')).toBeInTheDocument());
-    expect(play).not.toHaveBeenCalled();
-    play.mockRestore();
+    await screen.findByText('Event 100');
+    // jsdom has neither MSE nor native HLS, so choosing the playlist shows
+    // the codec message here; what matters is that the mp4 is never asked for.
+    expect(await screen.findByText(/video codec is not supported/i)).toBeInTheDocument();
+    expect(document.querySelector('video')!.getAttribute('src') ?? '').not.toContain('video.mp4');
   });
 });
 

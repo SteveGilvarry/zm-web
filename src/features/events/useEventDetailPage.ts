@@ -354,10 +354,13 @@ export function useEventDetailPage(id: number): EventDetailPageState {
   });
 
   // Attach the correct source (direct/HLS) to the shared <video> element.
+  // The element only mounts once the event has loaded, and the hook attaches
+  // when its inputs change, so /info is held back until then: an /info that
+  // answered first would otherwise find no element and never attach.
   const { mode: playbackMode, error: playbackError } = useEventVideo(
     videoRef,
     id,
-    videoInfo,
+    event ? videoInfo : undefined,
     codec,
     // No end time yet: still recording, so its playlist is retried.
     !!event && !event.end_date_time,
@@ -827,20 +830,6 @@ export function useEventDetailPage(id: number): EventDetailPageState {
     const el = videoRef.current;
     if (el && secondsPerFrame > 0) seekTo(Math.max(0, el.currentTime - secondsPerFrame));
   };
-
-  // A run started from the list's View button plays on arrival (legacy `play=1`),
-  // once per event and only after a source is actually attached.
-  const autoplayedFor = useRef<number | null>(null);
-  useEffect(() => {
-    if (!navScope?.autoplay || autoplayedFor.current === id) return;
-    if (playbackMode !== 'direct' && playbackMode !== 'hls') return;
-    // The element only exists once the event has loaded; until then there is
-    // nothing to start, and this must not count as the one attempt.
-    const el = videoRef.current;
-    if (!el) return;
-    autoplayedFor.current = id;
-    el.play();
-  }, [navScope?.autoplay, playbackMode, id, event?.id]);
 
   // ----- Tags --------------------------------------------------------------
 

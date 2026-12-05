@@ -86,6 +86,30 @@ test.describe('Events list', () => {
       await expect(eventLink(page, SEED.events.last).first()).toBeVisible();
     });
 
+    test(`${skin}: List Matches terms with a relative date resolve when listed @route:events.list`, async ({
+      loggedInPage: page,
+    }) => {
+      // Legacy saves `-7 days` and resolves it with strtotime at query time.
+      // The seed's events are old, so -50 years matches them all and
+      // -1 minute matches none; either way the request must go out.
+      const open = async (val: string) => {
+        const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val }]);
+        const pending = page.waitForResponse(
+          (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview') && r.request().method() === 'POST',
+          { timeout: 15_000 },
+        );
+        await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
+        const resp = await pending;
+        const rule = (resp.request().postDataJSON() as { where: { rules: Array<{ value: string }> } })
+          .where.rules[0];
+        expect(rule.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+        return total(resp);
+      };
+      expect(await open('-50 years')).toBe(SEED.events.count);
+      await expect(page.getByText(/this list cannot show them/i)).toHaveCount(0);
+      expect(await open('-1 minute')).toBe(0);
+    });
+
     test(`${skin}: filtering by monitor narrows the request and the result @route:events.list`, async ({
       loggedInPage: page,
     }) => {

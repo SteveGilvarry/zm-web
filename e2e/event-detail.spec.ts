@@ -83,6 +83,20 @@ test.describe('Event detail', () => {
       await expect(page).toHaveURL(new RegExp(`/events/${EVENT}(\\?|$)`));
     });
 
+    test(`${skin}: an event still recording asks for its playlist, not the mp4 @route:events.detail`, async ({
+      loggedInPage: page,
+    }) => {
+      // /info answers in_progress, playable_direct false, recommended_mode
+      // "event" for an open event even with no files on disk; the mp4 does
+      // not exist until the event closes.
+      const mp4: string[] = [];
+      page.on('request', (r) => { if (r.url().includes('/stream/video.mp4')) mp4.push(r.url()); });
+      const playlist = page.waitForRequest((r) => r.url().includes(`/events/${SEED.events.open}/stream/playlist.m3u8`));
+      await gotoSkin(page, `/events/${SEED.events.open}`, skin);
+      await playlist;
+      expect(mp4).toEqual([]);
+    });
+
     test(`${skin}: archive round-trips through PATCH @route:events.detail`, async ({
       loggedInPage: page,
     }, testInfo) => {

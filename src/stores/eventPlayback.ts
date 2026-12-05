@@ -58,8 +58,6 @@ export interface EventNavScope {
   monitorId: number | null;
   /** An explicit set (legacy `Id =[] …` from the list's View action). */
   ids?: number[];
-  /** Start playing on arrival (legacy `play=1`). */
-  autoplay?: boolean;
 }
 
 interface EventPlaybackState {
