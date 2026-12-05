@@ -50,13 +50,30 @@ export function resolvePlaybackMode(
   if (codec === 'mp4') return 'direct';
   const hlsPlayable = Hls.isSupported() || nativeHlsSupported();
   if (codec === 'mp4hls') return hlsPlayable ? 'hls' : 'unsupported';
-  if (!info || info.recommended_mode !== 'hls') return 'direct';
+  if (!info) return 'direct';
+  // zm-api recommends `hls` for HEVC and `event` for a recording still in
+  // progress, whose mp4 does not exist yet; either way `playable_direct` is
+  // false, and that is the flag that says the mp4 will not play.
+  const wantsPlaylist = info.recommended_mode === 'hls'
+    || info.recommended_mode === 'event'
+    || info.playable_direct === false;
+  if (!wantsPlaylist) return 'direct';
   return hlsPlayable ? 'hls' : 'unsupported';
 }
 
 /**
+ * Start playing, as legacy's `<video autoplay>` does on every event it opens.
+ * A browser that blocks autoplay rejects the promise; the player then just
+ * stays paused, as legacy's does.
+ */
+function autoplay(video: HTMLVideoElement): void {
+  const started = video.play() as Promise<void> | undefined;
+  started?.catch(() => {});
+}
+
+/**
  * Wires the correct playback source onto a shared <video> element, branching on
- * the backend's `recommended_mode`. The element keeps driving its own controls
+ * the backend's `recommended_mode` and `playable_direct`, and starts it playing. The element keeps driving its own controls
  * (play/pause/seek/timeupdate) for both modes, so the page's existing player UI
  * works unchanged — this hook only owns *what* is attached, not the chrome.
  *
@@ -124,6 +141,7 @@ export function useEventVideo(
     // Direct progressive MP4 — native seeking works out of the box via Range.
     if (baseMode === 'direct') {
       video.src = getEventStreamUrl(eventId, token);
+      autoplay(video);
       return destroy;
     }
     if (baseMode === 'unsupported') return destroy;
@@ -157,6 +175,9 @@ export function useEventVideo(
         // unsupported rather than a transient stream error.
         setFatalKey(key);
       });
+      // play() before hls.js has attached its MediaSource would be aborted
+      // by the attach, so wait for the playlist.
+      hls.on(Hls.Events.MANIFEST_PARSED, () => autoplay(video));
       // Playing again resets the budget, as legacy's 'playing' handler does.
       const onPlaying = () => { retries.current = 0; };
       video.addEventListener('playing', onPlaying);
@@ -172,6 +193,7 @@ export function useEventVideo(
     // ?token=; relative segment URIs are resolved by the player against the
     // playlist URL and left as the backend wrote them.
     video.src = playlistUrl;
+    autoplay(video);
     return destroy;
   }, [videoRef, eventId, info, baseMode, codec, key, live, attempt]);
 
