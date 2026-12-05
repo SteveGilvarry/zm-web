@@ -52,7 +52,8 @@ export function ClassicHeader({ title, backTo, backDisabled = false, onBack, onR
       </div>
       {title && <h1 className="flex-1 text-center text-base font-bold text-zinc-900 min-w-0 truncate">{title}</h1>}
       {children}
-      {end && <div className="flex items-center gap-1 ms-auto">{end}</div>}
+      {/* Wraps, so a long row of buttons fits a phone. */}
+      {end && <div className="flex flex-wrap items-center justify-end gap-1 ms-auto min-w-0">{end}</div>}
     </div>
   );
 }
