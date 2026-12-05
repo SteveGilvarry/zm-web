@@ -1,3 +1,4 @@
+import { liveWallMonitors } from '@/features/monitors/wallMonitors';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -349,11 +350,10 @@ export function useMontageWallPage(): MontageWallPageState {
   const [filteredMonitors, setFilteredMonitors] = useState<Monitor[] | null>(null);
   // Intersect "capturing" (legacy gate) with the filter-bar selection so the
   // grid never shows a disabled cam, but operator chip filters still apply.
-  const visibleMonitors = useMemo(() => {
-    if (!filteredMonitors) return capturingMonitors;
-    const ids = new Set(filteredMonitors.map((m) => m.id));
-    return capturingMonitors.filter((m) => ids.has(m.id));
-  }, [capturingMonitors, filteredMonitors]);
+  const visibleMonitors = useMemo(
+    () => liveWallMonitors(monitors, filteredMonitors),
+    [monitors, filteredMonitors],
+  );
 
   return {
     isAuthenticated,

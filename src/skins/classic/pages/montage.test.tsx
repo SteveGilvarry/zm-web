@@ -522,6 +522,21 @@ describe('ClassicMontagePage — Deleted monitors', () => {
     await waitFor(() => expect(screen.getByTestId('montage-classic-cell-99')).toBeInTheDocument());
     expect(screen.queryByTestId('montage-classic-cell-1')).toBeNull();
   });
+
+  it('does not tile a soft-deleted monitor whose Capturing is None (legacy skips it)', async () => {
+    const user = userEvent.setup();
+    stub();
+    server.use(http.get('/api/v3/monitors', ({ request }) => {
+      const withDeleted = new URL(request.url).searchParams.get('include_deleted') === 'true';
+      return HttpResponse.json(paged(withDeleted
+        ? [...MONITORS, mon(71, { name: 'Gone', deleted: 1, capturing: 'None' })]
+        : MONITORS));
+    }));
+    await mount();
+    await pickChosen(user, 'Status', 'Deleted');
+    await waitFor(() => expect(screen.queryByTestId('montage-classic-cell-1')).toBeNull());
+    expect(screen.queryByTestId('montage-classic-cell-71')).toBeNull();
+  });
 });
 
 describe('ClassicMontagePage — old-format layouts', () => {

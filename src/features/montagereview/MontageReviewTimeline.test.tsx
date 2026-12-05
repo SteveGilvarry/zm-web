@@ -116,8 +116,9 @@ describe('MontageReviewTimeline — tracks and bars', () => {
       ev(201, 1, 'not-a-date', null),
       ev(202, 1, '', null),
       ev(203, 1, '2026-08-20T01:00:00Z', '2026-08-20T01:05:00Z'), // before the range
-      ev(204, 1, '2026-08-22T01:00:00Z', '2026-08-22T01:05:00Z'), // after the range
+      // The server sorts by start, so the event after the range comes last.
       ev(205, 1, '2026-08-21T04:00:00Z', '2026-08-21T04:10:00Z'), // the only keeper
+      ev(204, 1, '2026-08-22T01:00:00Z', '2026-08-22T01:05:00Z'), // after the range
     ]);
     renderTimeline({ monitors: [monitor(1, 'Front Door')] });
 
@@ -141,11 +142,13 @@ describe('MontageReviewTimeline — tracks and bars', () => {
     }
   });
 
-  it('clamps a bar that starts before the window to the left edge', async () => {
+  it('clamps a bar that starts before the window to the left edge and draws only its visible part', async () => {
     stubEvents([ev(401, 1, '2026-08-20T23:00:00Z', '2026-08-21T01:00:00Z')]);
     renderTimeline({ monitors: [monitor(1, 'Front Door')] });
     const bar = await screen.findByTitle('Event-401 — 2026-08-20T23:00:00Z');
     expect(bar.style.left).toBe('0%');
+    // One of its two hours falls inside the 12 h window.
+    expect(parseFloat(bar.style.width)).toBeCloseTo(100 / 12, 3);
   });
 
   it('gives a zero-length event a minimum visible width', async () => {

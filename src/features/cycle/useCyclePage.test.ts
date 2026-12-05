@@ -197,3 +197,12 @@ describe('useCyclePage', () => {
     expect(result.current.monitors.map((x) => x.id)).toEqual([1]);
   });
 });
+
+describe('useCyclePage — deleted monitors', () => {
+  it('does not cycle a soft-deleted Capturing None monitor picked by Status Deleted', async () => {
+    const gone = m(71, { capturing: 'None', deleted: true });
+    const { result } = renderHook(() => useCyclePage({ monitors: [gone] }), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.allMonitors).toHaveLength(3));
+    expect(result.current.monitors).toEqual([]);
+  });
+});

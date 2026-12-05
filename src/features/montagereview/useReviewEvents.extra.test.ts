@@ -83,7 +83,7 @@ describe('fetchReviewEvents — bounds', () => {
     expect(hits).toBe(1);
   });
 
-  it('sends the window as start_time / end_time bounds', async () => {
+  it('looks back a day with start_time and sends no end_time (legacy FilterTerm::MAX_EVENT_DAYS)', async () => {
     let seen: URLSearchParams | null = null;
     server.use(
       http.get('/api/v3/events', ({ request }) => {
@@ -93,8 +93,43 @@ describe('fetchReviewEvents — bounds', () => {
     );
     await fetchReviewEvents(7, RANGE_START.toISOString(), RANGE_END.toISOString());
     expect(seen!.get('monitor_id')).toBe('7');
-    expect(seen!.get('start_time')).toBe(RANGE_START.toISOString());
-    expect(seen!.get('end_time')).toBe(RANGE_END.toISOString());
+    expect(seen!.get('start_time')).toBe('2026-08-20T00:00:00.000Z');
+    // zm-api's end_time is `EndDateTime <= end`, which drops the event still
+    // recording and any event running past the window (zm-api#306).
+    expect(seen!.has('end_time')).toBe(false);
+  });
+
+  it('keeps events that overlap the window: running into it, past its end, still recording', async () => {
+    server.use(
+      http.get('/api/v3/events', () => HttpResponse.json({
+        items: [
+          ev(1, '2026-08-20T20:00:00Z', '2026-08-20T23:59:00Z'), // ended before the window
+          ev(2, '2026-08-20T23:55:00Z', '2026-08-21T00:10:00Z'), // runs into the window
+          ev(3, '2026-08-21T06:00:00Z', '2026-08-21T06:05:00Z'), // inside
+          ev(4, '2026-08-21T11:58:00Z', '2026-08-21T12:30:00Z'), // runs past the end
+          ev(5, '2026-08-21T11:59:00Z', null), // still recording
+          ev(6, '2026-08-21T12:01:00Z', '2026-08-21T12:02:00Z'), // after the window
+        ],
+        total: 6, per_page: 500, current_page: 1, last_page: 1,
+      })),
+    );
+    const events = await fetchReviewEvents(1, RANGE_START.toISOString(), RANGE_END.toISOString());
+    expect(events.map((e) => e.id)).toEqual([2, 3, 4, 5]);
+  });
+
+  it('stops paging once a page reaches past the window end', async () => {
+    let hits = 0;
+    server.use(
+      http.get('/api/v3/events', () => {
+        hits += 1;
+        return HttpResponse.json({
+          items: [ev(9, '2026-08-21T13:00:00Z', '2026-08-21T13:05:00Z')],
+          total: 5000, per_page: 500, current_page: 1, last_page: 10,
+        });
+      }),
+    );
+    expect(await fetchReviewEvents(1, RANGE_START.toISOString(), RANGE_END.toISOString())).toEqual([]);
+    expect(hits).toBe(1);
   });
 });
 

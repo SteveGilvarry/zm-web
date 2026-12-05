@@ -7,6 +7,11 @@ import type { ZmEvent } from '@/types';
 export const REVIEW_PAGE_SIZE = 500;
 /** Hard stop so a runaway window cannot pull a box's whole history. */
 export const REVIEW_MAX_PAGES = 40;
+/**
+ * How far before the window an event may have started and still be running
+ * into it: legacy's `FilterTerm::MAX_EVENT_DAYS` (one day).
+ */
+export const REVIEW_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 
 /** Legacy montage-review event filters: Archived, Tags, Notes. */
 export interface ReviewEventFilters {
@@ -68,9 +73,17 @@ export function reviewFilterQueries(filters: ReviewEventFilters): Array<Partial<
 }
 
 /**
- * Every event for one monitor in the window, oldest first, following the
- * pagination until the last page. The server sorts (`sort=start_time`), so
- * paging is stable while new events land at the far end.
+ * Every event for one monitor that overlaps the window, oldest first: it
+ * started at or before the window end and ends at or after the window start,
+ * an event still recording counting as running up to now. Legacy's DateTime
+ * terms work the same way (`FilterTerm.php`, refs #4976).
+ *
+ * zm-api's `start_time` / `end_time` mean `StartDateTime >= start` and
+ * `EndDateTime <= end`, so they cannot express overlap: `end_time` drops the
+ * event still recording and any that runs past the window (zm-api#306). So,
+ * as legacy does, the request looks back a day with `start_time`, sends no
+ * `end_time`, and the overlap is decided here. The server sorts by start
+ * (`sort=start_time`), so paging stops at the first event past the window.
  *
  * Timestamps are true UTC (zm-api#16), so the windows computed here line up
  * with what the operator sees.
@@ -82,13 +95,17 @@ export async function fetchReviewEvents(
   filters: ReviewEventFilters = DEFAULT_REVIEW_FILTERS,
 ): Promise<ZmEvent[]> {
   const queries = reviewFilterQueries(filters);
+  const windowStart = Date.parse(startISO);
+  const windowEnd = Date.parse(endISO);
+  const bounded = !isNaN(windowStart) && !isNaN(windowEnd);
+  const lookbackISO = bounded ? new Date(windowStart - REVIEW_LOOKBACK_MS).toISOString() : startISO;
+  const nowMs = Date.now();
   const byId = new Map<number, ZmEvent>();
   for (const query of queries) {
     for (let page = 1; page <= REVIEW_MAX_PAGES; page++) {
       const res = await getEvents({
         monitor_id: monitorId,
-        start_time: startISO,
-        end_time: endISO,
+        start_time: lookbackISO,
         page,
         page_size: REVIEW_PAGE_SIZE,
         // `start_time` is the backend's sort key name (its docs list start_time,
@@ -97,8 +114,21 @@ export async function fetchReviewEvents(
         direction: 'asc',
         ...query,
       });
-      for (const event of res.items) byId.set(event.id, event);
-      if (res.items.length === 0 || res.current_page >= res.last_page) break;
+      let pastWindow = false;
+      for (const event of res.items) {
+        if (!bounded) {
+          byId.set(event.id, event);
+          continue;
+        }
+        const start = Date.parse(event.start_date_time ?? '');
+        if (start > windowEnd) {
+          pastWindow = true;
+          break;
+        }
+        const end = eventEndMs(event, nowMs);
+        if (end != null && end >= windowStart) byId.set(event.id, event);
+      }
+      if (pastWindow || res.items.length === 0 || res.current_page >= res.last_page) break;
     }
   }
   const out = [...byId.values()];

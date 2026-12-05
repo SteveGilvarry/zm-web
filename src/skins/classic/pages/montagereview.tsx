@@ -1,6 +1,5 @@
-import { useCallback, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isDeleted } from '@/types';
 import { ChevronDown, ChevronUp, Clock, Filter, FilterX, History } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
@@ -119,14 +118,17 @@ export default function ClassicMontageReviewPage() {
   // Legacy prints the playback multiplier, two decimal places, then " x".
   const speedLabel = t('{{speed}} x', { speed: clock.speed.toFixed(2) });
 
-  // Filter row survivors ∩ chip selection (the chip row is the modern
-  // page's; here the Monitor select in the filter row plays that role).
-  const filteredIds = new Set(filter.filtered.map((m) => m.id));
-  const monitors = [
-    ...page.enabled.filter((m) => filteredIds.has(m.id) && page.selectedIds.has(m.id)),
-    // Deleted monitors reach the wall only through the filter row's Deleted pick.
-    ...filter.filtered.filter((m) => isDeleted(m) && page.selectedIds.has(m.id)),
-  ];
+  // The filter row's survivors (deleted ones on a Status Deleted pick) feed
+  // the hook's review wall, the same rule the modern chip row uses.
+  const { setFilteredMonitors } = page;
+  // `filter.filtered` is a new array on every render; pass it on only when
+  // its membership changes, or the state update would loop.
+  const filteredKey = filter.filtered.map((m) => `${m.id}:${m.deleted ? 1 : 0}`).join(',');
+  useEffect(() => {
+    setFilteredMonitors(filter.filtered);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on membership, see above
+  }, [filteredKey, setFilteredMonitors]);
+  const monitors = page.selectedMonitors;
   // Legacy normalises every canvas against the mean area of the monitors on
   // screen before applying Scale (montagereview.js.php:140-162).
   const avgArea = averageArea(monitors.map((m) => displayDimensions(m)));

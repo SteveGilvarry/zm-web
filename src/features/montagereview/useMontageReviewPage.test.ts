@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
+import type { Monitor } from '@/types';
 import { useMontageStore, useReviewRangeStore } from '@/stores/montage';
 import { DEFAULT_REVIEW_FILTERS } from './useReviewEvents';
 import {
@@ -142,21 +143,34 @@ describe('useMontageReviewPage', () => {
     expect(raw.state.reviewFilters).toEqual({ archived: 'archived', tagIds: [0, 3], notes: ['Motion'] });
   });
 
-  it('selects every capturing monitor once the filter bar reports, and toggles chips', async () => {
+  it('offers every monitor the filter returns, Capturing None included, and toggles chips', async () => {
     stubMonitors();
     const { result } = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
     await waitFor(() => expect(result.current.allMonitors).toHaveLength(3));
-    // Before the filter bar reports, every capturing monitor is offered.
-    expect(result.current.enabled.map((m) => m.id)).toEqual([1, 2]);
+    // Legacy montagereview.php gives a cell to every viewable monitor; a
+    // camera that stopped capturing still has recordings.
+    expect(result.current.enabled.map((m) => m.id)).toEqual([1, 2, 3]);
 
     act(() => result.current.setFilteredMonitors(result.current.allMonitors));
-    expect(result.current.enabled.map((m) => m.id)).toEqual([1, 2]);
-    await waitFor(() => expect(result.current.selectedMonitors.map((m) => m.id)).toEqual([1, 2]));
+    expect(result.current.enabled.map((m) => m.id)).toEqual([1, 2, 3]);
+    await waitFor(() => expect(result.current.selectedMonitors.map((m) => m.id)).toEqual([1, 2, 3]));
 
     act(() => result.current.toggleMonitor(1));
-    expect(result.current.selectedMonitors.map((m) => m.id)).toEqual([2]);
+    expect(result.current.selectedMonitors.map((m) => m.id)).toEqual([2, 3]);
     act(() => result.current.toggleMonitor(1));
-    expect(result.current.selectedMonitors.map((m) => m.id)).toEqual([1, 2]);
+    expect(result.current.selectedMonitors.map((m) => m.id)).toEqual([1, 2, 3]);
+  });
+
+  it('gives a deleted monitor a selected cell when Status Deleted picks it, and keeps a cleared chip cleared', async () => {
+    stubMonitors();
+    const { result } = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.selectedMonitors).toHaveLength(3));
+    act(() => result.current.toggleMonitor(2));
+    const gone = { id: 71, name: 'Gone', capturing: 'None', deleted: true } as unknown as Monitor;
+    act(() => result.current.setFilteredMonitors([gone]));
+    await waitFor(() => expect(result.current.selectedMonitors.map((m) => m.id)).toEqual([71]));
+    act(() => result.current.setFilteredMonitors(result.current.allMonitors));
+    expect(result.current.selectedMonitors.map((m) => m.id)).toEqual([1, 3]);
   });
 
   it('re-ranges the clock on preset change and pauses for live', () => {

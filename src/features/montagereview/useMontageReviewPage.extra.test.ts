@@ -368,7 +368,7 @@ describe('useMontageReviewPage — URL search params', () => {
       total: 1, per_page: 200, current_page: 1, last_page: 1,
     })));
     const { result } = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
-    await waitFor(() => expect(result.current.enabled.map((m) => m.id)).toEqual([2, 1]));
+    await waitFor(() => expect(result.current.enabled.map((m) => m.id)).toEqual([2, 1, 3]));
   });
 
   it('the filter bar narrows which monitors the chip row offers', async () => {
