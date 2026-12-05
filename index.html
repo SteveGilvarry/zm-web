@@ -16,8 +16,13 @@
       which is a whole bundle-load of white flash for anyone on dark. Reads
       the same persisted `zm-ui` store; any failure just falls through to the
       CSS defaults (modern skin, system colour scheme).
+
+      The production build moves this into a hashed file under /assets
+      (`externalBootScript` in vite.config.ts): the Content-Security-Policy
+      every deployment sends is `script-src 'self'`, which refuses inline
+      scripts.
     -->
-    <script>
+    <script data-boot>
       (function () {
         try {
           var s = JSON.parse(localStorage.getItem('zm-ui') || '{}').state || {};

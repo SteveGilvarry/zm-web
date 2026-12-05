@@ -3,6 +3,40 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { TanStackRouterVite } from '@tanstack/router-plugin/vite'
 import path from 'path'
+import type { Plugin } from 'vite'
+
+/**
+ * Moves the inline `<script data-boot>` of index.html into a hashed asset.
+ *
+ * The script sets the skin and colour scheme before first paint, so it has to
+ * be a blocking classic script, which Vite leaves inline. Every deployment
+ * sends `script-src 'self'` (docker/nginx.conf.template, zm-api's `[web]`),
+ * and that policy refuses inline scripts. A file under /assets keeps the
+ * policy strict and gets the long cache lifetime of every other hashed file.
+ * The dev server sends no policy, so the script stays inline there.
+ */
+function externalBootScript(): Plugin {
+  const BOOT = /<script data-boot>([\s\S]*?)<\/script>/
+  let base = '/'
+  return {
+    name: 'zm-external-boot-script',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) {
+      base = config.base
+    },
+    generateBundle(_options, bundle) {
+      const html = bundle['index.html']
+      if (!html || html.type !== 'asset' || typeof html.source !== 'string') {
+        this.error('index.html is missing from the bundle')
+      }
+      const match = BOOT.exec(html.source)
+      if (!match) this.error('index.html has no <script data-boot> to move out')
+      const ref = this.emitFile({ type: 'asset', name: 'skin-boot.js', source: match[1].trim() + '\n' })
+      html.source = html.source.replace(BOOT, `<script src="${base}${this.getFileName(ref)}"></script>`)
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -27,6 +61,7 @@ export default defineConfig(({ mode }) => {
     }),
     react(),
     tailwindcss(),
+    externalBootScript(),
   ],
   resolve: {
     alias: {
