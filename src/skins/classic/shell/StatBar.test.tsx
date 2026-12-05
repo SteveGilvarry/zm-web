@@ -87,7 +87,7 @@ describe('ClassicStatBar', () => {
 
     expect(await screen.findByText('Load: 1.23')).toBeInTheDocument();
     expect(screen.getByText('Cpu: 15.3%')).toBeInTheDocument();
-    expect(screen.getByText('Default: 50%')).toBeInTheDocument();
+    expect(screen.getByText('Default: 50% (465.66GB free)')).toBeInTheDocument();
     // 12 GB of 16 GB used.
     expect(screen.getByText('Memory: 75%')).toBeInTheDocument();
     expect(screen.getByText('Swap: 25%')).toBeInTheDocument();
@@ -211,7 +211,19 @@ describe('ClassicStatBar', () => {
   it('links each storage entry to Options → Storage', async () => {
     stub({ running: true, daemons: [], stats: FULL_STATS });
     renderWithProviders(<ClassicStatBar />);
-    expect(await screen.findByText('Default: 50%')).toHaveAttribute('href', '/settings/storage');
+    expect(await screen.findByText('Default: 50% (465.66GB free)')).toHaveAttribute('href', '/settings/storage');
+  });
+
+  it('states each area\'s free space after its percentage, as legacy 1.39.59 does (#8221)', async () => {
+    const GB = 1024 ** 3;
+    stub({ running: true, daemons: [], stats: FULL_STATS }, undefined, {}, [
+      makeStorageArea({ id: 1, name: 'Default' }, { total: 233 * GB, usedPercent: (1 - 55.95 / 233) * 100 }),
+      makeStorageArea({ id: 2, name: 'Unmounted', filesystem: null }),
+    ]);
+    renderWithProviders(<ClassicStatBar />);
+    expect(await screen.findByText('Default: 76% (55.95GB free)')).toBeInTheDocument();
+    // No total, no free figure: legacy prints the bare 0 %.
+    expect(screen.getByText('Unmounted: 0%')).toBeInTheDocument();
   });
 
   it('lists one entry per enabled area, titled used of total and the events share', async () => {
@@ -222,10 +234,10 @@ describe('ClassicStatBar', () => {
       makeStorageArea({ id: 3, name: 'Archive', disk_space: null }, { total: 100 * GB, usedPercent: 96 }),
     ]);
     renderWithProviders(<ClassicStatBar />);
-    const def = await screen.findByText('Default: 79%');
+    const def = await screen.findByText('Default: 79% (41.80GB free)');
     expect(def).toHaveAttribute('title', '158.20GB of 200.00GB 60.00GB used by events');
     expect(def.className).not.toMatch(/ffa801|ff3f34/);
-    const archive = screen.getByText('Archive: 96%');
+    const archive = screen.getByText('Archive: 96% (4.00GB free)');
     // No cached event size: legacy would sum the events; we leave that half off.
     expect(archive).toHaveAttribute('title', '96.00GB of 100.00GB');
     expect(archive.className).toContain('ffa801');
@@ -237,7 +249,7 @@ describe('ClassicStatBar', () => {
       makeStorageArea({ type: 's3fs', disk_space: 10 * 1024 ** 3 }, { total: 100 * 1024 ** 3 }),
     ]);
     renderWithProviders(<ClassicStatBar />);
-    expect(await screen.findByText('Default: 10%')).toHaveAttribute('title', '10.00GB of 100.00GB');
+    expect(await screen.findByText('Default: 10% (90.00GB free)')).toHaveAttribute('title', '10.00GB of 100.00GB');
   });
 
   it('reddens an area over 98% and leaves exactly 95% alone', async () => {
@@ -246,8 +258,8 @@ describe('ClassicStatBar', () => {
       makeStorageArea({ id: 2, name: 'B' }, { usedPercent: 95 }),
     ]);
     renderWithProviders(<ClassicStatBar />);
-    expect((await screen.findByText('A: 99%')).className).toContain('ff3f34');
-    expect(screen.getByText('B: 95%').className).not.toMatch(/ffa801|ff3f34/);
+    expect((await screen.findByText('A: 99% (9.31GB free)')).className).toContain('ff3f34');
+    expect(screen.getByText('B: 95% (46.57GB free)').className).not.toMatch(/ffa801|ff3f34/);
   });
 
   it('folds more than two areas into a Storage dropdown coloured by the fullest', async () => {
@@ -260,10 +272,10 @@ describe('ClassicStatBar', () => {
     renderWithProviders(<ClassicStatBar />);
     const toggle = await screen.findByRole('button', { name: /Storage/ });
     expect(toggle.className).toContain('ffa801');
-    expect(screen.queryByText('A: 20%')).toBeNull();
+    expect(screen.queryByText(/^A: 20%/)).toBeNull();
     await user.click(toggle);
     const menu = screen.getByRole('menu', { name: 'Storage' });
-    expect(within(menu).getAllByRole('menuitem').map((a) => a.textContent)).toEqual(['A: 20%', 'B: 97%', 'C: 40%']);
+    expect(within(menu).getAllByRole('menuitem').map((a) => a.textContent)).toEqual(['A: 20% (745.06GB free)', 'B: 97% (27.94GB free)', 'C: 40% (558.79GB free)']);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
   });

@@ -138,10 +138,13 @@ describe('ClassicSettingsStoragePage', () => {
     const row = (await screen.findByRole('button', { name: 'Default' })).closest('tr')!;
     expect(within(row).getByText('1')).toBeInTheDocument();
     expect(within(row).getByText('Medium')).toBeInTheDocument();
-    // ServerId 0 — the store is reachable from every server.
-    expect(within(row).getByText('Local')).toBeInTheDocument();
+    // ServerId 0: no server. Legacy prints the empty Server()->Name().
+    expect(within(row).getByTestId('storage-server')).toHaveTextContent(/^$/);
+    expect(within(row).queryByText('Local')).toBeNull();
     // No filesystem figures: legacy prints the zeroes it gets for a missing path.
     expect(within(row).getByTestId('storage-disk-space')).toHaveTextContent('0.00B of 0.00B');
+    // And no Free figure without a total (`_options_storage.php:56`).
+    expect(within(row).getByTestId('storage-free')).toHaveTextContent(/^$/);
 
     const cold = screen.getByRole('button', { name: 'Cold archive' }).closest('tr')!;
     expect(within(cold).getByText('Deep')).toBeInTheDocument();
@@ -162,6 +165,18 @@ describe('ClassicSettingsStoragePage', () => {
     await mount();
     const row = (await screen.findByRole('button', { name: 'Default' })).closest('tr')!;
     expect(within(row).getByTestId('storage-disk-space')).toHaveTextContent('79% 186.40GB of 235.67GB');
+    // The Free column (#8221): total minus used, legacy's two-decimal GB.
+    expect(within(row).getByTestId('storage-free')).toHaveTextContent('49.28GB');
+  });
+
+  it('heads the columns as legacy 1.39.59 does, Free between Disk Space and Events', async () => {
+    signIn();
+    seed();
+    await mount();
+    await screen.findByRole('button', { name: 'Default' });
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'Id', 'Name', 'Path', 'Type', 'Scheme', 'Server', 'Disk Space', 'Free', 'Events', 'Mark',
+    ]);
   });
 
   it('the search box narrows the list by name or path', async () => {
@@ -378,6 +393,9 @@ describe('ClassicSettingsStoragePage', () => {
     const mark = await screen.findByRole('checkbox', { name: 'Mark Cold archive' });
     await waitFor(() => expect(mark).toBeDisabled());
     expect(mark).toHaveAttribute('title', "Can't delete as long as there are events stored here.");
+    // Legacy gives the Default area the same reason while it holds events.
+    expect(screen.getByRole('checkbox', { name: 'Mark Default' }))
+      .toHaveAttribute('title', "Can't delete as long as there are events stored here.");
     const cold = screen.getByRole('button', { name: 'Cold archive' }).closest('tr')!;
     expect(within(cold).getByRole('link', { name: '12 using 10.00GB' })).toBeInTheDocument();
   });

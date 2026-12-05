@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, gotoSkin, SKINS, seededOnly, apiFetch, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { formatBytes, humanFilesize } from '../src/lib/format';
 
 /**
  * The admin pages under `/settings`, in both skins: options, users, servers,
@@ -204,6 +205,35 @@ test.describe('Settings — storage', () => {
       );
       await expect(page.getByRole('row', { name: /\bDefault\b/ }).first()).toBeVisible();
       await expect(editStorage(page, skin, 'e2e-events')).toBeVisible();
+    });
+
+    test(`${skin}: storage tab shows free space in both skins @route:settings.storage`, async ({
+      loggedInPage: page,
+    }) => {
+      // The figure depends on the filesystem where zm-api runs, so read what
+      // the app itself was served and expect the cell legacy would print.
+      const served = page.waitForResponse(
+        (r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v3/storage',
+      );
+      await gotoSkin(page, '/settings/storage', skin);
+      const body = (await (await served).json()) as {
+        items: Array<{ name: string; type: string; disk_space: number | null; filesystem?: { total_bytes: number; available_bytes: number } | null }>;
+      };
+      const area = body.items.find((s) => s.name === 'e2e-events');
+      expect(area).toBeDefined();
+      const fs = area!.filesystem;
+      const free = fs && fs.total_bytes > 0
+        ? Math.max(0, area!.type === 's3fs' ? fs.total_bytes - (area!.disk_space ?? 0) : fs.available_bytes)
+        : null;
+
+      await expect(page.getByRole('columnheader', { name: 'Free', exact: true })).toBeVisible();
+      const cell = page.getByRole('row', { name: /e2e-events/ }).getByTestId('storage-free');
+      if (skin === 'classic') {
+        // `_options_storage.php:54-58`: human_filesize, blank without a total.
+        await expect(cell).toHaveText(free == null ? '' : humanFilesize(free));
+      } else {
+        await expect(cell).toHaveText(free == null ? '\u2014' : formatBytes(free));
+      }
     });
 
     test(`${skin}: editing a storage area opens its form @route:settings.storage`, async ({

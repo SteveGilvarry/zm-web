@@ -43,6 +43,17 @@ describe('storageUsage', () => {
     expect(u.usedBytes).toBe(60_780_671_242);
     expect(u.percent).toBe(24);
   });
+
+  it('frees total minus used, as getStorageHTML does (#8221)', () => {
+    expect(storageUsage(DEV_BOX).freeBytes).toBe(52_910_870_528);
+    // s3fs: total minus the events' size, never below zero.
+    expect(storageUsage({ ...DEV_BOX, type: 's3fs' }).freeBytes).toBe(253_052_891_136 - 60_780_671_242);
+    expect(storageUsage({ ...DEV_BOX, type: 's3fs', disk_space: 300_000_000_000 }).freeBytes).toBe(0);
+  });
+
+  it('has no free figure without a total, so legacy prints none', () => {
+    expect(storageUsage({ type: 'local', disk_space: 5, filesystem: null }).freeBytes).toBeNull();
+  });
 });
 
 describe('storageUsageTitle', () => {

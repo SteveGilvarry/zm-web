@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
 import type { StorageArea, StorageTone } from '@/features/storage/useStorageAreas';
 import { storageUsageTitle } from '@/features/storage/storageUsage';
+import { humanFilesize } from '@/lib/format';
 import { STAT_TONE_CLASS } from './statTone';
 
 /**
- * Legacy `getStorageHTML` (`skins/classic/includes/functions.php:895`):
- * one `Name: NN%` link per enabled area, each to Options → Storage and
+ * Legacy `getStorageHTML` (`skins/classic/includes/functions.php:906`):
+ * one `Name: NN% (X free)` link per enabled area (the free part from
+ * 1.39.59, #8221, left off when there is no total), each to Options → Storage and
  * titled "used of total, X used by events". Up to two areas sit inline;
  * with more, they collapse into a "Storage" dropdown coloured by the
  * fullest area.
@@ -40,6 +42,7 @@ function AreaLink({ area, menuItem }: { area: StorageArea; menuItem?: boolean })
       data-testid="stat-storage-area"
     >
       {area.storage.name}: {area.usage.percent}%
+      {area.usage.freeBytes != null && ` ${t('({{size}} free)', { size: humanFilesize(area.usage.freeBytes) })}`}
     </Link>
   );
 }

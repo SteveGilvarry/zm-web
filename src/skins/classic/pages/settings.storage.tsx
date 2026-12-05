@@ -67,12 +67,13 @@ export default function ClassicSettingsStoragePage() {
                       <th className={classicTh}>{t('Scheme')}</th>
                       <th className={classicTh}>{t('Server')}</th>
                       <th className={classicTh}>{t('Disk Space')}</th>
+                      <th className={classicTh}>{t('Free')}</th>
                       <th className={classicTh}>{t('Events')}</th>
                       <th className={classicTh}>{t('Mark')}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {st.rows.map(({ storage, serverId, serverName, usage, eventCount }) => (
+                    {st.rows.map(({ storage, serverName, usage, eventCount }) => (
                       <tr key={storage.id}>
                         <td className={clsx(classicTd, 'font-mono text-xs')}>{storage.id}</td>
                         <td className={classicTd}>
@@ -85,12 +86,18 @@ export default function ClassicSettingsStoragePage() {
                         <td className={clsx(classicTd, 'font-mono text-xs')}>{storage.path}</td>
                         <td className={clsx(classicTd, 'text-xs')}>{storage.type}</td>
                         <td className={clsx(classicTd, 'text-xs')}>{storage.scheme || '\u2014'}</td>
-                        <td className={clsx(classicTd, 'text-xs')}>
-                          {serverName ?? (serverId === null ? t('Local') : t('Server {{id}}', { id: serverId }))}
+                        {/* `$Storage->Server()->Name()`: blank for an area on no server,
+                            and for an id that names no server. */}
+                        <td className={clsx(classicTd, 'text-xs')} data-testid="storage-server">
+                          {serverName ?? ''}
                         </td>
                         {/* `_options_storage.php:47-52`: "64% 152.63GB of 235.67GB". */}
                         <td className={clsx(classicTd, 'text-xs whitespace-nowrap')} data-testid="storage-disk-space">
                           {storageDiskSpaceText(usage, t)}
+                        </td>
+                        {/* `_options_storage.php:54-58` (#8221): blank without a total. */}
+                        <td className={clsx(classicTd, 'text-xs whitespace-nowrap')} data-testid="storage-free">
+                          {usage.freeBytes == null ? '' : humanFilesize(usage.freeBytes)}
                         </td>
                         <td className={clsx(classicTd, 'text-xs')}>
                           <Link to="/events" search={{ storage: storage.id }} className={classicLink}>
@@ -105,11 +112,12 @@ export default function ClassicSettingsStoragePage() {
                             checked={st.marked.has(storage.id)}
                             onChange={() => st.toggleMark(storage.id)}
                             disabled={!canEdit || st.isProtected(storage) || (eventCount ?? 0) > 0}
+                            // `_options_storage.php:68`: the events reason comes first.
                             title={
-                              st.isProtected(storage)
-                                ? t('The Default storage area cannot be deleted')
-                                : (eventCount ?? 0) > 0
-                                  ? t("Can't delete as long as there are events stored here.")
+                              (eventCount ?? 0) > 0
+                                ? t("Can't delete as long as there are events stored here.")
+                                : st.isProtected(storage)
+                                  ? t('The Default storage area cannot be deleted')
                                   : undefined
                             }
                             aria-label={t('Mark {{name}}', { name: storage.name })}
