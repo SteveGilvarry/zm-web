@@ -292,15 +292,11 @@ describe('Console — monitor filter bar', () => {
     // The chips live behind the Filters disclosure now.
     await user.click(screen.getByRole('button', { name: /^Filters/ }));
 
-    // Both seeded monitors are capturing, so filtering to "disabled" empties
-    // the wall without emptying the underlying list.
-    await user.click(screen.getByRole('button', { name: 'Status Any' }));
-    await user.click(
-      within(screen.getByRole('listbox', { name: 'Status options' }))
-        .getByRole('checkbox', { name: 'Disabled' }),
-    );
+    // A name no seeded monitor carries empties the wall without emptying
+    // the underlying list.
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'zz-no-match');
 
-    expect(useMonitorFilterStore.getState().status).toEqual(['disabled']);
+    expect(useMonitorFilterStore.getState().name).toBe('zz-no-match');
     await waitFor(() =>
       expect(screen.getByText('No monitors match the current filter')).toBeInTheDocument(),
     );
@@ -309,7 +305,7 @@ describe('Console — monitor filter bar', () => {
     expect(screen.getByRole('button', { name: /^Filters/ })).toHaveTextContent('1');
 
     await user.click(screen.getByRole('button', { name: 'Reset all filters' }));
-    expect(useMonitorFilterStore.getState().status).toEqual([]);
+    expect(useMonitorFilterStore.getState().name).toBe('');
     expect(await screen.findByRole('link', { name: /Front Door/ })).toBeInTheDocument();
   });
 

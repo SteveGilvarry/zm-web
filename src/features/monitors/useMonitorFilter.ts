@@ -5,11 +5,14 @@ import { getAllMonitors } from '@/api/monitors';
 import { useAuthStore } from '@/stores/auth';
 import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { isDeleted, type Monitor } from '@/types';
-import { DELETED_TOKEN, filterMonitors } from './filterMonitors';
+import { applyMonitorFilter, DELETED_TOKEN } from './filterMonitors';
+import { useMonitorStatuses } from './useMonitorStatuses';
 
 export interface MonitorFilterResult {
   /** `monitors` with every chip's selections applied. */
   filtered: Monitor[];
+  /** The Monitor chip's options: monitors passing every other term. */
+  monitorOptions: Monitor[];
   /** How many chip selections are narrowing the list right now. */
   activeCount: number;
   /** Groups for the Group chip. */
@@ -30,6 +33,7 @@ export function useMonitorFilter(monitors: Monitor[]): MonitorFilterResult {
   const { isAuthenticated } = useAuthStore();
 
   const groupIds   = useMonitorFilterStore((s) => s.groupIds);
+  const name       = useMonitorFilterStore((s) => s.name);
   const capturing  = useMonitorFilterStore((s) => s.capturing);
   const analysing  = useMonitorFilterStore((s) => s.analysing);
   const recording  = useMonitorFilterStore((s) => s.recording);
@@ -48,6 +52,7 @@ export function useMonitorFilter(monitors: Monitor[]): MonitorFilterResult {
     enabled: isAuthenticated,
   });
 
+  const groups = groupsQ.data?.items;
   const groupMonitors = groupMonitorsQ.data?.items;
   const groupMembership = useMemo(() => {
     const map = new Map<number, Set<number>>();
@@ -74,19 +79,26 @@ export function useMonitorFilter(monitors: Monitor[]): MonitorFilterResult {
     return [...monitors, ...deletedRows.filter((m) => isDeleted(m) && !live.has(m.id))];
   }, [monitors, deletedRows, wantDeleted]);
 
-  const filtered = useMemo(
-    () => filterMonitors(pool, {
-      groupIds, capturing, analysing, recording, status, source, monitorIds,
-    }, groupMembership),
-    [pool, groupIds, capturing, analysing, recording, status, source, monitorIds, groupMembership],
+  // Runtime state is polled only while a runtime status is picked; pages
+  // that already poll it share the same cached request.
+  const wantRuntime = status.some((s) => s !== DELETED_TOKEN);
+  const runtimeById = useMonitorStatuses(wantRuntime).byId;
+
+  const { filtered, monitorOptions } = useMemo(
+    () => applyMonitorFilter(pool, {
+      groupIds, name, capturing, analysing, recording, status, source, monitorIds,
+    }, { groupMembership, groups, runtimeById }),
+    [pool, groupIds, name, capturing, analysing, recording, status, source, monitorIds,
+      groupMembership, groups, runtimeById],
   );
 
   return {
     filtered,
+    monitorOptions,
     activeCount:
-      groupIds.length + capturing.length + analysing.length +
-      recording.length + status.length + source.length + monitorIds.length,
-    groups: groupsQ.data?.items ?? [],
+      groupIds.length + (name ? 1 : 0) + capturing.length + analysing.length +
+      recording.length + status.length + (source ? 1 : 0) + monitorIds.length,
+    groups: groups ?? [],
     groupMembership,
   };
 }

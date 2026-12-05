@@ -1,66 +1,163 @@
+import type { Group } from '@/api/groups';
 import { isDeleted, type Monitor } from '@/types';
+import type { MonitorRuntime } from './useMonitorStatuses';
 
-/** The Status chip's token for soft-deleted monitors (legacy's `Deleted` pseudo-status). */
-export const DELETED_TOKEN = 'deleted';
+/**
+ * Wire values of legacy's Status select (`_monitor_filters.php:330`): the
+ * runtime state from `/monitor-status`, plus `Deleted`, the pseudo-status for
+ * soft-deleted monitors. Labels are translated where they are shown.
+ */
+export const RUNTIME_STATUS_TOKENS = ['Unknown', 'NotRunning', 'Running', 'Connected', 'Deleted'] as const;
+
+/** The Status token for soft-deleted monitors. */
+export const DELETED_TOKEN = 'Deleted';
 
 export interface MonitorFilterSelections {
   groupIds: number[];
+  /** Name, as a regular expression, or a substring when it does not compile. */
+  name?: string;
   capturing: string[];
   analysing: string[];
   recording: string[];
+  /** Runtime status tokens (`RUNTIME_STATUS_TOKENS`). */
   status: string[];
-  source: string[];
+  /** Text over the source host or device and the path, read like `name`. */
+  source?: string;
   monitorIds: number[];
 }
 
+export interface MonitorFilterContext {
+  /** Map of group id to the monitor ids in that group. */
+  groupMembership: Map<number, Set<number>>;
+  /** Every group, so a picked group brings in its descendants. */
+  groups?: Group[];
+  /** `/monitor-status` rows by monitor id, for the Status term. */
+  runtimeById?: Record<number, MonitorRuntime>;
+}
+
+/** "text or regular expression": a bad regex degrades to a substring match. */
+export function matchesText(pattern: string, value: string | null | undefined): boolean {
+  if (!pattern) return true;
+  const v = value ?? '';
+  try {
+    return new RegExp(pattern, 'i').test(v);
+  } catch {
+    return v.toLowerCase().includes(pattern.toLowerCase());
+  }
+}
+
 /**
- * Apply every chip's selections to the monitor list. Selections within a
- * chip OR-combine (e.g. Capturing: Always OR OnAlarm); different chips
- * AND-combine (Group X AND Capturing Always). An empty chip means "no
- * filter from that chip" — every monitor passes that gate.
+ * Legacy "Source" column text: host for network cameras, device for local
+ * ones. Ffmpeg monitors usually carry the whole URL in `path` and no host,
+ * so the hostname is lifted out of it (legacy does the same in `Monitor.php`).
+ */
+export function monitorSource(m: Pick<Monitor, 'host' | 'device' | 'path' | 'type'>): string {
+  if (m.type === 'Local') return m.device ?? '';
+  if (m.host) return m.host;
+  if (!m.path) return '';
+  try {
+    return new URL(m.path).hostname || m.path;
+  } catch {
+    return m.path;
+  }
+}
+
+/**
+ * `Group::get_group_sql` in 1.39.59: the picked groups and every group below
+ * them. A parent loop in the data stops the walk instead of hanging it.
+ */
+export function descendantGroupIds(picked: number[], groups: Group[]): number[] {
+  const seen = new Set(picked);
+  let frontier = picked;
+  while (frontier.length) {
+    const next: number[] = [];
+    for (const g of groups) {
+      if (g.parent_id != null && frontier.includes(g.parent_id) && !seen.has(g.id)) {
+        seen.add(g.id);
+        next.push(g.id);
+      }
+    }
+    frontier = next;
+  }
+  return [...seen];
+}
+
+/**
+ * Apply every term to the monitor list. Values within a term OR-combine
+ * (Capturing: Always OR Ondemand); different terms AND-combine. An empty term
+ * lets every monitor through.
  */
 export function filterMonitors(
   monitors: Monitor[],
   selections: MonitorFilterSelections,
-  /** Map of group id → monitor ids in that group. */
-  groupMembership: Map<number, Set<number>>,
+  context: MonitorFilterContext,
 ): Monitor[] {
   const {
-    groupIds, capturing, analysing, recording, status, source, monitorIds,
+    groupIds, name = '', capturing, analysing, recording, status, source = '', monitorIds,
   } = selections;
+  const { groupMembership, groups, runtimeById = {} } = context;
 
-  // Pre-compute the set of monitor ids reachable through the selected groups.
-  // Empty groupIds ⇒ all monitors pass.
-  const groupGate: Set<number> | null =
-    groupIds.length === 0
-      ? null
-      : groupIds.reduce<Set<number>>((acc, gid) => {
-          const ids = groupMembership.get(gid);
-          if (ids) ids.forEach((id) => acc.add(id));
-          return acc;
-        }, new Set<number>());
+  // The monitor ids reachable through the picked groups and their children.
+  let groupGate: Set<number> | null = null;
+  if (groupIds.length) {
+    groupGate = new Set<number>();
+    for (const gid of groups ? descendantGroupIds(groupIds, groups) : groupIds) {
+      groupMembership.get(gid)?.forEach((id) => groupGate!.add(id));
+    }
+  }
+
+  const includeDeleted = status.includes(DELETED_TOKEN);
+  const runtimeStatuses = status.filter((s) => s !== DELETED_TOKEN);
 
   return monitors.filter((m) => {
     if (groupGate && !groupGate.has(m.id))                         return false;
+    if (!matchesText(name, m.name))                                return false;
     if (capturing.length && !capturing.includes(m.capturing))      return false;
     if (analysing.length && !analysing.includes(m.analysing))      return false;
     if (recording.length && !recording.includes(m.recording))      return false;
-    if (source.length    && !source.includes(m.type))              return false;
     if (monitorIds.length && !monitorIds.includes(m.id))           return false;
+    // Legacy tries `Source()` first, then the full `Path`.
+    if (source && !matchesText(source, monitorSource(m)) && !matchesText(source, m.path)) {
+      return false;
+    }
 
     if (status.length) {
       // Legacy: `(… AND Status IN …) OR Deleted=true`. A deleted monitor
       // shows only while Deleted is picked, whatever else is; a live one
-      // needs one of the other tokens.
-      if (isDeleted(m)) return status.includes(DELETED_TOKEN);
-      const live = status.filter((s) => s !== DELETED_TOKEN);
-      if (live.length === 0) return false;
-      const token = m.capturing !== 'None' ? 'active' : 'disabled';
-      if (!live.includes(token)) return false;
+      // needs one of the runtime states.
+      if (isDeleted(m)) return includeDeleted;
+      if (runtimeStatuses.length === 0) return false;
+      // `COALESCE(Status, 'NotRunning')`: no runtime row counts as Not Running.
+      const state = runtimeById[m.id]?.status ?? 'NotRunning';
+      if (!runtimeStatuses.includes(state)) return false;
     }
     // With no status picked, deleted rows pass like any other: the classic
     // row runs its own `Deleted` logic after this, and the modern hook only
     // puts deleted rows in the pool while Deleted is picked.
     return true;
   });
+}
+
+export interface MonitorFilterOutcome {
+  /** The Monitor term's options: monitors passing every other term. */
+  monitorOptions: Monitor[];
+  /** Monitors passing every term. */
+  filtered: Monitor[];
+}
+
+/**
+ * The whole filter as legacy builds it: the Monitor list holds only monitors
+ * passing the other terms, and a Monitor pick none of which survives them is
+ * dropped (`$found_selected_monitor`) rather than emptying the page.
+ */
+export function applyMonitorFilter(
+  monitors: Monitor[],
+  selections: MonitorFilterSelections,
+  context: MonitorFilterContext,
+): MonitorFilterOutcome {
+  const monitorOptions = filterMonitors(monitors, { ...selections, monitorIds: [] }, context);
+  const picked = new Set(selections.monitorIds);
+  if (picked.size === 0) return { monitorOptions, filtered: monitorOptions };
+  const hit = monitorOptions.filter((m) => picked.has(m.id));
+  return { monitorOptions, filtered: hit.length ? hit : monitorOptions };
 }

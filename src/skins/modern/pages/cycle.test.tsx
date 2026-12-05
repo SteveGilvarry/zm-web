@@ -312,11 +312,7 @@ describe('Cycle — monitor filter bar', () => {
     await onStage();
 
     await user.click(screen.getByRole('button', { name: 'Filters' }));
-    await user.click(screen.getByRole('button', { name: 'Status Any' }));
-    await user.click(
-      within(screen.getByRole('listbox', { name: 'Status options' }))
-        .getByRole('checkbox', { name: 'Disabled' }),
-    );
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'zz-no-match');
 
     expect(await screen.findByText('No capturing monitors to cycle through.'))
       .toBeInTheDocument();
