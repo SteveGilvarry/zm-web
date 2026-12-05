@@ -1,4 +1,4 @@
-import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
+import { useDateTimeFormat, useServerTimeZone } from '@/features/config/useDateTimeFormat';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
@@ -42,6 +42,7 @@ interface MatchesPreviewProps {
 export function MatchesPreview({ query, monitors, actions, reviewSearch, variant = 'modern' }: MatchesPreviewProps) {
   const { t } = useTranslation();
   const { formatDateTime } = useDateTimeFormat();
+  const timeZone = useServerTimeZone();
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -93,7 +94,7 @@ export function MatchesPreview({ query, monitors, actions, reviewSearch, variant
   // Export Matches: the whole match set (first 500) into the Export dialog.
   const [exportSet, setExportSet] = useState<{ events: ZmEvent[]; total: number } | null>(null);
   const exportMutation = useMutation({
-    mutationFn: () => fetchExportMatches(query, monitors),
+    mutationFn: () => fetchExportMatches(query, monitors, timeZone),
     onSuccess: setExportSet,
     onError: toast.apiError,
   });

@@ -5,6 +5,7 @@ import {
   type FilterOp,
   type FilterSortField,
 } from '@/api/filters';
+import { addCalendar, toUtcRfc3339, wallClockToEpoch } from '@/lib/timezone';
 
 /**
  * How a term's value cell renders and how its value is compared.
@@ -193,83 +194,96 @@ export const SORT_FIELD_TO_AST: Partial<Record<FilterSortField, FilterAstField>>
 /*  Date/time value helpers                                                 */
 /* ------------------------------------------------------------------------ */
 
-const ABSOLUTE_DATETIME =
-  /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?(Z|[+-]\d{2}:?\d{2})?$/;
-
-/**
- * Normalise a ZoneMinder datetime value to RFC-3339 for the backend.
- * Accepts `YYYY-MM-DD`, `YYYY-MM-DD HH:MM[:SS]`, the datetime-local form
- * with `T`, and an optional zone. A zoneless value is stamped `Z` — zm-api
- * labels server-local `DATETIME`s with `Z` too, so this keeps the compare
- * consistent with what the events endpoint returns. Returns null for
- * anything else (relative expressions such as `-1 day`).
+/*
+ * The filter zone. Legacy evaluates every filter date in the server's zone
+ * (PHP's strtotime and MySQL both run in `ZM_TIMEZONE`), and zm-api takes
+ * and returns real UTC instants (zm-api#16). So a value the operator types
+ * or reads is a wall clock in the filter zone, which is `ZM_TIMEZONE` when
+ * the server names one and the viewer's zone otherwise (the same zone
+ * `useDateTimeFormat` renders in), and what goes to zm-api is the real
+ * instant in UTC. `timeZone` is that zone; undefined means the viewer's.
  */
-export function toRfc3339(val: string): string | null {
+
+const ABSOLUTE_DATETIME =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?(Z|[+-]\d{2}:?\d{2})?$/;
+
+/** An absolute value as epoch ms, or null if it is not one (or not a real date). */
+function parseAbsolute(val: string, timeZone?: string): number | null {
   const m = ABSOLUTE_DATETIME.exec(val.trim());
   if (!m) return null;
-  const [, date, hh = '00', mm = '00', ss = '00', zone = 'Z'] = m;
-  return `${date}T${hh}:${mm}:${ss}${zone}`;
+  const [year, month, day, hour = 0, minute = 0, second = 0] = m.slice(1, 7).map((x) => (x == null ? undefined : Number(x)));
+  const zone = m[7];
+  if (month! < 1 || month! > 12 || day! < 1 || day! > 31 || hour > 23 || minute > 59 || second > 59) return null;
+  if (zone) {
+    const z = zone === 'Z' ? 'Z' : `${zone.slice(0, 3)}:${zone.slice(-2)}`;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const t = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${pad(hour)}:${pad(minute)}:${pad(second)}${z}`);
+    return Number.isNaN(t) ? null : t;
+  }
+  const wall = { year: year!, month: month!, day: day!, hour, minute, second };
+  // 2026-02-30 would roll into March; refuse it like MySQL does.
+  if (new Date(Date.UTC(wall.year, wall.month - 1, wall.day)).getUTCDate() !== wall.day) return null;
+  return wallClockToEpoch(wall, timeZone);
+}
+
+/**
+ * Normalise an absolute ZoneMinder datetime value to the RFC 3339 UTC
+ * instant zm-api compares against. Accepts `YYYY-MM-DD`,
+ * `YYYY-MM-DD HH:MM[:SS]`, the datetime-local form with `T`, and an
+ * optional zone. A zoneless value is that wall clock in the filter zone; a
+ * value with its own zone keeps its meaning. Returns null for anything else
+ * (relative expressions such as `-1 day`).
+ */
+export function toRfc3339(val: string, timeZone?: string): string | null {
+  const ms = parseAbsolute(val, timeZone);
+  return ms == null ? null : toUtcRfc3339(ms);
 }
 
 const RELATIVE =
   /^([+-]?\s*\d+)\s*(second|sec|minute|min|hour|day|week|month|year)s?(\s+ago)?$/i;
 
-/** strtotime's calendar words, as days from today's local midnight. */
+/** strtotime's calendar words, as days from today's midnight. */
 const CALENDAR_DAYS: Record<string, number> = { today: 0, midnight: 0, yesterday: -1, tomorrow: 1 };
 
 /**
  * Resolve a datetime value to epoch ms. Absolute values go through
- * `toRfc3339`; `now`, `today` / `midnight` / `yesterday` / `tomorrow`
- * (local midnight) and `strtotime`-style offsets (`-1 day`, `2 hours ago`,
- * `+30 minutes`) resolve against `now`.
+ * `toRfc3339`'s rules. `now` and seconds, minutes and hours (`-2 hours`,
+ * `30 minutes ago`) are offsets from the real current instant. Calendar
+ * words (`today`, `midnight`, `yesterday`, `tomorrow`) and days, weeks,
+ * months and years follow the filter zone's calendar, so `-1 day` across a
+ * daylight-saving change keeps the wall clock, as strtotime does.
  */
-export function resolveDateValue(val: string, now: Date = new Date()): number | null {
+export function resolveDateValue(val: string, now: Date = new Date(), timeZone?: string): number | null {
   const v = val.trim();
   if (v === '') return null;
-  if (/^now$/i.test(v)) return now.getTime();
+  const nowMs = now.getTime();
+  if (/^now$/i.test(v)) return nowMs;
   const days = CALENDAR_DAYS[v.toLowerCase()];
-  if (days !== undefined) {
-    const d = new Date(now.getTime());
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() + days);
-    return d.getTime();
-  }
-  const abs = toRfc3339(v);
-  if (abs) {
-    const t = Date.parse(abs);
-    return Number.isNaN(t) ? null : t;
-  }
+  if (days !== undefined) return addCalendar(nowMs, { days, midnight: true }, timeZone);
+  const abs = parseAbsolute(v, timeZone);
+  if (abs != null) return abs;
   const m = RELATIVE.exec(v);
   if (!m) return null;
   let n = parseInt(m[1].replace(/\s+/g, ''), 10);
   if (m[3]) n = -n;
-  const d = new Date(now.getTime());
   switch (m[2].toLowerCase()) {
-    case 'second': case 'sec': d.setUTCSeconds(d.getUTCSeconds() + n); break;
-    case 'minute': case 'min': d.setUTCMinutes(d.getUTCMinutes() + n); break;
-    case 'hour':   d.setUTCHours(d.getUTCHours() + n); break;
-    case 'day':    d.setUTCDate(d.getUTCDate() + n); break;
-    case 'week':   d.setUTCDate(d.getUTCDate() + 7 * n); break;
-    case 'month':  d.setUTCMonth(d.getUTCMonth() + n); break;
-    case 'year':   d.setUTCFullYear(d.getUTCFullYear() + n); break;
+    case 'second': case 'sec': return nowMs + n * 1000;
+    case 'minute': case 'min': return nowMs + n * 60_000;
+    case 'hour':   return nowMs + n * 3_600_000;
+    case 'day':    return addCalendar(nowMs, { days: n }, timeZone);
+    case 'week':   return addCalendar(nowMs, { days: 7 * n }, timeZone);
+    case 'month':  return addCalendar(nowMs, { months: n }, timeZone);
+    default:       return addCalendar(nowMs, { years: n }, timeZone);
   }
-  return d.getTime();
 }
 
 /**
- * A datetime term value as the preview endpoint wants it. Absolute values
- * go through `toRfc3339`; relative ones (`-7 days`, `yesterday`) resolve
- * against `now` into the viewer's wall clock, stamped `Z` like any other
- * zoneless value. Legacy does the same with PHP's strtotime, at query time,
- * so the saved filter keeps the relative text.
+ * A datetime term value as the preview endpoint wants it: the real instant
+ * in RFC 3339 UTC. Relative values (`-7 days`, `yesterday`) resolve against
+ * `now` at query time, as legacy does with strtotime, so a saved filter
+ * keeps the relative text.
  */
-export function toQueryDateTime(val: string, now: Date = new Date()): string | null {
-  const abs = toRfc3339(val);
-  if (abs) return abs;
-  const ms = resolveDateValue(val, now);
-  if (ms == null) return null;
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-    + `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}Z`;
+export function toQueryDateTime(val: string, now: Date = new Date(), timeZone?: string): string | null {
+  const ms = resolveDateValue(val, now, timeZone);
+  return ms == null ? null : toUtcRfc3339(ms);
 }

@@ -22,13 +22,24 @@ import { resolveTagRule } from './tagFilter';
  */
 export async function termsToPreviewQuery(
   terms: FilterTerm[],
-  opts: { groupMonitors: GroupMonitor[]; sort: EventSortField; dir: SortDirection; limit?: number },
+  opts: {
+    groupMonitors: GroupMonitor[];
+    sort: EventSortField;
+    dir: SortDirection;
+    limit?: number;
+    /** The filter zone (`ZM_TIMEZONE`), undefined for the viewer's. */
+    timeZone?: string;
+  },
 ): Promise<{ ok: true; ast: FilterAstQuery } | { ok: false; reasons: string[] }> {
   const rewritten: FilterTerm[] = [];
   for (const term of terms) {
     rewritten.push(await rewriteTerm(term, opts.groupMonitors));
   }
-  const res = termsToAst({ terms: rewritten, limit: opts.limit ? String(opts.limit) : undefined });
+  const res = termsToAst(
+    { terms: rewritten, limit: opts.limit ? String(opts.limit) : undefined },
+    new Date(),
+    opts.timeZone,
+  );
   if (!res.ok) return res;
   return { ok: true, ast: { ...res.ast, sort: { field: opts.sort, dir: opts.dir } } };
 }

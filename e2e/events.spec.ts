@@ -89,28 +89,48 @@ test.describe('Events list', () => {
       await expect(eventLink(page, SEED.events.last).first()).toBeVisible();
     });
 
-    test(`${skin}: List Matches terms with a relative date resolve when listed @route:events.list`, async ({
-      loggedInPage: page,
-    }) => {
-      // Legacy saves `-7 days` and resolves it with strtotime at query time.
-      // The seed's events are old, so -50 years matches them all and
-      // -1 minute matches none; either way the request must go out.
-      const open = async (val: string) => {
-        const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val }]);
-        const pending = page.waitForResponse(
-          (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview') && r.request().method() === 'POST',
-          { timeout: 15_000 },
-        );
-        await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
-        const resp = await pending;
-        const rule = (resp.request().postDataJSON() as { where: { rules: Array<{ value: string }> } })
-          .where.rules[0];
-        expect(rule.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-        return total(resp);
-      };
-      expect(await open('-50 years')).toBe(SEED.events.count);
-      await expect(page.getByText(/this list cannot show them/i)).toHaveCount(0);
-      expect(await open('-1 minute')).toBe(0);
+    test.describe('in a browser far east of UTC', () => {
+      // Kiritimati is UTC+14. Before the fix the page sent the viewer's wall
+      // clock with `Z` stuck on, 14 hours off the real instant zm-api
+      // compares; run here, that mistake cannot hide behind a UTC runner.
+      test.use({ timezoneId: 'Pacific/Kiritimati' });
+
+      test(`${skin}: List Matches terms with a relative date resolve when listed @route:events.list`, async ({
+        loggedInPage: page,
+      }) => {
+        // Legacy saves `-7 days` and resolves it with strtotime at query time.
+        // The seed's events are old, so -50 years matches them all and
+        // -1 minute matches none; either way the request must go out.
+        // A late refetch of the previous term must not be read as this one's
+        // answer, so a response counts only when its value is far from every
+        // value already seen. The three terms are years, hours and minutes apart.
+        const seen: number[] = [];
+        const sentValue = (r: Response) =>
+          Date.parse((r.request().postDataJSON() as { where: { rules: Array<{ value: string }> } }).where.rules[0].value);
+        const open = async (val: string) => {
+          const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val }]);
+          const pending = page.waitForResponse(
+            (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview')
+              && r.request().method() === 'POST'
+              && seen.every((ms) => Math.abs(sentValue(r) - ms) > 30 * 60_000),
+            { timeout: 15_000 },
+          );
+          await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
+          const resp = await pending;
+          const rule = (resp.request().postDataJSON() as { where: { rules: Array<{ value: string }> } })
+            .where.rules[0];
+          expect(rule.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+          seen.push(Date.parse(rule.value));
+          return { total: await total(resp), sent: Date.parse(rule.value) };
+        };
+        expect((await open('-50 years')).total).toBe(SEED.events.count);
+        await expect(page.getByText(/this list cannot show them/i)).toHaveCount(0);
+        expect((await open('-1 minute')).total).toBe(0);
+        // The value sent is the real instant two hours ago, not a wall clock.
+        const before = Date.now();
+        const { sent } = await open('-2 hours');
+        expect(Math.abs(sent - (before - 2 * 3_600_000))).toBeLessThan(15_000);
+      });
     });
 
     test(`${skin}: filtering by monitor narrows the request and the result @route:events.list`, async ({

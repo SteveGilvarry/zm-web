@@ -547,10 +547,11 @@ describe('useEventsListPage', () => {
     const rule = previewBody!.where.rules[0];
     expect(rule.field).toBe('start_time');
     expect(String(rule.value)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-    // Wall clock stamped Z: undo the viewer's offset to compare instants.
-    const sent = new Date(String(rule.value).replace('Z', ''));
-    const weekAgo = before - 7 * 24 * 3600 * 1000;
-    expect(Math.abs(sent.getTime() - weekAgo)).toBeLessThan(60_000);
+    // The real instant: seven calendar days back on the filter zone's
+    // calendar (no ZM_TIMEZONE here, so the viewer's), not a wall clock.
+    const weekAgo = new Date(before);
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    expect(Math.abs(Date.parse(String(rule.value)) - weekAgo.getTime())).toBeLessThan(60_000);
   });
 
   it('says why a term list cannot be listed instead of guessing', async () => {

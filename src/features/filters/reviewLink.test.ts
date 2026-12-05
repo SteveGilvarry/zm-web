@@ -12,10 +12,20 @@ describe('reviewSearchFromQuery', () => {
       ],
     })).toEqual({
       monitor_id: 4,
-      // `resolveDateValue` stamps zoneless values Z; the link is local wall clock.
-      min_time: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/),
-      max_time: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/),
+      // No server zone: the filter zone is the viewer's, so the wall clock
+      // comes back as typed.
+      min_time: '2026-08-21 06:37:03',
+      max_time: '2026-08-21 07:37:03',
     });
+  });
+
+  it('reads the bounds in the server zone and hands Montage Review the viewer\'s wall clock', () => {
+    const out = reviewSearchFromQuery({
+      terms: [{ attr: 'StartDateTime', op: '>=', val: '2026-08-21 06:37:03' }],
+    }, new Date(), 'Australia/Melbourne');
+    // 06:37:03 AEST is 20:37:03Z the day before; Montage Review parses the
+    // link as the viewer's local time.
+    expect(new Date(out.min_time!.replace(' ', 'T')).getTime()).toBe(Date.parse('2026-08-20T20:37:03Z'));
   });
 
   it('resolves relative values against now and ignores the rest', () => {

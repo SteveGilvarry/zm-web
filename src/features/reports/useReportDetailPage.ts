@@ -8,6 +8,7 @@ import { listFilters, getFilter, parseFilterQuery, previewFilter, type FilterAst
 import { getEvents } from '@/api/events';
 import { evaluateFilter } from '@/features/filters/evaluate';
 import { termsToAst } from '@/features/filters/toAst';
+import { useServerTimeZone } from '@/features/config/useDateTimeFormat';
 import type { ZmEvent } from '@/types';
 import { bucketEventsByHour, type DailyBucket } from './bucketEventsByHour';
 import { toLocalDatetime, toApiDateTime} from './datetime';
@@ -204,7 +205,12 @@ export function useReportChart(filterId: number | null): ReportChartState {
     () => (filterQ.data ? parseFilterQuery(filterQ.data.query_json) : null),
     [filterQ.data],
   );
-  const astRes = useMemo(() => (parsed?.ok ? termsToAst(parsed.query) : null), [parsed]);
+  // Term dates are wall clocks in the server's zone, sent as real instants.
+  const timeZone = useServerTimeZone();
+  const astRes = useMemo(
+    () => (parsed?.ok ? termsToAst(parsed.query, new Date(), timeZone) : null),
+    [parsed, timeZone],
+  );
   const ast = astRes?.ok ? astRes.ast : null;
   const astKey = ast ? JSON.stringify(ast) : null;
 
@@ -227,8 +233,8 @@ export function useReportChart(filterId: number | null): ReportChartState {
     if (!parsed || !eventsQ.data) return [];
     // An unreadable query_json cannot be evaluated; chart nothing rather than
     // "everything matched".
-    return parsed.ok ? evaluateFilter(parsed.query, eventsQ.data.items) : [];
-  }, [ast, serverQ.data, parsed, eventsQ.data]);
+    return parsed.ok ? evaluateFilter(parsed.query, eventsQ.data.items, { timeZone }) : [];
+  }, [ast, serverQ.data, parsed, eventsQ.data, timeZone]);
 
   const buckets = useMemo(() => bucketEventsByHour(matchedEvents), [matchedEvents]);
 

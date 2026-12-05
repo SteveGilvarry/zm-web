@@ -1,5 +1,6 @@
 import { isEventSortField, type EventSortField, type SortDirection } from '@/api/events';
 import type { FilterTerm } from '@/api/filters';
+import { zonedParts } from '@/lib/timezone';
 import { tagPickFromOption, tagPicksToTermValue, type TagPick } from './tagFilter';
 
 /**
@@ -196,11 +197,27 @@ export function toZmDateTime(local: string): string {
 }
 
 /**
+ * A date box value (the viewer's wall clock, as the list's inputs hold it)
+ * as a ZoneMinder term value, which is a wall clock in the filter zone.
+ * Undefined `timeZone` is the viewer's, so the value carries over as typed.
+ */
+function toFilterZoneDateTime(local: string, timeZone?: string): string {
+  if (!timeZone) return toZmDateTime(local);
+  const ms = Date.parse(toApiTimestamp(local));
+  if (Number.isNaN(ms)) return toZmDateTime(local);
+  const p = zonedParts(ms, timeZone);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
+}
+
+/**
  * The ad-hoc list filters as ZoneMinder filter terms, so the "Filter"
  * button can hand them to a new saved filter. Every list filter maps onto
- * an attribute `zmfilter.pl` understands, so nothing is dropped.
+ * an attribute `zmfilter.pl` understands, so nothing is dropped. The date
+ * boxes hold the viewer's wall clock; terms hold the filter zone's
+ * (`timeZone`, `ZM_TIMEZONE`), so the dates are converted.
  */
-export function termsFromEventsSearch(s: EventsSearchParams): FilterTerm[] {
+export function termsFromEventsSearch(s: EventsSearchParams, timeZone?: string): FilterTerm[] {
   // A list opened from the filter editor already is a term list.
   const given = parseTermsParam(s.terms);
   if (given) return given;
@@ -215,8 +232,8 @@ export function termsFromEventsSearch(s: EventsSearchParams): FilterTerm[] {
   const groups = groupIdsFromSearch(s);
   if (groups.length) push('Group', '=', groups.join(','));
   if (s.storage != null) push('StorageId', '=', String(s.storage));
-  if (s.start) push('StartDateTime', '>=', toZmDateTime(s.start));
-  if (s.end) push('StartDateTime', '<=', toZmDateTime(s.end));
+  if (s.start) push('StartDateTime', '>=', toFilterZoneDateTime(s.start, timeZone));
+  if (s.end) push('StartDateTime', '<=', toFilterZoneDateTime(s.end, timeZone));
   if (s.cause) push('Cause', 'LIKE', s.cause);
   // Legacy's Notes box is a multi-select whose value is the comma list its
   // `decode_multi` reads back (Filter.php:1169).

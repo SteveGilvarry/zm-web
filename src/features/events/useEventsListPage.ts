@@ -20,6 +20,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useEventPlaybackStore } from '@/stores/eventPlayback';
 import { useEventsColumnsStore, EVENTS_COLUMNS, type EventsColumnKey } from '@/stores/eventsColumns';
 import { useZmConfig } from '@/features/config/useZmConfig';
+import { useServerTimeZone } from '@/features/config/useDateTimeFormat';
 import { sumEventDurations, sumEventDiskSpace } from '@/features/events/duration';
 import { downloadCsv } from '@/features/logs/csv';
 import { toLocalDatetime } from '@/features/reports/datetime';
@@ -323,6 +324,8 @@ export function searchRule(q: string): FilterAstExpr {
  */
 export function useEventsListPage(): EventsListPageState {
   const { isAuthenticated, accessToken } = useAuthStore();
+  // A term list's dates are wall clocks in ZM_TIMEZONE (else the viewer's).
+  const filterTimeZone = useServerTimeZone();
   const search = useSearch({ from: '/events/' }) as EventsSearchParams;
   const navigate = useNavigate({ from: '/events/' });
 
@@ -514,7 +517,7 @@ export function useEventsListPage(): EventsListPageState {
   const usePreviewPath = monitorNeedsPreview || notesFilter.length > 1 || endFilter !== '';
   const groupReady = !needGroupMonitors || groupMonitorsData !== undefined;
   const termsReady = !termsMode || (!termsMode.loading && termsMode.reasons.length === 0);
-  const termsKey = termsMode ? JSON.stringify(termsMode.terms) : '';
+  const termsKey = termsMode ? `${filterTimeZone ?? ''}|${JSON.stringify(termsMode.terms)}` : '';
 
   const { data: eventsData, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [
@@ -526,7 +529,9 @@ export function useEventsListPage(): EventsListPageState {
     queryFn: async (): Promise<EventsPage> => {
       const empty: EventsPage = { items: [], total: 0, current_page: 1, per_page: pageSize, last_page: 1 };
       if (termsMode) {
-        const res = await termsToPreviewQuery(termsMode.terms, { groupMonitors, sort: sortField, dir: sortDir });
+        const res = await termsToPreviewQuery(termsMode.terms, {
+          groupMonitors, sort: sortField, dir: sortDir, timeZone: filterTimeZone,
+        });
         // `termsMode.reasons` already caught what cannot be previewed.
         if (!res.ok) return empty;
         return previewFilter(res.ast, { page, page_size: pageSize });
@@ -685,8 +690,8 @@ export function useEventsListPage(): EventsListPageState {
     () => termsMode?.terms ?? termsFromEventsSearch({
       ...search,
       start: dateFilter ? startTimeToDateInput(dateFilter) : undefined,
-    }),
-    [termsMode, search, dateFilter],
+    }, filterTimeZone),
+    [termsMode, search, dateFilter, filterTimeZone],
   );
   // The Filter button: a saved filter reopens itself, anything else seeds a
   // new filter with these terms.

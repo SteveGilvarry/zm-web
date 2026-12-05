@@ -5,6 +5,29 @@ import { getLocale } from '@/api/locale';
 import { useAuthStore } from '@/stores/auth';
 import { makeDateTimeFormatters, type DateTimeFormatters } from '@/lib/datetime';
 
+function useLocaleQuery() {
+  const { isAuthenticated } = useAuthStore();
+  return useQuery({
+    queryKey: ['system', 'locale'],
+    queryFn: getLocale,
+    enabled: isAuthenticated,
+    staleTime: 30 * 60_000,
+    retry: false,
+  });
+}
+
+/**
+ * The zone filter dates are read in: the server's `ZM_TIMEZONE` when it
+ * names one, else undefined for the viewer's zone. The same zone
+ * `useDateTimeFormat` renders timestamps in, so what an operator reads in a
+ * list is what they type in a filter. Legacy evaluates filter dates in the
+ * server's zone (strtotime and MySQL).
+ */
+export function useServerTimeZone(): string | undefined {
+  const { data } = useLocaleQuery();
+  return data?.timezone?.trim() || undefined;
+}
+
 /**
  * Timestamp formatters wired to ZoneMinder's own settings: the three
  * strftime patterns and the server's effective timezone, rendered in the
@@ -32,15 +55,7 @@ export function useDateTimeFormat(defaults?: {
 }): DateTimeFormatters {
   const { i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language ?? undefined;
-  const { isAuthenticated } = useAuthStore();
-
-  const { data } = useQuery({
-    queryKey: ['system', 'locale'],
-    queryFn: getLocale,
-    enabled: isAuthenticated,
-    staleTime: 30 * 60_000,
-    retry: false,
-  });
+  const { data } = useLocaleQuery();
 
   return useMemo(
     () =>

@@ -62,12 +62,18 @@ describe('termsToAst — value typing (verified against the live preview endpoin
     });
   });
 
-  it('converts ZM datetimes to RFC-3339', () => {
-    const ok = termsToAst(q([{ attr: 'StartDateTime', op: '>=', val: '2026-08-01 00:00:00' }]));
+  it('converts ZM datetimes to the RFC-3339 UTC instant in the filter zone', () => {
+    const term = q([{ attr: 'StartDateTime', op: '>=', val: '2026-08-01 00:00:00' }]);
+    const ok = termsToAst(term, new Date(), 'UTC');
     expect(ok.ok).toBe(true);
     if (ok.ok) expect(ok.ast.where).toEqual({
       match: 'all', rules: [{ field: 'start_time', op: 'gte', value: '2026-08-01T00:00:00Z' }],
     });
+    const melb = termsToAst(term, new Date(), 'Australia/Melbourne');
+    if (melb.ok) expect(melb.ast.where).toEqual({
+      match: 'all', rules: [{ field: 'start_time', op: 'gte', value: '2026-07-31T14:00:00Z' }],
+    });
+    else throw new Error('expected ok');
   });
 
   it('wraps LIKE values in % (ZM "contains") and refuses regex', () => {

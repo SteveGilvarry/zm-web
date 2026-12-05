@@ -75,6 +75,14 @@ describe('termsFromEventsSearch', () => {
     ]);
   });
 
+  it('converts the date boxes from the viewer\'s wall clock to the filter zone\'s', () => {
+    // The boxes are the viewer's clock; pin the instant through an explicit offset.
+    const terms = termsFromEventsSearch({ start: '2026-12-06T07:00:00+11:00' }, 'America/Los_Angeles');
+    expect(terms[0]).toMatchObject({ attr: 'StartDateTime', val: '2026-12-05 12:00:00' });
+    const utc = termsFromEventsSearch({ end: '2026-12-06T07:00:00+11:00' }, 'UTC');
+    expect(utc[0]).toMatchObject({ attr: 'StartDateTime', op: '<=', val: '2026-12-05 20:00:00' });
+  });
+
   it('writes several monitors as ZoneMinder\'s MonitorId =[] term', () => {
     expect(termsFromEventsSearch({ monitor_id: [1, 2] })).toEqual([
       { obr: '0', attr: 'MonitorId', op: '=[]', val: '1,2', cbr: '0' },

@@ -15,6 +15,14 @@ const groupMonitors = [
 const opts = { groupMonitors, sort: 'id' as const, dir: 'desc' as const };
 
 describe('termsToPreviewQuery', () => {
+  it('sends a term date as the real instant of that wall clock in the filter zone', async () => {
+    const terms: FilterTerm[] = [{ attr: 'StartDateTime', op: '>=', val: '2026-12-06 07:00:00' }];
+    const melb = await termsToPreviewQuery(terms, { ...opts, timeZone: 'Australia/Melbourne' });
+    expect(melb).toMatchObject({ ok: true, ast: { where: { rules: [{ value: '2026-12-05T20:00:00Z' }] } } });
+    const la = await termsToPreviewQuery(terms, { ...opts, timeZone: 'America/Los_Angeles' });
+    expect(la).toMatchObject({ ok: true, ast: { where: { rules: [{ value: '2026-12-06T15:00:00Z' }] } } });
+  });
+
   it('rewrites Group into the groups\' monitors, keeping the shape', async () => {
     const terms: FilterTerm[] = [
       { attr: 'Group', op: '=', val: '3,4', obr: '1' },
