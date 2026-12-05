@@ -105,6 +105,14 @@ describe('Settings → Options page', () => {
     expect(link).toHaveAttribute('href', '/settings/cron');
   });
 
+  it('links Control profiles and Privacy, so both are one click from Settings', async () => {
+    setupHappyPath();
+    renderWithProviders(<SettingsOptionsPage />);
+    const control = await screen.findByRole('link', { name: 'Control profiles' });
+    expect(control).toHaveAttribute('href', '/settings/ptz-controls');
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/settings/privacy');
+  });
+
   it('renders version, running badge and categories from the API', async () => {
     setupHappyPath();
     renderWithProviders(<SettingsOptionsPage />);

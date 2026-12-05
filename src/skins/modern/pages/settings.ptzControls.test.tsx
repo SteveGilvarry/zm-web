@@ -80,6 +80,17 @@ describe('PTZ controls page', () => {
     expect(screen.getByText('View only')).toBeInTheDocument();
   });
 
+  it('lists Iris and White Bal. in the summary, in legacy column order', async () => {
+    // The box's Pelco-D profile: legacy's list shows Yes under Iris and White Bal.
+    seedControls([
+      { id: 1, name: 'Pelco-D', type: null, protocol: 'PelcoD', can_pan: 1, can_tilt: 1, can_zoom: 1, can_focus: 1,
+        can_iris: 1, can_white: 1, has_presets: 1, num_presets: 20 },
+    ]);
+    renderPage();
+    await waitFor(() => expect(screen.getByText('Pelco-D')).toBeInTheDocument());
+    expect(screen.getByText('Pan/Tilt · Zoom · Focus · Iris · White Bal. · Presets (20)')).toBeInTheDocument();
+  });
+
   it('shows the empty state', async () => {
     seedControls([]);
     renderPage();

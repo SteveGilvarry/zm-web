@@ -320,6 +320,17 @@ test.describe('Settings — PTZ control profiles', () => {
       await expect(page.getByRole('row', { name: /^HikVision/ })).toHaveCount(0);
     });
   }
+
+  test('modern settings reaches control profiles in one click @route:settings.ptzControls', async ({
+    loggedInPage: page,
+  }) => {
+    await gotoSkin(page, '/settings', 'modern');
+    // Privacy sits beside it in the same rail.
+    await expect(page.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/settings/privacy');
+    await page.getByRole('link', { name: 'Control profiles', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/ptz-controls(\?|$)/);
+    await expect(page.getByRole('row', { name: /e2e-PTZ Dome \(Pelco-D\)/ })).toBeVisible();
+  });
 });
 
 test.describe('Settings — API access', () => {
