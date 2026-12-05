@@ -80,8 +80,11 @@ export function MonitorsListLayout({
   return (
     <AppShell title={t('Monitors')}>
       <main className="flex-1 min-h-0 min-w-0 flex flex-col">
-        {/* The query line: everything you change often, in one row. */}
-        <div className="flex items-center gap-2 px-3 h-11 shrink-0 border-b border-border-subtle bg-surface">
+        {/* The query line: everything you change often, in one row. On a
+            phone it wraps to a second line rather than pushing Columns and
+            Add monitor off screen; the disclosures' panels hang below it, so
+            it cannot scroll sideways instead. */}
+        <div className="relative flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-11 shrink-0 border-b border-border-subtle bg-surface">
           <div className="relative shrink-0">
             <Search className="absolute start-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-fg-faint" aria-hidden />
             <input
@@ -153,7 +156,9 @@ export function MonitorsListLayout({
             </div>
 
             {viewMode === 'table' && (
-              <ToolbarDisclosure label={t('Columns')} icon={Columns3} align="end">
+              // On a phone the panel hangs from the query line's end, not the
+              // button's, so its 22rem stay on screen.
+              <ToolbarDisclosure label={t('Columns')} icon={Columns3} align="end" className="max-sm:static">
                 <fieldset className="flex flex-col gap-1.5">
                   <legend className="sr-only">{t('Columns')}</legend>
                   {MONITORS_TABLE_COLUMNS.map((key) => (
@@ -254,7 +259,7 @@ export function MonitorsListLayout({
         </div>
 
         {/* Status bar: what this page is showing, and how to leave it. */}
-        <div className="flex items-center gap-3 px-3 py-2 shrink-0 border-t border-border-subtle bg-surface text-xs text-fg-dim">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 shrink-0 border-t border-border-subtle bg-surface text-xs text-fg-dim">
           <span>
             {t('Showing {{first}} to {{last}} of {{count}} monitor', { first, last, count: matching.length })}
           </span>
