@@ -23,7 +23,8 @@ export interface MonitorPreset {
   width?: number | null;
   height?: number | null;
   palette?: number | null;
-  max_fps?: number | null;
+  /** A decimal string such as `"5.000"`, as zm-api sends other decimals. */
+  max_fps?: string | null;
   controllable: number;
   /** A control-profile id, but stored as text in the presets table. */
   control_id?: string | null;

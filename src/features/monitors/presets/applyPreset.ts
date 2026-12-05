@@ -30,12 +30,15 @@ export function applyPreset(preset: MonitorPreset): Partial<MonitorCreateInput> 
     const v = text(preset[k]);
     if (v !== undefined) (out as Record<string, unknown>)[k] = v;
   }
-  const numbers: Array<keyof Pick<MonitorPreset, 'channel' | 'format' | 'width' | 'height' | 'palette' | 'max_fps' | 'controllable' | 'default_rate' | 'model_id'>> =
-    ['channel', 'format', 'width', 'height', 'palette', 'max_fps', 'controllable', 'default_rate', 'model_id'];
+  const numbers: Array<keyof Pick<MonitorPreset, 'channel' | 'format' | 'width' | 'height' | 'palette' | 'controllable' | 'default_rate' | 'model_id'>> =
+    ['channel', 'format', 'width', 'height', 'palette', 'controllable', 'default_rate', 'model_id'];
   for (const k of numbers) {
     const v = num(preset[k]);
     if (v !== undefined) (out as Record<string, unknown>)[k] = v;
   }
+  // zm-api sends the decimal as a string ("5.000"); the create request takes a number.
+  const fps = text(preset.max_fps);
+  if (fps !== undefined && fps.trim() !== '' && Number.isFinite(Number(fps))) out.max_fps = Number(fps);
   // `control_id` is text in the presets table but an integer FK on monitors.
   const cid = text(preset.control_id);
   if (cid !== undefined && /^\d+$/.test(cid)) out.control_id = Number(cid);
