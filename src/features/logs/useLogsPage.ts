@@ -5,20 +5,27 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useAuthStore } from '@/stores/auth';
 import {
   clearLogs, listLogComponents, listLogs,
-  type LogEntry, type LogMinLevel, type LogSort, type LogSortField,
+  type LogEntry, type LogMinLevel, type LogsPage, type LogSort, type LogSortField,
 } from '@/api/logs';
 import { listServers } from '@/api/servers';
+import { getAllMonitors } from '@/api/monitors';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import { logsExportTable, type LogColumnKey } from './csv';
 import { downloadRows, exportStamp } from '@/lib/tableExport';
-import { dateInputToUnix, parseLogTime, summarizeLogs } from './filter';
+import { dateInputToUnix, logComponentParam, parseLogTime, summarizeLogs } from './filter';
 import { ALL_LOG_COLUMNS, DEFAULT_VISIBLE_LOG_COLUMNS } from './columns';
 import { levelCodesParam, levelCodesToApi, parseLevelCodes, type LogLevelCode } from './levels';
 
 /** URL search params for `/logs/`; the route's `validateSearch` produces this. */
 export interface LogsSearchParams {
+  /** Picked components, a comma list (legacy's Component multi-select). */
   component?: string;
+  /**
+   * Legacy's Monitor filter (#8230): the monitor whose daemons' rows to show.
+   * Sent to the API as those daemons' components (see `logComponentParam`).
+   */
+  monitor_id?: number;
   /** Severity threshold ("this level or worse"), the API's `min_level`. */
   min_level?: LogMinLevel;
   /**
@@ -144,6 +151,14 @@ export interface LogsPageState {
   totalPages: number;
 
   componentFilter: string;
+  /** The picked components; empty = All. */
+  components: string[];
+  setComponents: (next: string[]) => void;
+  /** The Monitor filter's pick; undefined = All. */
+  monitorFilter: number | undefined;
+  setMonitorFilter: (id: number | undefined) => void;
+  /** The monitors the Monitor filter offers, by name as legacy orders them. */
+  monitors: Array<{ id: number; name: string }>;
   /** Severity threshold; every filter here is server-side. */
   minLevel: LogMinLevel | undefined;
   /** Set the threshold; drops any exact-level pick, the two don't combine. */
@@ -235,6 +250,15 @@ export function useLogsPage(): LogsPageState {
   const [pageSize, setPageSizeState] = useState<number>(loadPageSizePref);
   const page = search.page ?? 1;
   const componentFilter = search.component ?? '';
+  const components = useMemo(
+    () => componentFilter.split(',').filter(Boolean),
+    [componentFilter],
+  );
+  const monitorFilter = search.monitor_id;
+  // Undefined: no component filter. Null: the component picks and the
+  // monitor exclude each other, so nothing can match and nothing is asked.
+  const componentParam = logComponentParam(components, monitorFilter);
+  const noMatch = componentParam === null;
   const minLevel = search.min_level;
   const levelParam = search.level;
   const levels = useMemo(() => parseLevelCodes(levelParam), [levelParam]);
@@ -300,7 +324,7 @@ export function useLogsPage(): LogsPageState {
 
   /** The filter set the view is showing — shared by the list and the clear. */
   const filters = {
-    component: componentFilter || undefined,
+    component: componentParam ?? undefined,
     min_level: minLevel,
     level: levelCodesToApi(levels),
     search: messageQuery.trim() || undefined,
@@ -308,13 +332,13 @@ export function useLogsPage(): LogsPageState {
     end: endUnix ?? undefined,
     server_id: serverFilter,
   };
-  const clearIsFiltered = Object.values(filters).some((v) => v !== undefined);
+  const clearIsFiltered = noMatch || Object.values(filters).some((v) => v !== undefined);
 
   // Ticked rows belong to the view they were ticked on: any change to what
   // the table shows (page, filter, sort) starts the selection over. The
   // selection carries the view it was made in, so a stale one reads empty.
   const viewKey = JSON.stringify([
-    page, pageSize, sort, sortBy, componentFilter, minLevel, levelParam, serverFilter,
+    page, pageSize, sort, sortBy, componentFilter, monitorFilter, minLevel, levelParam, serverFilter,
     messageQuery, startUnix, endUnix,
   ]);
   const [selection, setSelection] = useState<{ key: string; ids: ReadonlySet<number> }>(
@@ -335,10 +359,10 @@ export function useLogsPage(): LogsPageState {
 
   const { data, isLoading, refetch, isFetching, isError, error } = useQuery({
     queryKey: [
-      'logs', page, pageSize, sort, sortBy, componentFilter, minLevel, levelParam, serverFilter,
-      messageQuery, startUnix, endUnix,
+      'logs', page, pageSize, sort, sortBy, componentFilter, monitorFilter, minLevel, levelParam,
+      serverFilter, messageQuery, startUnix, endUnix,
     ],
-    queryFn: () => listLogs({
+    queryFn: () => noMatch ? Promise.resolve(NO_ROWS) : listLogs({
       ...filters, page, page_size: pageSize, sort,
       sort_by: sortBy === 'time' ? undefined : sortBy,
       unfiltered_total: true,
@@ -364,6 +388,21 @@ export function useLogsPage(): LogsPageState {
     enabled: isAuthenticated,
   });
   const servers = useMemo(() => serversData?.items ?? [], [serversData]);
+
+  // Legacy's Monitor filter lists the monitors by Name, then Sequence
+  // (`logpanel.php:130`). zm-api answers only the monitors this user may see.
+  const { data: monitorsData } = useQuery({
+    queryKey: ['monitors', 'all'],
+    queryFn: () => getAllMonitors(),
+    enabled: isAuthenticated,
+    staleTime: 60_000,
+  });
+  const monitors = useMemo(
+    () => [...(monitorsData ?? [])]
+      .sort((a, b) => a.name.localeCompare(b.name) || (a.sequence ?? 0) - (b.sequence ?? 0))
+      .map((m) => ({ id: m.id, name: m.name })),
+    [monitorsData],
+  );
   const showServerFilter = servers.length > 1;
 
   const logs: LogEntry[] = useMemo(() => data?.items ?? [], [data]);
@@ -413,7 +452,14 @@ export function useLogsPage(): LogsPageState {
   const clearTarget: LogsPageState['clearTarget'] =
     selectedIds.length > 0 ? 'selected' : clearIsFiltered ? 'filtered' : 'all';
   const clearMutation = useMutation({
-    mutationFn: (ids: number[]) => clearLogs(ids.length ? { ids: ids.join(',') } : filters),
+    // With filters that exclude each other nothing is on screen, so nothing
+    // goes; the request is never sent, since without its filters it would
+    // empty the table.
+    mutationFn: async (ids: number[]) => {
+      if (ids.length) return clearLogs({ ids: ids.join(',') });
+      if (noMatch) return { message: '' };
+      return clearLogs(filters);
+    },
     onSuccess: (res) => {
       setConfirmingClear(false);
       setClearedMessage(res?.message ?? '');
@@ -442,6 +488,11 @@ export function useLogsPage(): LogsPageState {
     totalPages,
 
     componentFilter,
+    components,
+    setComponents: (next) => setSearch({ component: next.length ? next.join(',') : undefined, page: undefined }),
+    monitorFilter,
+    setMonitorFilter: (id) => setSearch({ monitor_id: id, page: undefined }),
+    monitors,
     minLevel,
     setMinLevel: (v) => setSearch({ min_level: v, level: undefined, page: undefined }),
     levels,
@@ -504,3 +555,6 @@ export function useLogsPage(): LogsPageState {
 }
 
 const EMPTY_IDS: ReadonlySet<number> = new Set();
+
+/** The answer when the filters exclude each other. */
+const NO_ROWS: LogsPage = { items: [], total: 0, per_page: 0, current_page: 1, last_page: 1 };
