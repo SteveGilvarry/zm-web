@@ -9,6 +9,7 @@ import { listTags, type Tag } from '@/api/tags';
 import { fitRange, type EventSpan } from './fitRange';
 import { eventEndMs, type ReviewEventFilters } from './useReviewEvents';
 import { useRouteSearch, searchInt, searchString } from '@/features/monitors/useRouteSearch';
+import { monitorIdsToSearch, type EventsSearchParams } from '@/features/events/eventsSearch';
 import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { applyMontageSort, useMontageSort } from './useMontageSort';
 import { useMontageStore, useReviewRangeStore, type StoredReviewRange } from '@/stores/montage';
@@ -173,14 +174,32 @@ export function panRange(start: Date, end: Date, fraction: number): { start: Dat
   return { start: new Date(start.getTime() + delta), end: new Date(end.getTime() + delta) };
 }
 
-/** Scale the window by `factor` around `around` (in: factor < 1, out: factor > 1). */
-export function zoomRange(start: Date, end: Date, factor: number, around: Date): { start: Date; end: Date } {
+/**
+ * Legacy `click_zoomin` / `click_zoomout`: scale the window by `factor`
+ * (in: < 1, out: > 1) and centre it on `around`, the playhead. As legacy's
+ * `clicknav` does, the end never passes `now`; the start stays put, so a
+ * window near the present comes out shorter.
+ */
+export function zoomRange(
+  start: Date, end: Date, factor: number, around: Date, now: Date = new Date(),
+): { start: Date; end: Date } {
+  const half = ((end.getTime() - start.getTime()) * factor) / 2;
   const a = around.getTime();
-  const s = a - (a - start.getTime()) * factor;
-  const e = a + (end.getTime() - a) * factor;
+  const s = a - half;
+  const e = Math.min(a + half, Math.max(now.getTime(), end.getTime()));
   // Never collapse below one minute.
   if (e - s < 60_000) return { start, end };
   return { start: new Date(s), end: new Date(e) };
+}
+
+/**
+ * A search value as text. The router JSON-parses search values, so legacy's
+ * `&speed=2` can arrive as the number 2.
+ */
+function searchText(search: Record<string, unknown>, key: string): string | undefined {
+  const v = search[key];
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : undefined;
+  return searchString(search, key);
 }
 
 export interface MontageReviewPageState {
@@ -236,6 +255,12 @@ export interface MontageReviewPageState {
   setFilters: (patch: Partial<ReviewEventFilters>) => void;
   /** Tags to choose from, for the Tags select. */
   tags: Tag[];
+  /**
+   * Legacy Events button (`click_events`, #8248): the events list framed by
+   * the reviewed window and the monitors on screen. Null while live or with
+   * no monitor on screen, where legacy shows no button.
+   */
+  eventsSearch: Pick<EventsSearchParams, 'monitor_id' | 'start' | 'end'> | null;
 }
 
 export interface MontageReviewPageOptions {
@@ -254,7 +279,7 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
   // Legacy `&current=`: where the playhead starts. On its own it also picks
   // the window — half an hour each side (`montagereview.php:97-101`).
   const urlCurrent = parseLegacyTime(searchString(search, 'current'));
-  const urlLive = searchString(search, 'live');
+  const urlLive = searchText(search, 'live');
   // Legacy's shared date cookies: the window this session last looked at.
   const setStoredRange = useReviewRangeStore((st) => st.setRange);
   const [storedRange] = useState(() => parseStoredRange(useReviewRangeStore.getState().range));
@@ -270,7 +295,7 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
   );
   // Legacy `&scale=` (0.1–1.0; anything above 1.1 falls back to 1).
   const [scale, setScale] = useState(() => {
-    const raw = Number(searchString(search, 'scale'));
+    const raw = Number(searchText(search, 'scale'));
     return Number.isFinite(raw) && raw >= 0.1 && raw <= 1 ? raw : 1;
   });
   // Legacy `&z<id>=`: per-monitor zoom, stepped ±15 % by a corner click.
@@ -293,7 +318,7 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
   // Legacy `&speed=`: the slider's opening position, ahead of the cookie.
   const setStoredSpeed = useMontageStore((st) => st.setReviewSpeed);
   useEffect(() => {
-    const raw = Number(searchString(search, 'speed'));
+    const raw = Number(searchText(search, 'speed'));
     if (Number.isFinite(raw) && raw >= 0) setStoredSpeed(raw);
     // URL values are read once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,8 +374,21 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
     setPresetState(next);
     if (next === 'custom') return;
     const range = presetToRange(next, new Date());
-    applyRange(range.start, range.end);
-    if (next === 'live') clock.pause();
+    if (next === 'live') {
+      applyRange(range.start, range.end);
+      clock.pause();
+      return;
+    }
+    // Legacy `clicknav` carries `&current=` when the playhead lies inside
+    // the new window, and starts at the window's start otherwise.
+    const at = clock.currentTime.getTime();
+    const keep = !isLive && at >= range.start.getTime() && at <= range.end.getTime();
+    clock.setRange(range.start, range.end, keep ? clock.currentTime : range.start);
+    // Leaving live for history picks the motion back up, as toggleLive does.
+    if (isLive && autoplay) clock.play();
+    // All Events covers every recorded event: the 30 days above stand in
+    // until the first and last event are known.
+    if (next === 'all') fitToEvents('all', true);
   };
 
   const toggleLive = () => {
@@ -398,8 +436,12 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
   // last event — two tiny requests per monitor, and only when Fit is clicked.
   const [isFittingEvents, setIsFittingEvents] = useState(false);
   const [fitEventsEmpty, setFitEmpty] = useState(false);
-  const fitToEvents = () => {
-    if (isFittingEvents || selectedMonitors.length === 0) return;
+  /**
+   * `as` is the preset the fitted window shows under; `force` lets All
+   * Events start a fit even while an earlier one is still running.
+   */
+  const fitToEvents = (as: ReviewRangePreset = 'custom', force = false) => {
+    if ((isFittingEvents && !force) || selectedMonitors.length === 0) return;
     setIsFittingEvents(true);
     setFitEmpty(false);
     const edge = (monitorId: number, direction: 'asc' | 'desc') =>
@@ -426,7 +468,7 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
           setFitEmpty(true);
           return;
         }
-        setPresetState('custom');
+        setPresetState(as);
         applyRange(range.start, range.end);
       })
       .catch(() => setFitEmpty(true))
@@ -495,7 +537,7 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
     setRangeBound,
     pan,
     zoom,
-    fitToEvents,
+    fitToEvents: () => fitToEvents(),
     isFittingEvents,
     fitEventsEmpty,
     isLive,
@@ -516,5 +558,14 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
     filters,
     setFilters,
     tags: tagsQ.data?.items ?? [],
+    eventsSearch: isLive || selectedMonitors.length === 0
+      ? null
+      : {
+          monitor_id: monitorIdsToSearch(selectedMonitors.map((m) => m.id)),
+          // The list's date boxes hold the viewer's wall clock, as this
+          // page's own Date Time inputs do.
+          start: toLocalInputValue(clock.rangeStart),
+          end: toLocalInputValue(clock.rangeEnd),
+        },
   };
 }

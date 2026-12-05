@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
+import { Link } from '@tanstack/react-router';
 import {
   Pause, Play, Radio, Calendar, FastForward, Filter,
-  ZoomIn, ZoomOut, ChevronLeft, ChevronRight, Maximize2, Download,
+  ZoomIn, ZoomOut, ChevronLeft, ChevronRight, Maximize2, Download, List,
 } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
@@ -185,6 +186,18 @@ export default function MontageReviewPage() {
                   </button>
                 )}
               />
+              {/* Legacy Events (#8248): this window's events on these monitors. */}
+              {page.eventsSearch && (
+                <Link
+                  to="/events"
+                  search={page.eventsSearch}
+                  aria-label={t('Events in this window')}
+                  title={t('List the events in this window')}
+                  className={toolBtn}
+                >
+                  <List size={14} aria-hidden />
+                </Link>
+              )}
               {page.fitEventsEmpty && (
                 <span role="status" className="text-xs text-warn">
                   {t('No events to fit')}
@@ -347,6 +360,15 @@ export default function MontageReviewPage() {
                 )}
               </div>
             </RequirePerm>
+
+            {/* Legacy's `#fps` line under the wall. */}
+            {!isLive && (
+              <p className="shrink-0 px-3 py-1 text-xs text-fg-faint tabular-nums" data-testid="review-fps">
+                {clock.displayRate == null
+                  ? t('evaluating fps')
+                  : t('Display refresh rate is {{rate}} per second', { rate: clock.displayRate.toFixed(1) })}
+              </p>
+            )}
 
             {/* Timeline */}
             {!isLive && selectedMonitors.length > 0 && (

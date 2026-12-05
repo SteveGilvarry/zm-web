@@ -33,6 +33,12 @@ export interface ReviewClock {
    * `0` is legacy's pause — the playhead only moves by scrubbing.
    */
   speed: number;
+  /**
+   * Legacy `#fps` (`montagereview.js` `evaluateLoadTimes`): how many times a
+   * second the playhead moved during the last measured second of playback.
+   * Null until a full second has been measured; kept across a pause.
+   */
+  displayRate: number | null;
 
   setCurrentTime: (t: Date) => void;
   /**
@@ -134,11 +140,21 @@ export function useReviewClock(
 
   // Advance the clock while playing.
   const lastTickRef = useRef<number>(0);
+  const [displayRate, setDisplayRate] = useState<number | null>(null);
   useEffect(() => {
     if (!isPlaying) return;
     lastTickRef.current = performance.now();
+    // Ticks counted over the current one-second sample.
+    let sampleStart = lastTickRef.current;
+    let ticks = 0;
     const id = setInterval(() => {
       const now = performance.now();
+      ticks += 1;
+      if (now - sampleStart >= 1000) {
+        setDisplayRate((ticks * 1000) / (now - sampleStart));
+        sampleStart = now;
+        ticks = 0;
+      }
       const elapsed = (now - lastTickRef.current) * speed;
       lastTickRef.current = now;
       setCurrentTimeState((prev) => {
@@ -162,6 +178,7 @@ export function useReviewClock(
     rangeEnd,
     isPlaying,
     speed,
+    displayRate,
     setCurrentTime,
     setRange,
     play,

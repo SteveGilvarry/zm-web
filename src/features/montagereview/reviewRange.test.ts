@@ -25,7 +25,8 @@ describe('pan / zoom', () => {
   it('zooms around the playhead and refuses to collapse below a minute', () => {
     const mid = new Date('2026-08-21T01:00:00Z');
     expect(zoomRange(start, end, 0.5, mid)).toEqual({ start: new Date('2026-08-21T00:30:00Z'), end: new Date('2026-08-21T01:30:00Z') });
-    expect(zoomRange(start, end, 2, start)).toEqual({ start, end: new Date('2026-08-21T04:00:00Z') });
+    // Legacy click_zoomout centres the doubled window on the playhead.
+    expect(zoomRange(start, end, 2, start)).toEqual({ start: new Date('2026-08-20T22:00:00Z'), end: new Date('2026-08-21T02:00:00Z') });
     const tiny = zoomRange(mid, new Date(mid.getTime() + 90_000), 0.5, mid);
     expect(tiny.end.getTime() - tiny.start.getTime()).toBe(90_000);
   });

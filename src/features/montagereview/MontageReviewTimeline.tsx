@@ -99,7 +99,9 @@ export function MontageReviewTimeline({
 
   // Legacy `drawGraph` drops `scrubleft` / `scrubright` while the slider's
   // own label would sit on top of them.
-  const EDGE_CLEARANCE_PCT = 8;
+  // Classic labels are full date-times, so they need more room.
+  const EDGE_CLEARANCE_PCT = classic ? 16 : 8;
+  const label = (d: Date) => (classic ? formatDbTime(d) : formatEdge(d, durationMs));
   // Centred on the playhead, except at the edges where it would leave the
   // box: there it hangs off the playhead's inner side.
   const playheadLabelShift = playheadPct <= EDGE_CLEARANCE_PCT
@@ -113,7 +115,7 @@ export function MontageReviewTimeline({
           className={`absolute start-1 top-0.5 text-xs tabular-nums ${classic ? 'text-white' : 'font-mono text-fg-faint'}`}
           data-testid="review-timeline-min"
         >
-          {formatEdge(rangeStart, durationMs)}
+          {label(rangeStart)}
         </span>
         )}
         {playheadPct < 100 - EDGE_CLEARANCE_PCT && (
@@ -121,7 +123,7 @@ export function MontageReviewTimeline({
           className={`absolute end-3 top-0.5 text-xs tabular-nums ${classic ? 'text-white' : 'font-mono text-fg-faint'}`}
           data-testid="review-timeline-max"
         >
-          {formatEdge(rangeEnd, durationMs)}
+          {label(rangeEnd)}
         </span>
         )}
         <span
@@ -129,7 +131,7 @@ export function MontageReviewTimeline({
           style={{ left: `${playheadPct}%` }}
           data-testid="review-timeline-playhead-label"
         >
-          {formatEdge(currentTime, durationMs)}
+          {label(currentTime)}
         </span>
       </div>
     </div>
@@ -337,6 +339,15 @@ function EventBar({ event, colour, rangeStart, durationMs, frames, maxScore, cla
       })}
     </>
   );
+}
+
+/**
+ * Legacy `secs2dbstr`: `2026-12-06 01:02:52`, the classic timeline's edge and
+ * playhead labels. Wall clock of the viewer, as the page's Date Time inputs.
+ */
+function formatDbTime(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 /** Window-edge label: time inside a day, date once the window spans days. */
