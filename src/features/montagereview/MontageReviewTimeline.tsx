@@ -289,11 +289,12 @@ function EventBar({ event, colour, rangeStart, durationMs, frames, maxScore, cla
   // Same rule as the cell lookup: an in-progress event runs up to now.
   const end = eventEndMs(event) ?? start;
   const pctOf = (ms: number) => ((ms - rangeStart.getTime()) / durationMs) * 100;
-  const leftPct = pctOf(start);
-  const widthPct = Math.max(0.2, ((end - start) / durationMs) * 100);
-
   // Out of range
-  if (leftPct + widthPct < 0 || leftPct > 100) return null;
+  if (pctOf(end) < 0 || pctOf(start) > 100) return null;
+  // Clip to the window: an event that started before it (or runs past it)
+  // draws only its visible part.
+  const leftPct = Math.max(0, pctOf(start));
+  const widthPct = Math.max(0.2, Math.min(100, pctOf(end)) - leftPct);
 
   return (
     <>
@@ -304,8 +305,8 @@ function EventBar({ event, colour, rangeStart, durationMs, frames, maxScore, cla
           ? 'absolute top-0 bottom-0.5 pointer-events-none'
           : 'absolute top-1/2 -translate-y-1/2 h-3 rounded pointer-events-none'}
         style={{
-          left: `${Math.max(0, leftPct)}%`,
-          width: `${Math.min(100 - Math.max(0, leftPct), widthPct)}%`,
+          left: `${leftPct}%`,
+          width: `${Math.min(100 - leftPct, widthPct)}%`,
           // Legacy draws the event bar in the monitor's colour at α .2 and
           // the scored frames over it, darker.
           backgroundColor: colour,

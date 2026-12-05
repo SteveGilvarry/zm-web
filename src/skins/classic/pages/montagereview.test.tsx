@@ -196,15 +196,17 @@ describe('ClassicMontageReviewPage — event filters', () => {
 });
 
 describe('ClassicMontageReviewPage', () => {
-  it('reviews every capturing monitor with the timeline above the canvases', async () => {
+  it('reviews every monitor, capturing or not, with the timeline above the canvases', async () => {
     stub();
     await mount();
 
     const grid = await screen.findByTestId('review-classic-grid');
-    // Cam 3 is `capturing: 'None'` — never reviewable.
+    // Cam 3 is `capturing: 'None'`. Legacy's montagereview.php gives every
+    // monitor the filter returns a cell (WebSite ones aside): a monitor that
+    // stopped capturing still has recordings to review.
     expect(within(grid).getByTitle('1 Cam 1')).toBeInTheDocument();
     expect(within(grid).getByTitle('2 Cam 2')).toBeInTheDocument();
-    expect(within(grid).queryByTitle('3 Cam 3')).toBeNull();
+    expect(within(grid).getByTitle('3 Cam 3')).toBeInTheDocument();
 
     expect(screen.getByTestId('review-timeline')).toBeInTheDocument();
     // A recorded event shows as a bar on its monitor's track.
@@ -216,12 +218,12 @@ describe('ClassicMontageReviewPage', () => {
     await mount();
 
     await screen.findByTestId('review-classic-grid');
-    await waitFor(() => expect(eventRequests.length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(eventRequests.length).toBeGreaterThanOrEqual(3));
     const first = eventRequests[0];
     expect(first.get('sort')).toBe('start_time');
     expect(first.get('direction')).toBe('asc');
     expect(first.get('page_size')).toBe('500');
-    expect(new Set(eventRequests.map((q) => q.get('monitor_id')))).toEqual(new Set(['1', '2']));
+    expect(new Set(eventRequests.map((q) => q.get('monitor_id')))).toEqual(new Set(['1', '2', '3']));
   });
 
   it('renders the legacy range toolbar and opens on the last hour', async () => {
@@ -560,7 +562,7 @@ describe('ClassicMontageReviewPage', () => {
     await mount();
 
     await screen.findByTestId('review-classic-grid');
-    await waitFor(() => expect(screen.getAllByText('No Event')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText('No Event')).toHaveLength(3));
   });
 });
 

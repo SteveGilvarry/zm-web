@@ -1,3 +1,4 @@
+import { reviewWallMonitors } from '@/features/monitors/wallMonitors';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -224,7 +225,7 @@ export interface MontageReviewPageState {
   /** Every monitor, for the filter bar. */
   allMonitors: Monitor[];
   setFilteredMonitors: (monitors: Monitor[]) => void;
-  /** Filter-bar survivors that are capturing — the chip row. */
+  /** Filter-bar survivors that get a review cell (`reviewWallMonitors`) — the chip row. */
   enabled: Monitor[];
   selectedIds: Set<number>;
   /** Enabled monitors whose chip is on — the grid. */
@@ -432,7 +433,7 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
       .finally(() => setIsFittingEvents(false));
   };
 
-  // Fetch monitors (only enabled / capturing ones make sense for review).
+  // Every live monitor; `reviewWallMonitors` decides which get a cell.
   const monitorsQ = useQuery({
     queryKey: ['monitors', 'all'],
     queryFn: () => getAllMonitors(),
@@ -454,19 +455,21 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
   // Legacy orders the wall by the `MontageSort<groupIds>` user preference.
   const groupIds = useMonitorFilterStore((st) => st.groupIds);
   const sortValue = useMontageSort(groupIds);
-  const enabled = applyMontageSort(
-    (filteredMonitors ?? allMonitors).filter((m) => m.capturing !== 'None'),
-    sortValue,
-  );
+  // Legacy montagereview.php: every monitor the filter returns except
+  // WebSite ones, whatever its Capturing; deleted ones on a Status Deleted pick.
+  const enabled = applyMontageSort(reviewWallMonitors(allMonitors, filteredMonitors), sortValue);
 
-  // Default selection: all enabled monitors (once they load), unless the
-  // URL named one. Seeded during render, keyed on how many monitors were in
-  // play last time, so the first paint already shows the full wall and
-  // clearing the selection by hand is not undone on the next render.
-  const [seededAt, setSeededAt] = useState(0);
-  if (selectedIds.size === 0 && enabled.length > 0 && seededAt !== enabled.length) {
-    setSeededAt(enabled.length);
-    setSelectedIds(new Set(enabled.map((m) => m.id)));
+  // Default selection: every monitor that comes into play is selected the
+  // first time it appears, unless the URL named one. Seeded during render so
+  // the first paint already shows the full wall; a chip cleared by hand stays
+  // cleared because its monitor has been seen. A monitor that first appears
+  // later (a deleted one picked by Status Deleted) joins selected, as legacy
+  // gives it a cell.
+  const [seenIds, setSeenIds] = useState<ReadonlySet<number>>(() => new Set());
+  const fresh = enabled.filter((m) => !seenIds.has(m.id)).map((m) => m.id);
+  if (fresh.length > 0) {
+    setSeenIds(new Set([...seenIds, ...fresh]));
+    if (urlMonitorId == null) setSelectedIds((prev) => new Set([...prev, ...fresh]));
   }
 
   const selectedMonitors = enabled.filter((m) => selectedIds.has(m.id));

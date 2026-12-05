@@ -59,9 +59,10 @@ describe('ReviewDownloadVideo', () => {
     await user.click(screen.getByRole('button', { name: 'Download Video' }));
     const dialog = await screen.findByRole('dialog', { name: 'Download' });
     expect(dialog).toHaveTextContent('Downloading 3 events. Resulting file should be approximately 3.00kB');
+    // The window looks back a day, as legacy does, and keeps what overlaps it.
     expect(asked.map((q) => [q.monitor_id, q.start_time, q.end_time])).toEqual([
-      ['1', '2026-10-19T10:00:00.000Z', '2026-10-19T11:00:00.000Z'],
-      ['2', '2026-10-19T10:00:00.000Z', '2026-10-19T11:00:00.000Z'],
+      ['1', '2026-10-18T10:00:00.000Z', undefined],
+      ['2', '2026-10-18T10:00:00.000Z', undefined],
     ]);
 
     await user.click(within(dialog).getByRole('button', { name: 'Generate Download' }));
