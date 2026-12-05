@@ -91,6 +91,71 @@ describe('ClassicMonitorEditor', () => {
     expect(chosenChips('Groups')).toEqual([]);
   });
 
+  it('Manufacturer is a Chosen select led by Unknown, with legacy\'s enter-new box', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('/api/v3/manufacturers', () => HttpResponse.json(page([{ id: 7, name: 'hikvision' }, { id: 3, name: 'Axis' }]))),
+    );
+    let created: unknown = null;
+    server.use(http.post('/api/v3/manufacturers', async ({ request }) => {
+      created = await request.json();
+      return HttpResponse.json({ id: 9, name: 'Reolink' }, { status: 201 });
+    }));
+    const getPatch = capturePatch();
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    const box = screen.getByRole('combobox', { name: 'Manufacturer' });
+    expect(box.tagName).toBe('BUTTON');
+    expect(box).toHaveTextContent('Unknown');
+    await user.click(box);
+    // monitor.php:592: Unknown first, then by lower(Name).
+    await waitFor(() => expect(within(screen.getByRole('listbox', { name: 'Manufacturer' })).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['Unknown', 'Axis', 'hikvision']));
+    await user.keyboard('{Escape}');
+
+    // No manufacturer: the enter-new box shows beside the select.
+    const entry = screen.getByPlaceholderText('enter new manufacturer name');
+    await user.type(entry, 'Reolink{Enter}');
+    await waitFor(() => expect(created).toEqual({ name: 'Reolink' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(getPatch()).toMatchObject({ manufacturer_id: 9 }));
+  });
+
+  it('picking a manufacturer hides the enter-new box; Model has its own, led by Unknown', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('/api/v3/manufacturers', () => HttpResponse.json(page([{ id: 3, name: 'Axis' }]))),
+      http.get('/api/v3/models', () => HttpResponse.json(page([{ id: 5, name: 'P1375', manufacturer_id: 3 }]))),
+    );
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    await user.click(screen.getByRole('combobox', { name: 'Manufacturer' }));
+    await user.click(await within(screen.getByRole('listbox', { name: 'Manufacturer' })).findByRole('option', { name: 'Axis' }));
+    expect(screen.getByRole('combobox', { name: 'Manufacturer' })).toHaveTextContent('Axis');
+    expect(screen.queryByPlaceholderText('enter new manufacturer name')).toBeNull();
+
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toHaveTextContent('Unknown');
+    expect(screen.getByPlaceholderText('enter new model name')).toBeInTheDocument();
+    await user.click(model);
+    await user.click(await within(screen.getByRole('listbox', { name: 'Model' })).findByRole('option', { name: 'P1375' }));
+    expect(screen.queryByPlaceholderText('enter new model name')).toBeNull();
+  });
+
+  it('indents child groups in the Groups box, as monitor.php:661 does', async () => {
+    const user = userEvent.setup();
+    server.use(http.get('/api/v3/groups', () => HttpResponse.json(page([
+      { id: 1, name: 'Outdoor', parent_id: null },
+      { id: 2, name: 'Gate', parent_id: 1 },
+      { id: 3, name: 'Indoor', parent_id: null },
+    ]))));
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    await user.click(screen.getByRole('combobox', { name: 'Groups' }));
+    await waitFor(() => expect(within(screen.getByRole('listbox', { name: 'Groups' })).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['Outdoor', '\u00a0\u00a0\u00a0Gate', 'Indoor']));
+    await user.click(screen.getByRole('option', { name: 'Gate' }));
+    // The chip drops the indent.
+    expect(chosenChips('Groups')).toEqual(['Gate']);
+  });
+
   it('opens on the ?tab= tab and reports tab changes', async () => {
     const onTabChange = vi.fn();
     const user = userEvent.setup();

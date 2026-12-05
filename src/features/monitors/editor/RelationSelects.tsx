@@ -5,13 +5,11 @@
  * owns its own query; the editor only sees a `FieldValue` in and out so
  * the diff / PATCH logic stays generic.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
 import { Loader2, Plus } from 'lucide-react';
-import { listManufacturers, createManufacturer } from '@/api/manufacturers';
-import { listModels, createModel } from '@/api/models';
 import { getStorageList } from '@/api/storage';
 import { listServers } from '@/api/servers';
 import { listControlPresets } from '@/api/controlPresets';
@@ -21,6 +19,7 @@ import { getUsers } from '@/api/users';
 import { useToast } from '@/components/common/toastStore';
 import { buttonClasses } from '@/components/common/styles';
 import type { FieldValue } from './fields';
+import { useManufacturerLookup, useModelLookup } from './relationLookups';
 import { isPlainIdList, parseIdList, serializeIdList } from './editorState';
 
 interface LookupProps {
@@ -130,26 +129,17 @@ export function CreatableSelect({
 
 export function ManufacturerSelect(props: LookupProps) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ['manufacturers'],
-    queryFn: () => listManufacturers({ page: 1, page_size: 500 }),
-    staleTime: 5 * 60_000,
-  });
+  const lookup = useManufacturerLookup();
   return (
     <CreatableSelect
       {...props}
-      options={(q.data?.items ?? []).map((m) => ({ id: m.id, label: m.name }))}
-      isLoading={q.isLoading}
-      isError={q.isError}
+      options={lookup.options}
+      isLoading={lookup.isLoading}
+      isError={lookup.isError}
       noneLabel={t('None')}
       errorLabel={t('Could not load manufacturers.')}
       createPlaceholder={t('Manufacturer name')}
-      onCreate={async (name) => {
-        const row = await createManufacturer(name);
-        await qc.invalidateQueries({ queryKey: ['manufacturers'] });
-        return row.id;
-      }}
+      onCreate={lookup.create}
     />
   );
 }
@@ -157,26 +147,17 @@ export function ManufacturerSelect(props: LookupProps) {
 /** Models are scoped to the draft's manufacturer, as in the legacy form. */
 export function ModelSelect({ manufacturerId, ...props }: LookupProps & { manufacturerId: number | null }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ['models', manufacturerId],
-    queryFn: () => listModels({ page: 1, page_size: 500, manufacturer_id: manufacturerId ?? undefined }),
-    staleTime: 5 * 60_000,
-  });
+  const lookup = useModelLookup(manufacturerId);
   return (
     <CreatableSelect
       {...props}
-      options={(q.data?.items ?? []).map((m) => ({ id: m.id, label: m.name }))}
-      isLoading={q.isLoading}
-      isError={q.isError}
+      options={lookup.options}
+      isLoading={lookup.isLoading}
+      isError={lookup.isError}
       noneLabel={t('None')}
       errorLabel={t('Could not load models.')}
       createPlaceholder={t('Model name')}
-      onCreate={async (name) => {
-        const row = await createModel({ name, manufacturer_id: manufacturerId });
-        await qc.invalidateQueries({ queryKey: ['models'] });
-        return row.id;
-      }}
+      onCreate={lookup.create}
     />
   );
 }

@@ -2,10 +2,13 @@ import { useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ListOrdered, Rss } from 'lucide-react';
 import { listGroups } from '@/api/groups';
+import { useToast } from '@/components/common/toastStore';
+import { buildGroupTree } from '@/features/groups/tree';
+import { useManufacturerLookup, useModelLookup, type CreatableLookup } from '@/features/monitors/editor/relationLookups';
 import { Modal } from '@/components/common/Modal';
 import { usePerms } from '@/features/auth/usePerms';
 import { useClassicMonitorTabs } from '@/features/monitors/editor/classicFields';
@@ -224,8 +227,22 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
   const stored = ed.baseline[f.key];
 
   let control: ReactNode;
+  const relationValue = (v: FieldValue) => (v == null || v === '' ? null : Number(v));
   if (f.kind === 'groups') {
     control = <ClassicGroupsSelect value={ed.groupsValue} onChange={ed.setGroups} label={f.label} />;
+  } else if (f.kind === 'manufacturer-select') {
+    control = (
+      <ClassicManufacturerSelect label={f.label} value={relationValue(value)} onChange={(v) => ed.updateField(f.key, v)} />
+    );
+  } else if (f.kind === 'model-select') {
+    control = (
+      <ClassicModelSelect
+        label={f.label}
+        manufacturerId={relationValue(ed.draft.manufacturer_id)}
+        value={relationValue(value)}
+        onChange={(v) => ed.updateField(f.key, v)}
+      />
+    );
   } else {
     control = (
       <FieldInput
@@ -315,16 +332,118 @@ function ClassicGroupsSelect({ value, onChange, label }: { value: number[]; onCh
     staleTime: 60_000,
   });
   const { t } = useTranslation();
-  const groups = q.data?.items ?? [];
+  // Group::get_dropdown_options: tree order, three non-breaking spaces per
+  // level before a child's name (includes/Group.php:145).
+  const groups = buildGroupTree(q.data?.items ?? []);
   return (
     <ClassicChosen
       label={label}
       placeholder={t('Select Some Options')}
       clearButton={false}
-      options={groups.map((g) => ({ value: String(g.id), label: g.name }))}
+      options={groups.map(({ group: g, depth }) => ({ value: String(g.id), label: '\u00a0'.repeat(3 * depth) + g.name }))}
       value={value.map(String)}
       onChange={(next) => onChange(next.map(Number).sort((a, b) => a - b))}
       className="min-w-[16em]"
     />
+  );
+}
+
+/** Legacy's Manufacturer row (`monitor.php:588-604`). */
+function ClassicManufacturerSelect({ label, value, onChange }: {
+  label: string; value: number | null; onChange: (id: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ClassicCreatableChosen
+      label={label}
+      lookup={useManufacturerLookup()}
+      value={value}
+      onChange={onChange}
+      newPlaceholder={t('enter new manufacturer name')}
+      errorLabel={t('Could not load manufacturers.')}
+    />
+  );
+}
+
+/** Legacy's Model row (`monitor.php:605-630`), listed for the chosen manufacturer. */
+function ClassicModelSelect({ label, manufacturerId, value, onChange }: {
+  label: string; manufacturerId: number | null; value: number | null; onChange: (id: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ClassicCreatableChosen
+      label={label}
+      lookup={useModelLookup(manufacturerId)}
+      value={value}
+      onChange={onChange}
+      newPlaceholder={t('enter new model name')}
+      errorLabel={t('Could not load models.')}
+    />
+  );
+}
+
+/**
+ * A `select.chosen` led by "Unknown" (the empty value), sorted by
+ * lower(Name), with the text box legacy shows beside it while nothing is
+ * chosen. Legacy creates the typed name when the monitor is saved; here
+ * Enter or Add creates it at once and chooses it, so Save writes its id.
+ */
+function ClassicCreatableChosen({ label, lookup, value, onChange, newPlaceholder, errorLabel }: {
+  label: string;
+  lookup: CreatableLookup;
+  value: number | null;
+  onChange: (id: number | null) => void;
+  newPlaceholder: string;
+  errorLabel: string;
+}) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const create = useMutation({
+    mutationFn: (n: string) => lookup.create(n),
+    onSuccess: (id) => {
+      onChange(id);
+      setName('');
+    },
+    onError: toast.apiError,
+  });
+  const submit = () => {
+    if (name.trim() && !create.isPending) create.mutate(name.trim());
+  };
+  const options = [...lookup.options].sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()));
+  return (
+    <>
+      <ClassicChosen
+        mode="single"
+        label={label}
+        value={value == null ? '' : String(value)}
+        onChange={(v) => onChange(v ? Number(v) : null)}
+        options={[{ value: '', label: t('Unknown') }, ...options.map((o) => ({ value: String(o.id), label: o.label }))]}
+        className="min-w-[16em]"
+      />
+      {value == null && (
+        <>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            placeholder={newPlaceholder}
+            aria-label={newPlaceholder}
+            autoComplete="off"
+            className={classicInput(false)}
+          />
+          {name.trim() && (
+            <ClassicButton size="sm" onClick={submit} disabled={create.isPending}>{t('Add')}</ClassicButton>
+          )}
+        </>
+      )}
+      {lookup.isError && <span className="text-[#a94442]">{errorLabel}</span>}
+    </>
   );
 }
