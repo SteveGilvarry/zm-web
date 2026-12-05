@@ -11,16 +11,22 @@ import { useToast } from '@/components/common/toastStore';
 import { usePerms } from '@/features/auth/usePerms';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import { pageSlice } from '@/features/console/consoleTable';
-import { useMonitorStatuses, type MonitorRuntime } from './useMonitorStatuses';
+import { lookupSummary } from '@/features/console/useConsoleData';
+import { eventsScopeFor, type EventsScope } from '@/features/console/useClassicConsolePage';
+import { useMonitorGroupPaths, type GroupPath } from '@/features/console/monitorGroupPaths';
+import { listEventSummaries, type EventSummary } from '@/api/eventSummaries';
+import { useMonitorStatuses, summarizeRuntime, type MonitorRuntime, type RuntimeTotals } from './useMonitorStatuses';
 import { useMonitorFilter } from './useMonitorFilter';
 import { useRouteSearch, searchFlag } from './useRouteSearch';
 import { cloneSeed, newMonitorSeed } from './editor/newMonitor';
 import type { MonitorEditorSeed } from './editor/useMonitorEditor';
 import {
   DEFAULT_MONITORS_TABLE_VIEW,
+  MONITORS_COUNT_PERIODS,
   MONITORS_PAGE_SIZES,
   clampPage,
   pageCount,
+  periodTotals,
   searchMonitors,
   sortMonitors,
   useMonitorsTableStore,
@@ -28,6 +34,7 @@ import {
   type MonitorsSortDir,
   type MonitorsSortKey,
   type MonitorsViewMode,
+  type PeriodTotals,
 } from './monitorsTable';
 import type { Monitor } from '@/types';
 
@@ -85,6 +92,26 @@ export interface MonitorsListPageState {
   manufacturerName: (id: number | null | undefined) => string;
   modelName: (id: number | null | undefined) => string;
 
+  /* Legacy cells and the footer (console.js:256-354, :75) */
+  /** A monitor's event rollups; zeros when it has none. */
+  summaryFor: (id: number) => EventSummary;
+  /** Group ancestry lines under a monitor's name; empty without Groups permission. */
+  groupPathsFor: (id: number) => GroupPath[];
+  /** Opens a group in Montage Review: the shared filter takes the group (legacy `GroupId`). */
+  reviewGroup: (groupId: number) => void;
+  /** Counts link to the events list only for a grant that can view events. */
+  canViewEvents: boolean;
+  /** Period totals over every matching monitor, all pages. */
+  totals: PeriodTotals;
+  /** Bandwidth and fps summed over every matching monitor. */
+  runtimeTotals: RuntimeTotals;
+  /** Some matching monitor has a status row: the footer has runtime totals to print. */
+  hasRuntime: boolean;
+  /** The footer links' monitor term: the matching monitors once the list is narrowed. */
+  eventsScope: EventsScope;
+  /** Zones over every matching monitor. */
+  zoneTotal: number;
+
   /* Selection: legacy's checkbox column, editors only. */
   canSelect: boolean;
   selectedIds: Set<number>;
@@ -123,6 +150,7 @@ export function useMonitorsListPage(): MonitorsListPageState {
   const search = useRouteSearch();
   const table = useMonitorsTableStore();
   const setMonitorIds = useMonitorFilterStore((s) => s.setMonitorIds);
+  const setGroupIds = useMonitorFilterStore((s) => s.setGroupIds);
 
   const { data: allMonitors, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['monitors', 'all'],
@@ -201,6 +229,19 @@ export function useMonitorsListPage(): MonitorsListPageState {
   const manufacturerName = useMemo(() => nameLookup(manufacturers), [manufacturers]);
   const modelName = useMemo(() => nameLookup(models), [models]);
 
+  // Event rollups only while a count column is on screen; the same query
+  // the console uses, so the numbers match it.
+  const wantCounts = wantNames && MONITORS_COUNT_PERIODS.some(isVisible);
+  const summariesQ = useQuery({
+    queryKey: ['eventSummaries'],
+    queryFn: () => listEventSummaries({ page: 1, page_size: 200 }),
+    enabled: isAuthenticated && wantCounts,
+    refetchInterval: 60_000,
+  });
+  const summaries = summariesQ.data?.items;
+  const summaryFor = useMemo(() => (id: number) => lookupSummary(summaries, id), [summaries]);
+  const groupPathsFor = useMonitorGroupPaths(wantNames && isVisible('name') && can('groups', 'View'));
+
   const { search: searchQuery, sortKey, sortDir } = table;
   const matching = useMemo(() => {
     const byStatus = filter.filtered.filter((m) => {
@@ -209,8 +250,16 @@ export function useMonitorsListPage(): MonitorsListPageState {
       if (statusFilter === 'streaming') return liveSessions.includes(m.id);
       return true;
     });
-    return sortMonitors(searchMonitors(byStatus, searchQuery), sortKey, sortDir, { manufacturerName, modelName });
-  }, [filter.filtered, statusFilter, liveSessions, searchQuery, sortKey, sortDir, manufacturerName, modelName]);
+    return sortMonitors(searchMonitors(byStatus, searchQuery), sortKey, sortDir, {
+      manufacturerName, modelName, summary: summaryFor,
+    });
+  }, [filter.filtered, statusFilter, liveSessions, searchQuery, sortKey, sortDir, manufacturerName, modelName, summaryFor]);
+
+  const matchingIds = useMemo(() => matching.map((m) => m.id), [matching]);
+  const totals = useMemo(() => periodTotals(matchingIds, summaryFor), [matchingIds, summaryFor]);
+  const runtimeTotals = useMemo(() => summarizeRuntime(runtimeById, matchingIds), [runtimeById, matchingIds]);
+  const narrowed = filter.activeCount > 0 || statusFilter !== 'all' || searchQuery.trim() !== '';
+  const eventsScope = eventsScopeFor(matchingIds, narrowed);
 
   const configPageSize = useZmConfig('ZM_WEB_EVENTS_PER_PAGE', DEFAULT_PAGE_SIZE);
   const pageSize = table.pageSize ?? configPageSize;
@@ -289,6 +338,15 @@ export function useMonitorsListPage(): MonitorsListPageState {
     pageSizeOptions,
     manufacturerName,
     modelName,
+    summaryFor,
+    groupPathsFor,
+    reviewGroup: (groupId) => setGroupIds([groupId]),
+    canViewEvents: can('events', 'View'),
+    totals,
+    runtimeTotals,
+    hasRuntime: matchingIds.some((id) => runtimeById[id] != null),
+    eventsScope,
+    zoneTotal: matching.reduce((n, m) => n + (m.zone_count ?? 0), 0),
     canSelect,
     selectedIds,
     toggleSelected,

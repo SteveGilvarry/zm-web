@@ -5,13 +5,27 @@ import {
   MONITORS_PAGE_SIZES,
   MONITORS_TABLE_COLUMNS,
   MONITORS_TABLE_STORAGE_KEY,
+  MONITORS_COUNT_PERIODS,
   clampPage,
   pageCount,
+  periodCell,
+  periodTotals,
   safeLocalStorage,
   searchMonitors,
   sortMonitors,
   useMonitorsTableStore,
 } from './monitorsTable';
+import type { EventSummary } from '@/api/eventSummaries';
+
+function summary(monitorId: number, over: Partial<EventSummary> = {}): EventSummary {
+  return {
+    monitor_id: monitorId,
+    total_events: 0, total_event_disk_space: 0, hour_events: 0, hour_event_disk_space: 0,
+    day_events: 0, day_event_disk_space: 0, week_events: 0, week_event_disk_space: 0,
+    month_events: 0, month_event_disk_space: 0, archived_events: 0, archived_event_disk_space: 0,
+    ...over,
+  };
+}
 
 const cams = [
   makeMonitor({ id: 1, name: 'Front Door', sequence: 2, path: 'rtsp://10.0.0.5/live', host: '', zone_count: 3, capturing: 'Always' }),
@@ -22,8 +36,10 @@ const cams = [
 describe('columns', () => {
   it('keeps legacy order and hides Manufacturer, Model and Sequence first', () => {
     expect(MONITORS_TABLE_COLUMNS).toEqual([
-      'id', 'thumbnail', 'name', 'manufacturer', 'model', 'function', 'source', 'zones', 'sequence',
+      'id', 'thumbnail', 'name', 'manufacturer', 'model', 'function', 'source',
+      'events', 'hour', 'day', 'week', 'month', 'archived', 'zones', 'sequence',
     ]);
+    expect(MONITORS_COUNT_PERIODS).toEqual(['events', 'hour', 'day', 'week', 'month', 'archived']);
     expect(DEFAULT_MONITORS_TABLE_VIEW.hidden).toEqual(['manufacturer', 'model', 'sequence']);
   });
 
@@ -70,6 +86,44 @@ describe('sortMonitors', () => {
     const input = [...cams];
     sortMonitors(input, 'name', 'desc');
     expect(input.map((m) => m.id)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('period counts', () => {
+  const summaries = [
+    summary(1, { total_events: 30, total_event_disk_space: 2_097_152, hour_events: 7, hour_event_disk_space: 1024, archived_events: 3 }),
+    summary(2, { total_events: 4, total_event_disk_space: 1_048_576, day_events: 1, day_event_disk_space: 512 }),
+  ];
+  const summaryOf = (id: number) => summaries.find((s) => s.monitor_id === id) ?? summary(id);
+
+  it('reads one period of a summary as its count and bytes', () => {
+    expect(periodCell(summaries[0], 'events')).toEqual({ count: 30, disk: 2_097_152 });
+    expect(periodCell(summaries[0], 'hour')).toEqual({ count: 7, disk: 1024 });
+    expect(periodCell(summaries[1], 'day')).toEqual({ count: 1, disk: 512 });
+    expect(periodCell(summaries[1], 'week')).toEqual({ count: 0, disk: 0 });
+    expect(periodCell(summaries[1], 'month')).toEqual({ count: 0, disk: 0 });
+    expect(periodCell(summaries[0], 'archived')).toEqual({ count: 3, disk: 0 });
+  });
+
+  it('totals every period over the monitors it is given', () => {
+    const totals = periodTotals([1, 2, 3], summaryOf);
+    expect(totals.events).toEqual({ count: 34, disk: 3_145_728 });
+    expect(totals.hour).toEqual({ count: 7, disk: 1024 });
+    expect(totals.day).toEqual({ count: 1, disk: 512 });
+    expect(totals.archived).toEqual({ count: 3, disk: 0 });
+    expect(periodTotals([2], summaryOf).events).toEqual({ count: 4, disk: 1_048_576 });
+    expect(periodTotals([], summaryOf).events).toEqual({ count: 0, disk: 0 });
+  });
+
+  it('sorts by a period count from the summaries', () => {
+    const ms = [makeMonitor({ id: 1 }), makeMonitor({ id: 2 }), makeMonitor({ id: 3 })];
+    expect(sortMonitors(ms, 'events', 'asc', { summary: summaryOf }).map((m) => m.id)).toEqual([3, 2, 1]);
+    expect(sortMonitors(ms, 'day', 'desc', { summary: summaryOf }).map((m) => m.id)).toEqual([2, 1, 3]);
+    for (const key of ['hour', 'week', 'month', 'archived'] as const) {
+      expect(sortMonitors(ms, key, 'asc', { summary: summaryOf })).toHaveLength(3);
+    }
+    // No summaries yet: every count is 0 and the order holds.
+    expect(sortMonitors(ms, 'events', 'asc').map((m) => m.id)).toEqual([1, 2, 3]);
   });
 });
 

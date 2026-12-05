@@ -14,7 +14,8 @@ import { http, HttpResponse } from 'msw/http';
 
 import { renderRoute } from '@/test/renderRoute';
 import { db, server, setupMockServer } from '@/test/msw/server';
-import { makeMonitor, paginated } from '@/test/fixtures';
+import { makeGroup, makeGroupMonitor, makeMonitor, paginated } from '@/test/fixtures';
+import { parseEventsSearch } from '@/features/events/eventsSearch';
 import { useMonitorsTableStore } from '@/features/monitors/monitorsTable';
 import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import type { Monitor } from '@/types';
@@ -94,13 +95,14 @@ describe('Monitors list — renders with data', () => {
     expect(screen.getByRole('table')).toBeInTheDocument();
   });
 
-  it('labels a non-capturing monitor Inactive', async () => {
+  it('labels a non-capturing monitor None on its card and Offline in the table', async () => {
     db.monitors = [makeMonitor({ id: 7, name: 'Shed', capturing: 'None' })];
+    db.monitorStatuses = [];
     await renderList();
+    expect(within(await tile(7)).getByText('Offline')).toBeInTheDocument();
 
-    const row = await tile(7);
-    expect(within(row).getByText('Inactive')).toBeInTheDocument();
-    expect(within(row).getByText('None')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Grid view' }));
+    expect(within(await tile(7)).getByText('None')).toBeInTheDocument();
   });
 
   it('labels On Demand capture and passes an unknown mode through', async () => {
@@ -118,7 +120,7 @@ describe('Monitors list — renders with data', () => {
 
   it('falls back to the resolution when a capturing monitor has no runtime row', async () => {
     // No /monitor-status row for id 5: the card cannot show fps, so it shows
-    // the configured resolution instead, and the row says just "Active".
+    // the configured resolution instead, and the row reads Offline as legacy's does.
     db.monitors = [makeMonitor({ id: 5, name: 'Attic' })];
     db.monitorStatuses = [];
     const user = userEvent.setup();
@@ -127,7 +129,7 @@ describe('Monitors list — renders with data', () => {
     expect(within(await tile(5)).getByText('1920x1080')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Table view' }));
-    expect(within(await tile(5)).getByText('Active')).toBeInTheDocument();
+    expect(within(await tile(5)).getByText('Offline')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Grid view' }));
     expect(screen.getByRole('button', { name: 'Grid view' })).toHaveAttribute('aria-pressed', 'true');
@@ -612,7 +614,7 @@ describe('Monitors list — table', () => {
     const box = within(row).getByRole('checkbox', { name: 'Select Front Door' });
     expect(box).not.toBeChecked();
     // A click on a plain cell (the Function cell) selects the row, as legacy's does.
-    await user.click(within(row).getByText('Always'));
+    await user.click(within(row).getByText('Offline'));
     expect(box).toBeChecked();
     expect(row).toHaveAttribute('data-selected', 'true');
     const bar = screen.getByRole('toolbar', { name: 'Selected monitors' });
@@ -653,7 +655,7 @@ describe('Monitors list — table', () => {
     await renderList('/monitors', { perms: { monitors: 'View' } });
     const row = await tile(1);
     expect(within(row).queryByRole('checkbox')).not.toBeInTheDocument();
-    await user.click(within(row).getByText('Always'));
+    await user.click(within(row).getByText('Offline'));
     expect(screen.queryByRole('toolbar', { name: 'Selected monitors' })).not.toBeInTheDocument();
   });
 
@@ -714,7 +716,8 @@ describe('Monitors list — table', () => {
     await renderList();
     await tile(1);
     const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent?.trim()).filter(Boolean);
-    expect(headers()).toEqual(['Id', 'Thumbnail', 'Name', 'Function', 'Source', 'Zones', 'Actions']);
+    const counts = ['Events', 'Hour', 'Day', 'Week', 'Month', 'Archived'];
+    expect(headers()).toEqual(['Id', 'Thumbnail', 'Name', 'Function', 'Source', ...counts, 'Zones', 'Actions']);
 
     await user.click(screen.getByRole('button', { name: /^Columns/ }));
     const manufacturer = screen.getByRole('checkbox', { name: 'Manufacturer' });
@@ -726,11 +729,11 @@ describe('Monitors list — table', () => {
     await user.click(manufacturer);
     await user.click(screen.getByRole('checkbox', { name: 'Sequence' }));
     await user.click(screen.getByRole('checkbox', { name: 'Thumbnail' }));
-    expect(headers()).toEqual(['Id', 'Name', 'Manufacturer', 'Function', 'Source', 'Zones', 'Sequence', 'Actions']);
+    expect(headers()).toEqual(['Id', 'Name', 'Manufacturer', 'Function', 'Source', ...counts, 'Zones', 'Sequence', 'Actions']);
     expect(await within(await tile(1)).findByText('Axis')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Reset columns' }));
-    expect(headers()).toEqual(['Id', 'Thumbnail', 'Name', 'Function', 'Source', 'Zones', 'Actions']);
+    expect(headers()).toEqual(['Id', 'Thumbnail', 'Name', 'Function', 'Source', ...counts, 'Zones', 'Actions']);
   });
 
   it('searches the source and the path, not just the name', async () => {
@@ -771,5 +774,198 @@ describe('Monitors list — table', () => {
     expect(screen.queryByRole('columnheader', { name: 'Zones' })).not.toBeInTheDocument();
     // "10.0.0": Front Door and Attic, name descending.
     expect(tableIds()).toEqual([1, 3]);
+  });
+});
+
+describe('Monitors list — legacy cells and the footer', () => {
+  // Fresh stamps: a status row older than 90 s reads Offline, as in legacy.
+  const fresh = () => new Date().toISOString();
+  const summary = (monitorId: number, over: Record<string, number> = {}) => ({
+    monitor_id: monitorId,
+    total_events: 0, total_event_disk_space: 0, hour_events: 0, hour_event_disk_space: 0,
+    day_events: 0, day_event_disk_space: 0, week_events: 0, week_event_disk_space: 0,
+    month_events: 0, month_event_disk_space: 0, archived_events: 0, archived_event_disk_space: 0,
+    ...over,
+  });
+
+  beforeEach(() => {
+    db.monitors = [
+      makeMonitor({
+        id: 1, name: 'Front Door', sequence: 1, host: '192.168.0.225', path: 'rtsp://192.168.0.225/live',
+        width: 1920, height: 1080, zone_count: 2, analysing: 'Always', recording: 'Always',
+      }),
+      makeMonitor({
+        id: 2, name: 'Driveway', sequence: 2, host: '192.168.0.226', path: 'rtsp://192.168.0.226/live',
+        width: 640, height: 480, zone_count: 0, analysing: 'None', recording: 'OnMotion',
+        onvif_event_listener: 1, onvif_alarm_text: 'MotionAlarm',
+      }),
+      makeMonitor({ id: 3, name: 'Shed', sequence: 3, host: '10.0.0.9', width: 800, height: 600, zone_count: 1 }),
+    ];
+    db.monitorStatuses = [
+      { monitor_id: 1, status: 'Connected', capture_fps: '10.00', analysis_fps: '5.00', capture_bandwidth: 2048, updated_on: fresh() },
+      { monitor_id: 2, status: 'Connected', capture_fps: '4.50', analysis_fps: '0.00', capture_bandwidth: 1_048_576, updated_on: fresh() },
+      // Monitor 3 has no status row: legacy prints Offline and colours its source red.
+    ];
+    db.groups = [
+      makeGroup({ id: 13, name: 'zz-console-group' }),
+      makeGroup({ id: 14, name: 'zz-console-child', parent_id: 13 }),
+    ];
+    db.groupMonitors = [makeGroupMonitor({ id: 1, group_id: 14, monitor_id: 1 })];
+    server.use(
+      http.get('/api/v3/event-summaries', () => HttpResponse.json(paginated([
+        summary(1, { total_events: 30, total_event_disk_space: 2_097_152, hour_events: 7, hour_event_disk_space: 1024, day_events: 12, day_event_disk_space: 4096, archived_events: 3, archived_event_disk_space: 2048 }),
+        summary(2, { total_events: 4, total_event_disk_space: 1_048_576, day_events: 1, day_event_disk_space: 512 }),
+      ], { total: 2, per_page: 200 }))),
+    );
+  });
+
+  const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent?.trim()).filter(Boolean);
+  const foot = () => document.querySelector('tfoot') as HTMLElement;
+  const searchOf = (href: string | null) => Object.fromEntries(new URLSearchParams((href ?? '').split('?')[1]));
+
+  it('shows the period columns in legacy order beside Zones', async () => {
+    await renderList();
+    await tile(1);
+    expect(headers()).toEqual([
+      'Id', 'Thumbnail', 'Name', 'Function', 'Source',
+      'Events', 'Hour', 'Day', 'Week', 'Month', 'Archived', 'Zones', 'Actions',
+    ]);
+  });
+
+  it('words the Function cell as legacy does, with fps and bandwidth under it', async () => {
+    await renderList();
+    const front = await tile(1);
+    expect(await within(front).findByText('Analysing: Always')).toBeInTheDocument();
+    expect(within(front).getByText('Recording: Always')).toBeInTheDocument();
+    // Capture/analysis fps while analysing, then the bandwidth.
+    expect(within(front).getByText('10.00/5.00 fps 2.00kB/s')).toBeInTheDocument();
+
+    const drive = await tile(2);
+    expect(within(drive).getByText("Use ONVIF 'MotionAlarm'")).toBeInTheDocument();
+    expect(within(drive).getByText('Recording: OnMotion')).toBeInTheDocument();
+    expect(within(drive).getByText('4.50 fps 1.00MB/s')).toBeInTheDocument();
+
+    expect(within(await tile(3)).getByText('Offline')).toBeInTheDocument();
+  });
+
+  it('links Source to the editor for editors and colours the resolution by state', async () => {
+    await renderList();
+    const front = await tile(1);
+    const link = await within(front).findByRole('link', { name: '192.168.0.225' });
+    expect(link).toHaveAttribute('href', '/monitors/1?edit=true');
+    expect(within(front).getByText('1920x1080')).toHaveClass('text-fg-dim');
+
+    // No status row: Not Running, so the resolution is red.
+    const shed = await tile(3);
+    const shedRes = within(shed).getByText('800x600');
+    expect(shedRes).toHaveClass('text-danger');
+    expect(shedRes).toHaveAttribute('title', 'Not Running');
+  });
+
+  it('leaves Source unlinked for a view-only grant', async () => {
+    await renderList('/monitors', { perms: { monitors: 'View' } });
+    const front = await tile(1);
+    expect(await within(front).findByText('192.168.0.225')).toBeInTheDocument();
+    expect(within(front).queryByRole('link', { name: '192.168.0.225' })).not.toBeInTheDocument();
+  });
+
+  it('prints the group line under the name, each segment opening Montage Review on that group', async () => {
+    const user = userEvent.setup();
+    const { router } = await renderList();
+    const front = await tile(1);
+    const parent = await within(front).findByRole('link', { name: 'zz-console-group' });
+    const child = within(front).getByRole('link', { name: 'zz-console-child' });
+    expect(parent).toHaveAttribute('href', '/montagereview');
+    expect(child).toHaveAttribute('href', '/montagereview');
+    expect(parent.closest('[data-testid="monitor-groups-1"]')).toHaveTextContent('zz-console-group > zz-console-child');
+
+    await user.click(child);
+    expect(useMonitorFilterStore.getState().groupIds).toEqual([14]);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/montagereview'));
+  });
+
+  it('hides the group line without Groups permission', async () => {
+    await renderList('/monitors', { perms: { groups: 'None' } });
+    const front = await tile(1);
+    await within(front).findByText('Analysing: Always');
+    expect(within(front).queryByText('zz-console-group')).not.toBeInTheDocument();
+  });
+
+  it('links the zones count to the monitor zones page', async () => {
+    await renderList();
+    const front = await tile(1);
+    expect(within(front).getByRole('link', { name: '2' })).toHaveAttribute('href', '/monitors/1/zones');
+  });
+
+  it('links each period count to the events list for that period and monitor, with its size', async () => {
+    await renderList();
+    const front = await tile(1);
+    const total = await within(front).findByRole('link', { name: '30' });
+    expect(searchOf(total.getAttribute('href'))).toEqual({ monitor_id: '1' });
+    expect(within(front).getByText('2.00MB')).toBeInTheDocument();
+
+    const hour = within(front).getByRole('link', { name: '7' });
+    const hourSearch = searchOf(hour.getAttribute('href'));
+    expect(hourSearch.monitor_id).toBe('1');
+    // An hour ago, give or take the test's own runtime.
+    const start = Date.parse(hourSearch.start);
+    expect(Math.abs(Date.now() - 3_600_000 - start)).toBeLessThan(60_000);
+    expect(within(front).getByText('1.00kB')).toBeInTheDocument();
+
+    const archived = within(front).getByRole('link', { name: '3' });
+    expect(searchOf(archived.getAttribute('href'))).toEqual({ monitor_id: '1', archived: 'true' });
+
+    // A period with no events reads 0 and 0.00B, as 1.39.59 prints it.
+    const shed = await tile(3);
+    expect(within(shed).getAllByRole('link', { name: '0' }).length).toBe(6);
+    expect(within(shed).getAllByText('0.00B')).toHaveLength(6);
+  });
+
+  it('prints counts without links for a grant that cannot view events', async () => {
+    await renderList('/monitors', { perms: { events: 'None' } });
+    const front = await tile(1);
+    expect(await within(front).findByText('30')).toBeInTheDocument();
+    expect(within(front).queryByRole('link', { name: '30' })).not.toBeInTheDocument();
+  });
+
+  it('totals monitors, bandwidth, fps and periods in the footer', async () => {
+    await renderList();
+    await tile(1);
+    await within(foot()).findByText('34');
+    expect(within(foot()).getByText('Total: 3')).toBeInTheDocument();
+    // 2 kB/s + 1 MB/s; 10 + 4.5 capture fps; 5 + 0 analysis fps.
+    expect(within(foot()).getByTestId('monitors-runtime-totals')).toHaveTextContent('1.00MB/s 14.5 fps / 5 fps');
+    expect(within(foot()).getByText('3.00MB')).toBeInTheDocument();
+    // Unnarrowed: every monitor, so the link carries no monitor term.
+    expect(searchOf(within(foot()).getByRole('link', { name: '34' }).getAttribute('href'))).toEqual({});
+    expect(searchOf(within(foot()).getByRole('link', { name: '13' }).getAttribute('href')).start).toBeDefined();
+    // Zones total: 2 + 0 + 1.
+    expect(within(foot()).getAllByText('3').length).toBeGreaterThan(0);
+  });
+
+  it('scopes the footer links to the visible monitors once the table is narrowed', async () => {
+    const user = userEvent.setup();
+    await renderList();
+    await tile(1);
+    await user.type(screen.getByRole('searchbox', { name: 'Search monitors' }), '192.168');
+    await waitFor(() => expect(tableIds()).toEqual([1, 2]));
+    expect(within(foot()).getByText('Total: 2')).toBeInTheDocument();
+    const href = within(foot()).getByRole('link', { name: '34' }).getAttribute('href');
+    // The router writes an id list as JSON (`[1,2]`) and reads it back the same way.
+    expect(parseEventsSearch({ monitor_id: JSON.parse(searchOf(href).monitor_id) }).monitor_id).toEqual([1, 2]);
+
+    // One monitor left: its id alone.
+    await user.clear(screen.getByRole('searchbox', { name: 'Search monitors' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search monitors' }), 'Driveway');
+    await waitFor(() => expect(tableIds()).toEqual([2]));
+    expect(searchOf(within(foot()).getByRole('link', { name: '4' }).getAttribute('href'))).toEqual({ monitor_id: '2' });
+  });
+
+  it('sorts by a period count', async () => {
+    const user = userEvent.setup();
+    await renderList();
+    await within(await tile(1)).findByRole('link', { name: '30' });
+    await user.click(screen.getByRole('button', { name: 'Events' }));
+    expect(tableIds()).toEqual([3, 2, 1]);
   });
 });

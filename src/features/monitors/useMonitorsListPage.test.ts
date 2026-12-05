@@ -219,4 +219,72 @@ describe('useMonitorsListPage', () => {
     act(() => result.current.closeAdd());
     expect(result.current.addSeed).toBeNull();
   });
+
+  it('totals the periods and runtime over every matching monitor and scopes the footer links', async () => {
+    const fresh = new Date().toISOString();
+    db.monitorStatuses = [
+      { monitor_id: 1, status: 'Connected', capture_fps: '10.00', analysis_fps: '5.00', capture_bandwidth: 2048, updated_on: fresh },
+      { monitor_id: 2, status: 'Connected', capture_fps: '2.50', analysis_fps: '0.00', capture_bandwidth: 1024, updated_on: fresh },
+    ];
+    const summariesHit = vi.fn();
+    server.use(http.get('/api/v3/event-summaries', () => {
+      summariesHit();
+      return HttpResponse.json({
+        items: [
+          { ...ZERO, monitor_id: 1, total_events: 30, total_event_disk_space: 100, day_events: 2 },
+          { ...ZERO, monitor_id: 2, total_events: 4, total_event_disk_space: 50 },
+        ],
+        total: 2, per_page: 200, current_page: 1, last_page: 1,
+      });
+    }));
+    const { result } = await renderPage();
+    await waitFor(() => expect(result.current.totals.events.count).toBe(34));
+    expect(result.current.totals.events.disk).toBe(150);
+    expect(result.current.totals.day.count).toBe(2);
+    expect(result.current.summaryFor(1).total_events).toBe(30);
+    // A monitor with no rollup row reads zeros, not undefined.
+    expect(result.current.summaryFor(3).total_events).toBe(0);
+    await waitFor(() => expect(result.current.hasRuntime).toBe(true));
+    expect(result.current.runtimeTotals.bandwidth).toBe(3072);
+    expect(result.current.runtimeTotals.captureFps).toBe(12.5);
+    // Unnarrowed: no monitor term, the events list's default is every monitor.
+    expect(result.current.eventsScope).toEqual({});
+
+    act(() => result.current.setSearchQuery('10.0.0'));
+    await waitFor(() => expect(ids(result.current.matching)).toEqual([3, 1]));
+    expect(result.current.totals.events.count).toBe(30);
+    expect(result.current.eventsScope).toEqual({ monitor_id: [3, 1] });
+
+    act(() => result.current.setSearchQuery(''));
+    act(() => result.current.setStatusFilter('inactive'));
+    await waitFor(() => expect(ids(result.current.matching)).toEqual([3]));
+    expect(result.current.eventsScope).toEqual({ monitor_id: 3 });
+  });
+
+  it('skips the event rollups while no count column is on screen', async () => {
+    const summariesHit = vi.fn();
+    server.use(http.get('/api/v3/event-summaries', () => {
+      summariesHit();
+      return HttpResponse.json({ items: [], total: 0, per_page: 200, current_page: 1, last_page: 1 });
+    }));
+    for (const key of ['events', 'hour', 'day', 'week', 'month', 'archived'] as const) {
+      useMonitorsTableStore.getState().toggleColumn(key);
+    }
+    await renderPage();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(summariesHit).not.toHaveBeenCalled();
+  });
+
+  it('opens a group in Montage Review through the shared filter', async () => {
+    const { result } = await renderPage();
+    act(() => result.current.reviewGroup(14));
+    expect(useMonitorFilterStore.getState().groupIds).toEqual([14]);
+  });
 });
+
+const ZERO = {
+  monitor_id: 0,
+  total_events: 0, total_event_disk_space: 0, hour_events: 0, hour_event_disk_space: 0,
+  day_events: 0, day_event_disk_space: 0, week_events: 0, week_event_disk_space: 0,
+  month_events: 0, month_event_disk_space: 0, archived_events: 0, archived_event_disk_space: 0,
+};
