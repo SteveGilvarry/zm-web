@@ -83,7 +83,8 @@ function mkControl(over: Record<string, unknown>) {
 
 const CONTROLS = [
   mkControl({
-    id: 5, name: 'Onvif PTZ', protocol: 'onvif',
+    // An older zm-api may still send a type; the list must not show it.
+    id: 5, name: 'Onvif PTZ', type: 'Ffmpeg', protocol: 'onvif',
     can_move: 1, can_zoom: 1, can_focus: 1, can_iris: 0, can_white: 0,
     has_presets: 1, num_presets: 64, has_home_preset: 1,
   }),
@@ -150,7 +151,7 @@ describe('ClassicSettingsPtzControlsPage', () => {
     const row = (await screen.findByRole('button', { name: 'Onvif PTZ' })).closest('tr')!;
     // 1.39.39 dropped the Type column.
     expect(screen.queryByRole('columnheader', { name: /^Type/ })).toBeNull();
-    expect(within(row).queryByText('Ffmpeg')).toBeNull();
+    expect(within(row).queryByText(/Ffmpeg/)).toBeNull();
     expect(within(row).getByText('onvif')).toBeInTheDocument();
     // Can Move / Zoom / Focus yes; Iris / White no.
     expect(within(row).getAllByText('Yes')).toHaveLength(3);   // move, zoom, focus

@@ -68,12 +68,14 @@ function seedControls(items: unknown[], monitors: unknown[] = []) {
 
 describe('PTZ controls page', () => {
   it('lists protocols with a capability summary', async () => {
+    // An older zm-api may still send a type; the list must not show it.
     seedControls([
       { id: 1, name: 'ONVIF', type: 'Ffmpeg', can_pan: 1, can_tilt: 1, can_zoom: 1, has_presets: 1, num_presets: 8 },
       { id: 2, name: 'Fixed', type: 'Local' },
     ]);
     renderPage();
     await waitFor(() => expect(screen.getByText('ONVIF')).toBeInTheDocument());
+    expect(screen.queryByText(/Ffmpeg/)).toBeNull();
     expect(screen.getByText('Pan/Tilt · Zoom · Presets (8)')).toBeInTheDocument();
     expect(screen.getByText('View only')).toBeInTheDocument();
   });
