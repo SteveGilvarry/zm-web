@@ -18,7 +18,7 @@ function Probe() {
 
 function renderAt(path: string) {
   const rootRoute = createRootRoute({ component: Probe });
-  const routes = ['/a', '/b'].map((p) => createRoute({ getParentRoute: () => rootRoute, path: p }));
+  const routes = ['/events', '/logs'].map((p) => createRoute({ getParentRoute: () => rootRoute, path: p }));
   const router = createRouter({
     routeTree: rootRoute.addChildren(routes),
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -44,7 +44,7 @@ afterEach(() => {
 
 describe('useCanGoBack', () => {
   it('is false on the first page a tab loads with no referrer', async () => {
-    renderAt('/a');
+    renderAt('/events');
     expect(await value()).toBe('false');
   });
 
@@ -53,14 +53,14 @@ describe('useCanGoBack', () => {
     // `history.length` counts those entries, but legacy greys Back because
     // the referrer is empty, and Back would leave the app.
     setHistoryLength(2);
-    renderAt('/a');
+    renderAt('/events');
     expect(await value()).toBe('false');
   });
 
   it('is true after an in-app navigation, where document.referrer stays empty', async () => {
-    const router = renderAt('/a');
+    const router = renderAt('/events');
     expect(await value()).toBe('false');
-    await act(() => router.navigate({ to: '/b' }));
+    await act(() => router.navigate({ to: '/logs' }));
     expect(await value()).toBe('true');
     await act(async () => { router.history.back(); });
     expect(await value()).toBe('false');
@@ -68,7 +68,7 @@ describe('useCanGoBack', () => {
 
   it('is true on a load that has a referrer, as legacy is', async () => {
     setReferrer('http://192.0.2.1/zm/');
-    renderAt('/a');
+    renderAt('/events');
     expect(await value()).toBe('true');
   });
 });
