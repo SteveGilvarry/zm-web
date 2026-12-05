@@ -17,6 +17,16 @@ export interface DraftValidation {
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
 /**
+ * What the "Limit to first" box stores for what the operator typed: digits
+ * only, no leading zeros, `'0'` (all) when empty. An emptied box snaps back to
+ * `0`, so typing `25` after clearing it reads `025` in a browser; without the
+ * zero-stripping that `025` was saved to `query_json` as is.
+ */
+export function limitFromInput(raw: string): string {
+  return raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '') || '0';
+}
+
+/**
  * Port of ZoneMinder's `validateForm()` (`web/skins/classic/views/js/filter.js`).
  *
  * The three legacy branches are an else-if chain, so at most one confirm is
