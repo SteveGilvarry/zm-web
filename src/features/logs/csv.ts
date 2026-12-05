@@ -1,20 +1,8 @@
 import type { LogEntry } from '@/api/logs';
 import { levelLabel } from '@/api/logs';
+import { buildExportText, downloadBlob, type ExportColumn, type ExportRow } from '@/lib/tableExport';
 
-/**
- * Escape a single CSV field per RFC 4180:
- * - Wrap in double-quotes when the value contains a comma, newline, CR, or quote
- * - Double up any embedded quotes inside the wrapped value
- * - null / undefined render as the empty string
- */
-export function escapeCsvField(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  const s = String(value);
-  if (/[",\r\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
+export { escapeCsvField } from '@/lib/tableExport';
 
 /** Columns we can export. Mirrors the table column picker. */
 export type LogColumnKey =
@@ -52,31 +40,25 @@ export function logFieldFor(log: LogEntry, key: LogColumnKey): string | number |
   }
 }
 
+/** Log entries as export rows and columns, only the columns asked for, in that order. */
+export function logsExportTable(logs: LogEntry[], columns: LogColumnKey[]): { rows: ExportRow[]; columns: ExportColumn[] } {
+  return {
+    columns: columns.map((key) => ({ key, label: LOG_COLUMN_LABELS[key] })),
+    rows: logs.map((log) => Object.fromEntries(columns.map((c) => [c, logFieldFor(log, c)]))),
+  };
+}
+
 /**
  * Build a CSV document from log entries, only including the columns the
  * caller asks for (in the order they're given). First row is the header.
  */
 export function logsToCsv(logs: LogEntry[], columns: LogColumnKey[]): string {
-  const header = columns.map((c) => escapeCsvField(LOG_COLUMN_LABELS[c])).join(',');
-  const rows = logs.map((log) =>
-    columns.map((c) => escapeCsvField(logFieldFor(log, c))).join(','),
-  );
-  return [header, ...rows].join('\n');
+  const table = logsExportTable(logs, columns);
+  return buildExportText(table.rows, table.columns, 'csv', 'zm-logs');
 }
 
-/**
- * Trigger a browser download of the given CSV string. Pulled out so the
- * route can stay focused and so tests can stub the DOM bits.
- */
+/** Trigger a browser download of the given CSV string. */
 export function downloadCsv(filename: string, csv: string): void {
   // Prepend a UTF-8 BOM so Excel reliably opens it as UTF-8.
-  const blob = new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8;' }), filename);
 }

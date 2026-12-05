@@ -1,5 +1,5 @@
 import type { Frame } from '@/api/frames';
-import { escapeCsvField } from '@/features/logs/csv';
+import { buildExportText, type ExportColumn, type ExportRow } from '@/lib/tableExport';
 
 /**
  * The frames table's columns, in legacy's order (`views/frames.php`). Event
@@ -65,13 +65,21 @@ export function sortFrames(frames: Frame[], key: FramesSortKey | null, dir: Sort
 }
 
 /**
- * The visible rows as CSV (legacy's Export → CSV). English labels in the
- * header so the file is stable whatever the UI language is.
+ * The visible rows as export rows and columns (legacy's Export, any format).
+ * English labels in the header so the file is stable whatever the UI
+ * language is. The thumbnail is an image and is left out.
  */
-export function framesToCsv(frames: Frame[], visible: FramesColumnKey[]): string {
+export function framesExportTable(frames: Frame[], visible: FramesColumnKey[]): { rows: ExportRow[]; columns: ExportColumn[] } {
   const keys = visible.filter((k) => k !== 'thumbnail');
   const labelOf = (k: FramesColumnKey) => FRAMES_COLUMNS.find((c) => c.key === k)?.label ?? k;
-  const header = keys.map((k) => escapeCsvField(labelOf(k))).join(',');
-  const rows = frames.map((f) => keys.map((k) => escapeCsvField(frameField(f, k))).join(','));
-  return [header, ...rows].join('\n');
+  return {
+    columns: keys.map((key) => ({ key, label: labelOf(key) })),
+    rows: frames.map((f) => Object.fromEntries(keys.map((k) => [k, frameField(f, k)]))),
+  };
+}
+
+/** The visible rows as CSV (legacy's Export, CSV). */
+export function framesToCsv(frames: Frame[], visible: FramesColumnKey[]): string {
+  const table = framesExportTable(frames, visible);
+  return buildExportText(table.rows, table.columns, 'csv', 'frames');
 }

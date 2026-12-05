@@ -574,7 +574,7 @@ describe('ClassicEventsListPage — toolbar, sort and pager', () => {
     await waitFor(() => expect(screen.queryByRole('columnheader', { name: /Cause/ })).toBeNull());
   });
 
-  it('exports the visible events as CSV', async () => {
+  it('exports the visible events in legacy six formats', async () => {
     const user = userEvent.setup();
     const createObjectURL = vi.fn(() => 'blob:events');
     const original = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
@@ -584,8 +584,11 @@ describe('ClassicEventsListPage — toolbar, sort and pager', () => {
     try {
       stub();
       await mountAndSettle();
-      await user.click(screen.getByRole('button', { name: 'Export visible events as CSV' }));
+      await user.click(screen.getByRole('button', { name: 'Export data' }));
+      expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
+      await user.click(screen.getByRole('menuitem', { name: 'SQL' }));
       expect(click).toHaveBeenCalled();
+      expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/^zm-events-.*\.sql$/);
       expect(createObjectURL).toHaveBeenCalled();
     } finally {
       click.mockRestore();

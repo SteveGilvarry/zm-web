@@ -7,8 +7,8 @@ import { useToast } from '@/components/common/toastStore';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import { WATCH_EVENT_COLUMNS, type EventsColumnKey } from '@/stores/eventsColumns';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
-import { downloadCsv } from '@/features/logs/csv';
-import { eventsToCsv } from '@/features/events/eventsCsv';
+import { downloadRows, exportStamp, type ExportFormat } from '@/lib/tableExport';
+import { eventsExportTable } from '@/features/events/eventsCsv';
 import type { ColumnChooserSource } from '@/features/events/ColumnChooser';
 import type { ZmEvent } from '@/types';
 
@@ -49,8 +49,8 @@ export interface MonitorEventsState {
   columns: EventsColumnKey[];
   /** Feeds the table's Columns menu (bootstrap-table `showColumns`). */
   columnSource: ColumnChooserSource;
-  /** bootstrap-table Export: the rows on screen, visible columns, as CSV. */
-  exportCsv: (monitorName: string) => void;
+  /** bootstrap-table Export: the rows on screen, visible columns, in one of legacy's six formats. */
+  exportTable: (format: ExportFormat, monitorName: string) => void;
 }
 
 /**
@@ -177,13 +177,12 @@ export function useMonitorEvents(monitorId: number, enabled = true): MonitorEven
       toggle: toggleColumn,
       showAll: showAllColumns,
     },
-    exportCsv: (monitorName) => {
-      const csv = eventsToCsv(q.data?.items ?? [], columns, {
+    exportTable: (format, monitorName) => {
+      const table = eventsExportTable(q.data?.items ?? [], columns, {
         monitorName: () => monitorName,
         storageName: (id) => String(id),
       });
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      downloadCsv(`zm-events-${stamp}.csv`, csv);
+      downloadRows(table.rows, table.columns, format, `zm-events-${exportStamp()}`);
     },
   };
 }

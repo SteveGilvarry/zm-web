@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, Columns3, Download, Maximize2, RefreshCw, RefreshCwOff, Trash2,
+  ArrowLeft, Columns3, Maximize2, RefreshCw, RefreshCwOff, Trash2,
 } from 'lucide-react';
+import { ClassicExportMenu } from '@/skins/classic/components/ExportMenu';
 
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
@@ -239,15 +240,7 @@ export default function ClassicLogsPage() {
                     </>
                   )}
                 </div>
-                <ClassicButton
-                  tone="primary"
-                  onClick={s.exportCsv}
-                  disabled={logs.length === 0}
-                  aria-label={t('Download CSV')}
-                  title={t('Download CSV')}
-                >
-                  <Download size={14} aria-hidden />
-                </ClassicButton>
+                <ClassicExportMenu onExport={s.exportTable} disabled={logs.length === 0} />
               </>
             )}
           >

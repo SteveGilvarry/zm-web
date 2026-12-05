@@ -522,7 +522,9 @@ describe('ClassicMonitorWatchPage', () => {
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).not.toContain('Notes');
     expect(useWatchPrefsStore.getState().eventColumnsHidden).toEqual(['notes']);
 
-    await user.click(screen.getByRole('button', { name: 'Export visible events as CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
     expect(created).toHaveLength(1);
     const csv = await created[0].text();
     expect(csv).toContain('900');

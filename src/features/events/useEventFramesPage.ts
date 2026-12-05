@@ -4,13 +4,13 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 
 import { getEvent } from '@/api/events';
 import { getAllFramesForEvent, listFrames, type Frame } from '@/api/frames';
-import { downloadCsv } from '@/features/logs/csv';
+import { downloadRows, type ExportFormat } from '@/lib/tableExport';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import type { EventFramesSearchParams } from '@/routes/events/$eventId_.frames';
 import { useAuthStore } from '@/stores/auth';
 import type { ZmEvent } from '@/types';
 import {
-  FRAMES_COLUMNS, FRAMES_DEFAULT_HIDDEN, filterFrames, framesToCsv, sortFrames,
+  FRAMES_COLUMNS, FRAMES_DEFAULT_HIDDEN, filterFrames, framesExportTable, sortFrames,
   type FramesColumnKey, type FramesSortKey, type SortDir,
 } from './framesTable';
 
@@ -52,6 +52,8 @@ export interface EventFramesPageState {
   resetColumns: () => void;
   /** Export the rows on screen as CSV. */
   exportCsv: () => void;
+  /** Export the rows on screen in one of legacy's six formats. */
+  exportTable: (format: ExportFormat) => void;
 
   /** `ZM_WEB_LIST_THUMBS` — legacy skips the thumbnail images when it is off. */
   showThumbs: boolean;
@@ -152,6 +154,10 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
     [fetched, query, visibleColumns, sort, dir],
   );
   const maxScore = frames.reduce((m, f) => Math.max(m, f.score), 0);
+  const exportTable = (format: ExportFormat) => {
+    const table = framesExportTable(frames, visibleColumns);
+    downloadRows(table.rows, table.columns, format, `event-${eventId}-frames`);
+  };
 
   return {
     isAuthenticated,
@@ -190,7 +196,8 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
     )),
     resetColumns: () => setHiddenColumns([...FRAMES_DEFAULT_HIDDEN]),
-    exportCsv: () => downloadCsv(`event-${eventId}-frames.csv`, framesToCsv(frames, visibleColumns)),
+    exportCsv: () => exportTable('csv'),
+    exportTable,
     showThumbs,
     thumbWidth,
     animateThumbs,

@@ -1,7 +1,7 @@
 /**
  * Classic log viewer — the paths `logs.test.tsx` leaves out: the filter
  * controls writing back to the URL, the message search, the server
- * dropdown, CSV export, paging and the empty/permission states.
+ * dropdown, the export menu, paging and the empty/permission states.
  */
 import { describe, expect, it, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
@@ -209,7 +209,7 @@ describe('ClassicLogsPage — extra paths', () => {
     expect(q.get('page')).toBe('3');
   });
 
-  it('exports the filtered rows as CSV', async () => {
+  it('exports the filtered rows in the format picked', async () => {
     const createObjectURL = vi.fn(() => 'blob:logs');
     const revokeObjectURL = vi.fn();
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
@@ -219,17 +219,20 @@ describe('ClassicLogsPage — extra paths', () => {
     await mount();
     await screen.findByTestId('log-row-1');
 
-    await user.click(screen.getByRole('button', { name: 'Download CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
+    await user.click(screen.getByRole('menuitem', { name: 'JSON' }));
     expect(createObjectURL).toHaveBeenCalledOnce();
     expect(click).toHaveBeenCalledOnce();
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/^zm-logs-.*\.json$/);
   });
 
-  it('disables the CSV button when the page is empty', async () => {
+  it('disables the export menu when the page is empty', async () => {
     stub({ logs: [], total: 0 });
     await mount();
 
     expect(await screen.findByText('No matching records found')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download CSV' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Export data' })).toBeDisabled();
     expect(screen.getByTestId('log-status').textContent).toMatch(/Total: 0 - Displaying: 0 to 0/);
   });
 

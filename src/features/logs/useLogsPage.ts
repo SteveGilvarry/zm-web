@@ -10,7 +10,8 @@ import {
 import { listServers } from '@/api/servers';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { useZmConfig } from '@/features/config/useZmConfig';
-import { downloadCsv, logsToCsv, type LogColumnKey } from './csv';
+import { logsExportTable, type LogColumnKey } from './csv';
+import { downloadRows, exportStamp, type ExportFormat } from '@/lib/tableExport';
 import { dateInputToUnix, parseLogTime, summarizeLogs } from './filter';
 import { ALL_LOG_COLUMNS, DEFAULT_VISIBLE_LOG_COLUMNS } from './columns';
 import { levelCodesParam, levelCodesToApi, parseLevelCodes, type LogLevelCode } from './levels';
@@ -183,6 +184,8 @@ export interface LogsPageState {
   setVisibleColumns: (cols: LogColumnKey[]) => void;
 
   exportCsv: () => void;
+  /** Export the rows on screen in one of legacy's six formats. */
+  exportTable: (format: ExportFormat) => void;
 
   /** Silent background refresh, legacy's `autoRefresh` toolbar toggle. */
   autoRefresh: boolean;
@@ -398,11 +401,11 @@ export function useLogsPage(): LogsPageState {
     setIds(next);
   };
 
-  const exportCsv = () => {
-    const csv = logsToCsv(logs, visibleColumns);
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    downloadCsv(`zm-logs-${stamp}.csv`, csv);
+  const exportTable = (format: ExportFormat) => {
+    const table = logsExportTable(logs, visibleColumns);
+    downloadRows(table.rows, table.columns, format, `zm-logs-${exportStamp()}`);
   };
+  const exportCsv = () => exportTable('csv');
 
   // Clear Logs — legacy's destructive toolbar button. Ticked rows go by id
   // (`logpanel.js` `deleteLogs`); with nothing ticked the clear is scoped to
@@ -477,6 +480,7 @@ export function useLogsPage(): LogsPageState {
     setVisibleColumns,
 
     exportCsv,
+    exportTable,
 
     autoRefresh,
     toggleAutoRefresh: () => setAutoRefreshOverride(!autoRefresh),

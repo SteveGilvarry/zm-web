@@ -241,9 +241,16 @@ describe('EventFramesPage — classic toolbar', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
-    await user.click(screen.getByRole('button', { name: 'Export' }));
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
     expect(click).toHaveBeenCalled();
     expect(await (created.mock.calls[0][0] as Blob).text()).toContain('Frame Id,Type');
+
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    await user.click(screen.getByRole('menuitem', { name: 'XML' }));
+    expect((click.mock.contexts[1] as HTMLAnchorElement).download).toMatch(/^event-\d+-frames\.xml$/);
+    expect(await (created.mock.calls[1][0] as Blob).text()).toContain('<field>Frame Id</field>');
 
     const before = fetches;
     await user.click(screen.getByRole('button', { name: 'Refresh' }));

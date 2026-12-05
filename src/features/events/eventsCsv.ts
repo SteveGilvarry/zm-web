@@ -1,6 +1,6 @@
 import type { ZmEvent } from '@/types';
 import { EVENTS_COLUMNS, type EventsColumnKey } from '@/stores/eventsColumns';
-import { escapeCsvField } from '@/features/logs/csv';
+import { buildExportText, type ExportColumn, type ExportRow } from '@/lib/tableExport';
 import { formatDurationHms } from './duration';
 
 export interface EventsCsvLookups {
@@ -33,12 +33,24 @@ export function eventCsvField(e: ZmEvent, key: EventsColumnKey, lookups: EventsC
 }
 
 /**
- * The visible page as CSV (legacy bootstrap-table "Export → CSV"). Header
- * uses the English column labels so the file is stable across UI languages.
+ * The visible page as export rows and columns (legacy bootstrap-table
+ * "Export", any format). Header uses the English column labels so the file
+ * is stable across UI languages.
  */
-export function eventsToCsv(events: ZmEvent[], columns: EventsColumnKey[], lookups: EventsCsvLookups): string {
+export function eventsExportTable(
+  events: ZmEvent[],
+  columns: EventsColumnKey[],
+  lookups: EventsCsvLookups,
+): { rows: ExportRow[]; columns: ExportColumn[] } {
   const labelOf = (k: EventsColumnKey) => EVENTS_COLUMNS.find((c) => c.key === k)?.label ?? k;
-  const header = columns.map((c) => escapeCsvField(labelOf(c))).join(',');
-  const rows = events.map((e) => columns.map((c) => escapeCsvField(eventCsvField(e, c, lookups))).join(','));
-  return [header, ...rows].join('\n');
+  return {
+    columns: columns.map((key) => ({ key, label: labelOf(key) })),
+    rows: events.map((e) => Object.fromEntries(columns.map((c) => [c, eventCsvField(e, c, lookups)]))),
+  };
+}
+
+/** The visible page as CSV. */
+export function eventsToCsv(events: ZmEvent[], columns: EventsColumnKey[], lookups: EventsCsvLookups): string {
+  const table = eventsExportTable(events, columns, lookups);
+  return buildExportText(table.rows, table.columns, 'csv', 'zm-events');
 }
