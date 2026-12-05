@@ -690,8 +690,8 @@ export function useEventsListPage(): EventsListPageState {
     () => termsMode?.terms ?? termsFromEventsSearch({
       ...search,
       start: dateFilter ? startTimeToDateInput(dateFilter) : undefined,
-    }),
-    [termsMode, search, dateFilter],
+    }, filterTimeZone),
+    [termsMode, search, dateFilter, filterTimeZone],
   );
   // The Filter button: a saved filter reopens itself, anything else seeds a
   // new filter with these terms.

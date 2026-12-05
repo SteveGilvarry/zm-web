@@ -9,10 +9,9 @@ import { isStrftimePattern, strftime } from './strftime';
  * to `Intl.DateTimeFormat` in the viewer's locale — the same output as before
  * this layer existed, so nothing regresses on a default install.
  *
- * Times arrive as ISO strings. Note the dev-box caveat recorded in the
- * readiness plan: builds before zm-api#16 stamp server-local `DATETIME`
- * values with `Z`, which no client-side formatting can undo — this layer
- * renders what the API sends.
+ * Times arrive as ISO strings holding real UTC instants (zm-api#16 and
+ * later). Filter values go the other way through the same zone: see
+ * `src/lib/timezone.ts` and the filter zone in `src/features/filters/attrs.ts`.
  */
 
 export interface DateTimeSettings {
