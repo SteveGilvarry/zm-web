@@ -257,7 +257,6 @@ const CALLS: Record<string, Record<string, Call>> = {
     toCreatePayload: 'pure',
     createMonitor: { args: [{ name: 'm', storage_id: 1 }] },
     postMonitor: { args: [MONITOR_CREATE_DEFAULTS] },
-    cloneMonitor: { args: [1] },
     deleteMonitor: { args: [1] },
     patchMonitor: { args: [1, { name: 'm' }] },
   },

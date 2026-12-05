@@ -7,6 +7,7 @@ import {
   scratchMonitor,
   apiFetch,
 } from './fixtures';
+import { SEED } from './seed/seed-data';
 
 /**
  * The monitor editor, reached from the Watch page in both skins. It PATCHes
@@ -69,4 +70,27 @@ test.describe('Monitor editor', () => {
       }
     });
   }
+
+  // Legacy Clone (`?view=monitor&dupId=N`) opens the editor filled from the
+  // source and creates nothing until Save. A one-click POST here would start
+  // a second capture against the same camera.
+  test('modern: Clone opens the editor and creates no monitor @route:monitors.list', async ({
+    loggedInPage: page,
+  }) => {
+    const posts: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/api\/v3\/monitors\/?$/.test(new URL(r.url()).pathname)) posts.push(r.url());
+    });
+    const name = SEED.monitors.names[SEED.monitors.frontDoor];
+
+    await gotoSkin(page, '/monitors', 'modern');
+    await page.getByRole('button', { name: `Clone ${name}`, exact: true }).first().click();
+
+    const editor = page.getByTestId('monitor-editor');
+    await expect(editor).toBeVisible({ timeout: 15_000 });
+    await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(`Clone of ${name}`);
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    await expect(editor).toBeHidden();
+    expect(posts).toEqual([]);
+  });
 });
