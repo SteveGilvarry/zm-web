@@ -94,6 +94,12 @@ describe('rows that follow other values (monitor.js)', () => {
     expect(keysOf('viewing', { janus_enabled: 1 })).toEqual(expect.arrayContaining(['janus_audio_enabled', 'janus_profile_override', 'janus_rtsp_session_timeout']));
     expect(keysOf('viewing', { restream: 1 })).toContain('rtsp_user');
   });
+
+  it('the Go2RTC back-channel switch waits for Go2RTC; ONVIF event tags are always offered', () => {
+    expect(keysOf('viewing', { go2rtc_enabled: 0 })).not.toContain('go2rtc_disable_back_channel');
+    expect(keysOf('viewing', { go2rtc_enabled: 1 })).toContain('go2rtc_disable_back_channel');
+    expect(keysOf('onvif', {})).toContain('onvif_event_tags');
+  });
 });
 
 describe('validateDraft', () => {

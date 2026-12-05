@@ -140,6 +140,90 @@ describe('ClassicMonitorEditor', () => {
     expect(screen.queryByPlaceholderText('enter new model name')).toBeNull();
   });
 
+  it('Save creates a typed manufacturer and model first, the model under the new manufacturer (actions/monitor.php)', async () => {
+    const user = userEvent.setup();
+    const posts: Array<[string, unknown]> = [];
+    server.use(
+      http.post('/api/v3/manufacturers', async ({ request }) => {
+        posts.push(['manufacturer', await request.json()]);
+        return HttpResponse.json({ id: 9, name: 'zz-r2-manufacturer' }, { status: 201 });
+      }),
+      http.post('/api/v3/models', async ({ request }) => {
+        posts.push(['model', await request.json()]);
+        return HttpResponse.json({ id: 21, name: 'zz-r2-model', manufacturer_id: 9 }, { status: 201 });
+      }),
+    );
+    const getPatch = capturePatch();
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    await user.type(screen.getByPlaceholderText('enter new manufacturer name'), ' zz-r2-manufacturer ');
+    await user.type(screen.getByPlaceholderText('enter new model name'), 'zz-r2-model');
+    // Nothing is written while typing.
+    expect(posts).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(getPatch()).toEqual({ manufacturer_id: 9, model_id: 21 }));
+    expect(posts).toEqual([
+      ['manufacturer', { name: 'zz-r2-manufacturer' }],
+      ['model', { name: 'zz-r2-model', manufacturer_id: 9 }],
+    ]);
+    // The saved names are now the chosen rows; the boxes are gone.
+    expect(screen.queryByPlaceholderText('enter new manufacturer name')).toBeNull();
+  });
+
+  it('Save reuses a manufacturer that already has the typed name, as legacy find_one does', async () => {
+    const user = userEvent.setup();
+    let posted = false;
+    server.use(
+      http.get('/api/v3/manufacturers', () => HttpResponse.json(page([{ id: 3, name: 'Axis' }]))),
+      http.post('/api/v3/manufacturers', () => { posted = true; return HttpResponse.json({ id: 99, name: 'Axis' }); }),
+    );
+    const getPatch = capturePatch();
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    await user.type(screen.getByPlaceholderText('enter new manufacturer name'), 'Axis');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(getPatch()).toEqual({ manufacturer_id: 3 }));
+    expect(posted).toBe(false);
+  });
+
+  it('a failed create stops the save and shows the error', async () => {
+    const user = userEvent.setup();
+    let patched = false;
+    server.use(
+      http.post('/api/v3/manufacturers', () => HttpResponse.json({ error: 'Name is too long' }, { status: 422 })),
+      http.patch('/api/v3/monitors/2', () => { patched = true; return HttpResponse.json(monitor); }),
+    );
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    await user.type(screen.getByPlaceholderText('enter new manufacturer name'), 'zz-r2-manufacturer');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await screen.findAllByText(/Name is too long/)).length).toBeGreaterThan(0);
+    expect(patched).toBe(false);
+    // The typed name stays for another try.
+    expect(screen.getByPlaceholderText('enter new manufacturer name')).toHaveValue('zz-r2-manufacturer');
+  });
+
+  it('ONVIF: Tag Events From ONVIF is a checkbox after the event listener, and Save sends it', async () => {
+    const user = userEvent.setup();
+    const getPatch = capturePatch();
+    renderWithProviders(<ClassicMonitorEditor monitor={{ ...monitor, onvif_event_tags: 0 } as Monitor} onClose={() => {}} />);
+    await user.click(tab('ONVIF'));
+    await user.click(screen.getByRole('checkbox', { name: 'Tag Events From ONVIF' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(getPatch()).toEqual({ onvif_event_tags: 1 }));
+  });
+
+  it('Viewing: Disable Go2RTC audio backchannel shows once Go2RTC Live Stream is ticked, and Save sends it', async () => {
+    const user = userEvent.setup();
+    const getPatch = capturePatch();
+    renderWithProviders(
+      <ClassicMonitorEditor monitor={{ ...monitor, go2rtc_enabled: 0, go2rtc_disable_back_channel: 0 } as Monitor} onClose={() => {}} />,
+    );
+    await user.click(tab('Viewing'));
+    expect(screen.queryByRole('checkbox', { name: 'Disable Go2RTC audio backchannel' })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Go2RTC Live Stream' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Disable Go2RTC audio backchannel' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(getPatch()).toEqual({ go2rtc_enabled: 1, go2rtc_disable_back_channel: 1 }));
+  });
+
   it('indents child groups in the Groups box, as monitor.php:661 does', async () => {
     const user = userEvent.setup();
     server.use(http.get('/api/v3/groups', () => HttpResponse.json(page([
@@ -321,5 +405,31 @@ describe('ClassicMonitorEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Save and close' }));
     await waitFor(() => expect(body).toMatchObject({ name: 'Monitor-3', path: 'rtsp://10.0.0.3/live', pre_event_count: 5, max_image_buffer_count: 121 }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('a new monitor: Save and close finds a typed model under no manufacturer and posts its id', async () => {
+    const { newMonitorSeed } = await import('@/features/monitors/editor/newMonitor');
+    let body: Record<string, unknown> | null = null;
+    let createdModel = false;
+    server.use(
+      // Unfiltered, the list has every model; only the one under no manufacturer counts.
+      http.get('/api/v3/models', () => HttpResponse.json(page([
+        { id: 5, name: 'P1375', manufacturer_id: 3 },
+        { id: 6, name: 'p1375', manufacturer_id: null },
+      ]))),
+      http.post('/api/v3/models', () => { createdModel = true; return HttpResponse.json({ id: 99, name: 'P1375' }); }),
+      http.post('/api/v3/monitors', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...body, id: 3 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<ClassicMonitorEditor seed={newMonitorSeed([])} onClose={() => {}} />);
+    await user.type(screen.getByPlaceholderText('enter new model name'), 'P1375');
+    await user.click(tab('Source'));
+    await user.type(screen.getByRole('textbox', { name: 'Source Path' }), 'rtsp://10.0.0.3/live');
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+    await waitFor(() => expect(body).toMatchObject({ model_id: 6 }));
+    expect(createdModel).toBe(false);
   });
 });

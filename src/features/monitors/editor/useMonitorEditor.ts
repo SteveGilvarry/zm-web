@@ -18,6 +18,12 @@ import { useMonitorActions } from './useMonitorActions';
 import { useEncoderTemplates } from './useEncoderTemplates';
 import { extractEditableFields, sameValue, sameIdSet, isUnsetSecret } from './editorState';
 import { legacyErrors, legacyWarnings, splitPathCredentials, type OtherMonitors } from './legacyValidation';
+import { resolveManufacturer, resolveModel } from './relationLookups';
+
+/** The relation fields whose "enter new" box legacy reads on Save. */
+export type NewRelationKey = 'manufacturer_id' | 'model_id';
+const NO_NEW_NAMES: Record<NewRelationKey, string> = { manufacturer_id: '', model_id: '' };
+const relationId = (v: FieldValue | undefined) => (v == null || v === '' ? null : Number(v));
 
 /**
  * Draft values in the shape the request wants. The draft keeps every value
@@ -88,6 +94,9 @@ export function useMonitorEditor({
   // the diff memo.
   const [baseline, setBaseline] = useState<Record<string, FieldValue>>(() => extractEditableFields(source));
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Names typed in the Manufacturer / Model "enter new" boxes and not yet
+  // created. Legacy creates them when the monitor is saved.
+  const [newNames, setNewNames] = useState<Record<NewRelationKey, string>>(NO_NEW_NAMES);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   // Group membership is not a monitor column but a set of groups-monitors
@@ -161,7 +170,34 @@ export function useMonitorEditor({
     return counts;
   }, [fieldErrors, tabs]);
 
-  const diffCount = Object.keys(diff).length + (groupsDirty ? 1 : 0) + actions.changeCount;
+  // Locked keys never take a new name, as they never reach the PATCH.
+  const pendingNewNames = (Object.keys(newNames) as NewRelationKey[])
+    .filter((k) => newNames[k].trim() !== '' && relationId(draft[k]) == null && !locked.has(k));
+  const diffCount = Object.keys(diff).length + (groupsDirty ? 1 : 0) + actions.changeCount + pendingNewNames.length;
+
+  /**
+   * Legacy `actions/monitor.php`: a typed manufacturer, then a typed model
+   * under it, each reused when one already has that name and created
+   * otherwise. Each id goes into the draft as soon as it exists, so a
+   * failure further on does not create it twice.
+   */
+  const resolveNewNames = async (): Promise<Record<string, number>> => {
+    const out: Record<string, number> = {};
+    let manufacturerId = relationId(draft.manufacturer_id);
+    const adopt = (key: NewRelationKey, id: number) => {
+      out[key] = id;
+      setDraft((d) => ({ ...d, [key]: id }));
+      setNewNames((n) => ({ ...n, [key]: '' }));
+    };
+    if (pendingNewNames.includes('manufacturer_id')) {
+      manufacturerId = await resolveManufacturer(qc, newNames.manufacturer_id.trim());
+      adopt('manufacturer_id', manufacturerId);
+    }
+    if (pendingNewNames.includes('model_id')) {
+      adopt('model_id', await resolveModel(qc, newNames.model_id.trim(), manufacturerId));
+    }
+    return out;
+  };
 
   // Re-validate live once the operator has seen errors, so fixing a field
   // clears its message without another Save click. Adjusting state during
@@ -200,10 +236,13 @@ export function useMonitorEditor({
     qc.invalidateQueries({ queryKey: ['groups-monitors'] });
   };
 
-  const saveMutation = useMutation({
-    mutationFn: async ({ closeAfter }: { closeAfter: boolean; after?: () => void }) => {
+  // The variables only steer onSuccess (close afterwards, then `after`).
+  const saveMutation = useMutation<Record<string, number>, unknown, { closeAfter: boolean; after?: () => void }>({
+    mutationFn: async () => {
       if (!monitor) throw new Error('save called without a monitor');
-      if (Object.keys(diff).length > 0) await patchMonitor(monitor.id, toWire(diff));
+      const created = await resolveNewNames();
+      const body = { ...diff, ...created };
+      if (Object.keys(body).length > 0) await patchMonitor(monitor.id, toWire(body));
       if (groupsDirty && groupsDraft) {
         const want = new Set(groupsDraft);
         const have = new Set(groupsBaseline);
@@ -212,13 +251,13 @@ export function useMonitorEditor({
       }
       // Actions are rows of their own, saved one call per changed row.
       if (actions.changeCount > 0) await actions.persist(monitor.id);
-      return closeAfter;
+      return created;
     },
-    onSuccess: (closeAfter, { after }) => {
+    onSuccess: (created, { closeAfter, after }) => {
       setSaveError(null);
       setFieldErrors({});
       // Promote the saved draft to the baseline so the counter zeroes now.
-      setBaseline({ ...draft });
+      setBaseline({ ...draft, ...created });
       setGroupsDraft(null);
       actions.settle();
       if (monitor) qc.invalidateQueries({ queryKey: ['monitor', monitor.id] });
@@ -233,7 +272,8 @@ export function useMonitorEditor({
   const createMutation = useMutation({
     mutationFn: async () => {
       const body: Record<string, unknown> = { ...seed!.values };
-      for (const [k, v] of Object.entries(toWire(draft))) {
+      const named = await resolveNewNames();
+      for (const [k, v] of Object.entries(toWire({ ...draft, ...named }))) {
         if (!isUnsetSecret(k, v as FieldValue)) body[k] = v;
       }
       body.deleted = false;
@@ -299,6 +339,7 @@ export function useMonitorEditor({
   const reset = () => {
     setDraft({ ...baseline });
     setGroupsDraft(null);
+    setNewNames(NO_NEW_NAMES);
     actions.reset();
     setFieldErrors({});
     setSaveError(null);
@@ -373,6 +414,9 @@ export function useMonitorEditor({
     saveError,
     groupsValue,
     setGroups: setGroupsDraft,
+    /** Names typed in the Manufacturer / Model "enter new" boxes; Save creates them. */
+    newNames,
+    setNewName: (key: NewRelationKey, name: string) => setNewNames((n) => ({ ...n, [key]: name })),
     updateField,
     applyValues,
     save,
