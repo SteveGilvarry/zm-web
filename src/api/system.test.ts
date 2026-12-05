@@ -16,6 +16,7 @@ import {
   statNumber,
   getHealthCheck,
   systemLogRotate,
+  getAlarmSoundUrl,
 } from './system';
 import { useAuthStore } from '@/stores/auth';
 
@@ -178,5 +179,15 @@ describe('getServerStats / getHealthCheck', () => {
     );
     const out = await getHealthCheck();
     expect(out.status).toBe('ok');
+  });
+});
+
+describe('getAlarmSoundUrl', () => {
+  it('carries the token in the query, since an <audio> element cannot send a header', () => {
+    expect(getAlarmSoundUrl('snap.ogg', 'a/b')).toBe('/api/v3/system/sounds/snap.ogg?token=a%2Fb');
+  });
+
+  it('escapes the file name and omits the query without a token', () => {
+    expect(getAlarmSoundUrl('my alarm.ogg')).toBe('/api/v3/system/sounds/my%20alarm.ogg');
   });
 });

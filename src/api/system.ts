@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from './client';
+import { API_BASE } from './base';
 import type { DaemonStatus, PaginatedResponse } from '@/types';
 
 export interface VersionResponse {
@@ -127,4 +128,13 @@ export async function answerPrivacyStatement(accept: boolean): Promise<PrivacyRe
 
 export async function systemLogRotate(): Promise<void> {
   return apiPost('/system/logrot');
+}
+
+/**
+ * A file from ZoneMinder's sounds directory, such as `ZM_WEB_ALARM_SOUND`.
+ * An `<audio>` element cannot send a header, so the token rides in `?token=`.
+ */
+export function getAlarmSoundUrl(name: string, token?: string): string {
+  const base = `${API_BASE}/system/sounds/${encodeURIComponent(name)}`;
+  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
 }

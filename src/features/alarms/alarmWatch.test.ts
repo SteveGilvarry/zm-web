@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  alarmSoundUrl, alarmTransition, isAlarmedState, isAlarming, newlyAlarming, parseAlarmState, statusMap,
+  alarmTransition, isAlarmedState, isAlarming, newlyAlarming, parseAlarmState, statusMap,
 } from './alarmWatch';
 import type { MonitorStatusRecord } from '@/api/monitorStatus';
 
@@ -32,17 +32,12 @@ describe('newlyAlarming', () => {
   });
 });
 
-describe('isAlarming / alarmSoundUrl', () => {
+describe('isAlarming', () => {
   it('recognises the alarming states', () => {
     expect(isAlarming(s(1, 'Alarm'))).toBe(true);
     expect(isAlarming(s(1, 'Alert'))).toBe(true);
     expect(isAlarming(s(1, 'Connected'))).toBe(false);
     expect(isAlarming(undefined)).toBe(false);
-  });
-
-  it('points at legacy’s sounds directory and escapes the name', () => {
-    expect(alarmSoundUrl('snap.ogg')).toBe('/zm/sounds/snap.ogg');
-    expect(alarmSoundUrl('my sound.wav')).toBe('/zm/sounds/my%20sound.wav');
   });
 });
 
