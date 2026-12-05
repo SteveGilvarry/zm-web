@@ -348,4 +348,29 @@ describe('ClassicTopNav — brand, flip and log state', () => {
     await waitFor(() =>
       expect(screen.getByRole('link', { name: 'Log' })).toHaveAttribute('data-log-state', 'alarm'));
   });
+
+  it('lets the log state colour win over the plain nav link colour', async () => {
+    // Legacy's `nav-link text-danger` paints the Log item red; a second
+    // colour class on the same link would let the cascade pick cyan.
+    logTotals = { '-3': 1 };
+    signIn();
+    renderWithProviders(<ClassicTopNav />);
+    const log = screen.getByRole('link', { name: 'Log' });
+    await waitFor(() => expect(log).toHaveAttribute('data-log-state', 'alarm'));
+    expect(log).toHaveClass('text-[#dc3545]');
+    expect(log).not.toHaveClass('text-classic-nav-link');
+    expect(log).not.toHaveClass('text-classic-nav-fg');
+    // Other items keep the nav link colour.
+    expect(screen.getByRole('link', { name: 'Events' })).toHaveClass('text-classic-nav-link');
+  });
+
+  it('keeps the log state colour on the Log item while it is the current page', async () => {
+    pathname = '/logs';
+    signIn();
+    renderWithProviders(<ClassicTopNav />);
+    const log = screen.getByRole('link', { name: 'Log' });
+    await waitFor(() => expect(log).toHaveAttribute('data-log-state', 'ok'));
+    expect(log).toHaveClass('text-[#28a745]');
+    expect(log).not.toHaveClass('text-classic-nav-fg');
+  });
 });

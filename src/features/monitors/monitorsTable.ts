@@ -176,9 +176,9 @@ function compareMonitors(a: Monitor, b: Monitor, key: MonitorsSortKey, ctx: Moni
     case 'archived':
       return countOf(a, key, ctx) - countOf(b, key, ctx);
     case 'zones': return (a.zone_count ?? 0) - (b.zone_count ?? 0);
-    // Monitors without a sequence sort last, as on the classic console.
+    // A NULL sequence reads as 0, as on the legacy and classic consoles.
     case 'sequence':
-      return (a.sequence ?? Number.MAX_SAFE_INTEGER) - (b.sequence ?? Number.MAX_SAFE_INTEGER);
+      return (a.sequence ?? 0) - (b.sequence ?? 0);
   }
 }
 

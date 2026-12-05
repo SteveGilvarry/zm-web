@@ -183,7 +183,8 @@ export default function ClassicConsolePage() {
           >
             {t('Add')}
           </ClassicButton>
-          <ClassicButton icon={<Copy size={14} />} disabled={!hasSelection || page.busy} disabledReason={viewOnly(t('Clone'))} onClick={page.cloneSelected}>{t('Clone')}</ClassicButton>
+          {/* console.js: Clone copies one monitor, so it needs exactly one row. */}
+          <ClassicButton icon={<Copy size={14} />} disabled={selectedIds.size !== 1 || page.busy} disabledReason={viewOnly(t('Clone'))} onClick={page.cloneSelected}>{t('Clone')}</ClassicButton>
           <ClassicButton icon={<Pencil size={14} />} disabled={!hasSelection} disabledReason={viewOnly(t('Edit'))} onClick={page.editSelected}>{t('Edit')}</ClassicButton>
           <ClassicButton icon={<Trash2 size={14} />} disabled={!hasSelection || page.busy} disabledReason={viewOnly(t('Delete'))} onClick={page.deleteSelected}>{t('Delete')}</ClassicButton>
           <ClassicButton icon={<ListChecks size={14} />} disabled={!hasSelection} disabledReason={viewOnly(t('Select'))} onClick={page.narrowToSelected} title={t('Show only the selected monitors')}>{t('Select')}</ClassicButton>
@@ -422,10 +423,10 @@ function ConsoleTableRow({
                     <span key={group.id}>
                       {i > 0 && ' > '}
                       {/* Legacy links each segment to
-                          `?view=montagereview&GroupId=`; zm-web's Montage
-                          Review route takes no group, so the group wall is
-                          the working equivalent. */}
-                      <Link to="/montage" search={{ group: group.id }} className={classicLinkClass}>
+                          `?view=montagereview&GroupId=`. The route takes no
+                          group, so the link hands it to the shared monitor
+                          filter Montage Review reads. */}
+                      <Link to="/montagereview" onClick={() => page.reviewGroup(group.id)} className={classicLinkClass}>
                         {group.name}
                       </Link>
                     </span>
@@ -495,7 +496,7 @@ function CountCell({ period, scope, count, disk, foot }: {
   period: CountPeriod;
   scope: EventsScope;
   count: number;
-  disk: number;
+  disk: number | null;
   foot?: boolean;
 }) {
   const start = periodStart(period);
@@ -505,13 +506,10 @@ function CountCell({ period, scope, count, disk, foot }: {
   return (
     <ClassicTd numeric>
       <Link to="/events" search={search} className={classicLinkClass}>{count}</Link>
-      {/* `null` is the literal string ZoneMinder prints: `SUM(DiskSpace)` is
-          NULL for a monitor with no events and legacy interpolates it
-          straight in. Zero is a different case and prints `0.00B` — checked
-          on 1.39.16, where a monitor with 3 events and no bytes reads
-          `3 / 0.00B`. Faithful, not a bug: don't "fix" either to an em dash
-          without changing legacy too. */}
-      <div className={clsx('text-[11px] text-zinc-500', foot && 'font-normal')}>{humanFilesize(count > 0 ? disk : null)}</div>
+      {/* 1.39.59 `monitorEventDiskSpace` falls back to 0 when the period has
+          no events, so an empty period reads `0.00B` (earlier releases
+          printed `null`). */}
+      <div className={clsx('text-[11px] text-zinc-500', foot && 'font-normal')}>{humanFilesize(disk ?? 0)}</div>
     </ClassicTd>
   );
 }

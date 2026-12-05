@@ -57,6 +57,18 @@ test.describe('Console', () => {
     }
   });
 
+  test('classic console prints 0.00B for a period without events @route:console', async ({
+    loggedInPage: page,
+  }) => {
+    await gotoSkin(page, '/', 'classic');
+    // Front Door's newest seeded event is 95 minutes old, so its Hour cell
+    // counts none. 1.39.59 prints `0 / 0.00B` there, never `null`.
+    const row = page.getByTestId(`console-row-${SEED.monitors.frontDoor}`);
+    await expect(row).toContainText('e2e-Front Door');
+    await expect(row).toContainText('0.00B');
+    await expect(row).not.toContainText('null');
+  });
+
   // Both skins filter by group; e2e-Front holds only the front door. Modern
   // uses a listbox popover, classic the legacy Chosen box (ClassicChosen).
   const pickFrontGroup = {

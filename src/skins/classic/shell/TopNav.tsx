@@ -63,11 +63,11 @@ function useNavItems(): NavItem[] {
     }));
 }
 
-/** `logState()` → the legacy nav classes (`text-success/warning/danger`). */
+/** `logState()` → the legacy nav classes `text-success/warning/danger`, in Bootstrap 4.5's colours. */
 const LOG_STATE_CLASS: Record<LogState, string> = {
-  ok: 'text-[#05c46b]',
-  alert: 'text-[#ffa801]',
-  alarm: 'text-[#ff3f34]',
+  ok: 'text-[#28a745]',
+  alert: 'text-[#ffc107]',
+  alarm: 'text-[#dc3545]',
 };
 
 export function ClassicTopNav() {
@@ -130,9 +130,12 @@ export function ClassicTopNav() {
                   className={clsx(
                     'flex items-center gap-1.5 px-3 py-1.5 rounded text-sm transition-colors',
                     'hover:bg-white/10',
-                    isActive(item.to) && 'bg-white/15 text-classic-nav-fg',
-                    !isActive(item.to) && 'text-classic-nav-link',
-                    item.to === '/logs' && LOG_STATE_CLASS[logState],
+                    isActive(item.to) && 'bg-white/15',
+                    // Legacy's `text-success/warning/danger` overrides the
+                    // nav link colour, so the Log item carries only that one.
+                    item.to === '/logs'
+                      ? LOG_STATE_CLASS[logState]
+                      : isActive(item.to) ? 'text-classic-nav-fg' : 'text-classic-nav-link',
                   )}
                   data-log-state={item.to === '/logs' ? logState : undefined}
                 >

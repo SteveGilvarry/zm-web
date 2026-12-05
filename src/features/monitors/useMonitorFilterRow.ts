@@ -143,17 +143,6 @@ export function groupDropdownOptions(groups: Group[]): GroupOption[] {
   return out;
 }
 
-/**
- * `Group::get_group_sql`: the picked groups plus their direct children.
- * Legacy goes one level down, not the whole subtree, and so does this.
- */
-export function expandGroupIds(picked: number[], groups: Group[]): number[] {
-  if (picked.length === 0) return picked;
-  const set = new Set(picked);
-  for (const g of groups) if (g.parent_id != null && picked.includes(g.parent_id)) set.add(g.id);
-  return [...set];
-}
-
 export interface MonitorFilterRowState {
   groups: Group[];
   /** The GroupId select's options, tree-ordered with a depth for the indent. */
@@ -270,13 +259,14 @@ export function useMonitorFilterRow(
 
   const monitorOptions = useMemo(() => {
     const viaStore = filterMonitors(pool, {
-      groupIds: expandGroupIds(store.groupIds, groups),
+      groupIds: store.groupIds,
       capturing: store.capturing,
       analysing: store.analysing,
       recording: store.recording,
       status: [],
       monitorIds: [],
-    }, { groupMembership: membership });
+    // `groups` makes a pick cover every group below it (`Group::get_group_sql`).
+    }, { groupMembership: membership, groups });
     return applyLocalFilters(viaStore, { name, source, status, serverId, storageId }, runtime);
   }, [pool, store.groupIds, groups, store.capturing, store.analysing, store.recording, membership,
     name, source, status, serverId, storageId, runtime]);
