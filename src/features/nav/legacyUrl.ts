@@ -27,6 +27,7 @@ const OPTIONS_TABS: Record<string, string> = {
   encoderTemplates: '/settings/encoder-templates',
   menu: '/settings/menu',
   privacy: '/settings/privacy',
+  cron: '/settings/cron',
 };
 
 const toInt = (v: string | null): number | null => {
@@ -162,6 +163,8 @@ export function mapLegacyUrl(pathname: string, searchString: string): LegacyTarg
     }
     case 'state':
       return { to: '/settings/state', search: {} };
+    case 'cron':
+      return { to: '/settings/cron', search: {} };
     case 'role': {
       const rid = toInt(params.get('rid'));
       return rid != null && rid > 0

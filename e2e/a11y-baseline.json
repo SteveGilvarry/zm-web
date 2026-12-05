@@ -61,6 +61,9 @@
   "classic/settings.apiTokens": [
     "color-contrast"
   ],
+  "classic/settings.cron": [
+    "color-contrast"
+  ],
   "classic/settings.encoderTemplates": [
     "color-contrast"
   ],

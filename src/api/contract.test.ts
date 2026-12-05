@@ -125,6 +125,12 @@ const CALLS: Record<string, Record<string, Call>> = {
     deleteControl: { args: [1] },
     summarizeCapabilities: 'pure',
   },
+  cronJobs: {
+    listCronJobs: { args: [] },
+    createCronJob: { args: [{ name: 'n', command: '/bin/true', schedule: '0 3 * * *', server_id: null, enabled: false }] },
+    updateCronJob: { args: [1, { enabled: false }] },
+    deleteCronJob: { args: [1] },
+  },
   events: {
     updateEvent: { args: [1, { notes: 'n' }] },
     getEvents: { args: [] },

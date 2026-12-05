@@ -39,6 +39,7 @@ describe('optionsTabLabel — every legacy caption', () => {
       encoderTemplates: 'Encoder Templates',
       privacy: 'Privacy',
       menu: 'Menu',
+      cron: 'Scheduled Tasks',
       ai_datasets: 'AI Datasets',
       ai_models: 'AI Models',
       ai_classes: 'AI Classes',
@@ -82,7 +83,7 @@ describe('buildOptionsTabs — edges', () => {
     expect(tabs.every((tab) => tab.kind === 'page')).toBe(true);
     expect(tabs.map((tab) => tab.key)).toEqual([
       'display', 'api', 'servers', 'storage', 'users', 'roles', 'groups', 'control',
-      'encoderTemplates', 'privacy', 'menu', 'ai_datasets', 'ai_models', 'ai_classes', 'state',
+      'encoderTemplates', 'privacy', 'menu', 'cron', 'ai_datasets', 'ai_models', 'ai_classes', 'state',
     ]);
   });
 
@@ -92,7 +93,7 @@ describe('buildOptionsTabs — edges', () => {
     const tabs = buildOptionsTabs([{ name: 'onvif', count: 1 }, { name: 'ai', count: 2 }], false);
     expect(tabs.map((tab) => tab.key)).toEqual([
       'onvif', 'ai', 'display', 'api', 'servers', 'storage', 'users', 'roles', 'groups', 'control',
-      'encoderTemplates', 'privacy', 'menu', 'ai_datasets', 'ai_models', 'ai_classes', 'state',
+      'encoderTemplates', 'privacy', 'menu', 'cron', 'ai_datasets', 'ai_models', 'ai_classes', 'state',
     ]);
     expect(tabs[0]).toEqual({ kind: 'category', key: 'onvif', category: 'onvif' });
   });

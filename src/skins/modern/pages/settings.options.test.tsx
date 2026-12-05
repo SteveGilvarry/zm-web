@@ -98,6 +98,13 @@ function setupHappyPath(x10 = '0') {
 }
 
 describe('Settings → Options page', () => {
+  it('links Scheduled Tasks from the configuration rail', async () => {
+    setupHappyPath();
+    renderWithProviders(<SettingsOptionsPage />);
+    const link = await screen.findByRole('link', { name: 'Scheduled Tasks' });
+    expect(link).toHaveAttribute('href', '/settings/cron');
+  });
+
   it('renders version, running badge and categories from the API', async () => {
     setupHappyPath();
     renderWithProviders(<SettingsOptionsPage />);

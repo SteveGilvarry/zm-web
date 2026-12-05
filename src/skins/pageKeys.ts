@@ -39,4 +39,5 @@ export const ALL_PAGE_KEYS: readonly PageKey[] = [
   'settings.encoderTemplates',
   'settings.menu',
   'settings.privacy',
+  'settings.cron',
 ];
