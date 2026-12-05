@@ -292,6 +292,17 @@ export function useWatchPage(monitorId: number): WatchPageState {
   const isActive = activeStream.state !== 'idle';
   // A paused <video> is only meaningful while the session is up.
   if (isPaused && !isActive) setIsPaused(false);
+
+  // The route reuses this component when only `$monitorId` changes (the
+  // cycle advancing, Next/Prev, a cycle pill), so state that belongs to one
+  // monitor is reset here rather than by a remount, which would also throw
+  // away the cycle and the protocol choice.
+  const [stateFor, setStateFor] = useState(id);
+  const monitorChanged = stateFor !== id;
+  if (monitorChanged) {
+    setStateFor(id);
+    setIsPaused(false);
+  }
   const viewingFps = useViewingFps(activeStream.videoRef, isStreaming && !isPaused);
 
   // Fetch monitor details
@@ -322,6 +333,11 @@ export function useWatchPage(monitorId: number): WatchPageState {
   // when the protocol changes so a switch after auto-start plays too.
   const autoStarted = useRef<StreamProtocol | null>(null);
   const isWebSite = monitor?.type === 'WebSite';
+  // A new monitor needs its own start. Declared before the auto-start effect
+  // so it runs first in the commit that brings the new id.
+  useEffect(() => {
+    autoStarted.current = null;
+  }, [id]);
   useEffect(() => {
     if (!monitor || autoStarted.current === protocol || viewMode !== 'stream') return;
     if (monitor.type === 'WebSite') return;
@@ -376,6 +392,10 @@ export function useWatchPage(monitorId: number): WatchPageState {
   });
   const [alarmForced, setAlarmForced] = useState(false);
   const [alarmError, setAlarmError] = useState<string | null>(null);
+  if (monitorChanged) {
+    setAlarmForced(false);
+    setAlarmError(null);
+  }
   const alarmMutation = useMutation({
     mutationFn: (action: 'on' | 'cancel') =>
       controlMonitorAlarm(id, action === 'on'

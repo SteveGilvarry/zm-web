@@ -152,6 +152,33 @@ describe('useWatchPage', () => {
     expect(hlsStream.start).not.toHaveBeenCalled();
   });
 
+  it('starts the new monitor when the id changes in place, and resets per-monitor state', async () => {
+    stubMonitor();
+    server.use(
+      http.get('/api/v3/monitors/9', () => HttpResponse.json({ ...monitor, id: 9, name: 'Yard' })),
+      http.get('/api/v3/monitor-status/9', () => HttpResponse.json({ monitor_id: 9, status: 'Connected' })),
+      http.get('/api/v3/monitors/9/actions', () => HttpResponse.json([])),
+      http.patch('/api/v3/monitors/9/alarm', () => HttpResponse.json({ ...monitor, id: 9 })),
+    );
+    const { result, rerender } = renderHook(({ id }) => useWatchPage(id), {
+      wrapper: makeWrapper(),
+      initialProps: { id: 7 },
+    });
+    await waitFor(() => expect(webrtcStream.start).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.alarm.available).toBe(true));
+    act(() => result.current.alarm.force());
+    await waitFor(() => expect(result.current.alarm.forced).toBe(true));
+
+    rerender({ id: 9 });
+
+    // A forced alarm on 7 says nothing about 9.
+    expect(result.current.alarm.forced).toBe(false);
+    await waitFor(() => expect(result.current.monitor?.name).toBe('Yard'));
+    await waitFor(() => expect(webrtcStream.start).toHaveBeenCalledTimes(2));
+    // The protocol choice survives the switch.
+    expect(result.current.protocol).toBe('webrtc');
+  });
+
   it('does not auto-start when the monitor is not capturing', async () => {
     stubMonitor({ capturing: 'None' });
     const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
