@@ -146,4 +146,41 @@ test.describe('Monitor editor', () => {
     await expect(editor).toBeHidden();
     expect(posts).toEqual([]);
   });
+
+  // Legacy's console table on the modern Monitors page: header sort, the
+  // checkbox column, Select narrowing to the checked rows, and the sort kept
+  // across a reload (legacy's `zmConsoleTable` cookie).
+  test('modern monitors table sorts, selects and keeps its sort across reload @route:monitors.list', async ({
+    loggedInPage: page,
+  }) => {
+    const names = SEED.monitors.all.map((id) => SEED.monitors.names[id as keyof typeof SEED.monitors.names]);
+    const firstList = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v3/monitors');
+    await gotoSkin(page, '/monitors', 'modern');
+    await firstList;
+
+    const table = page.getByRole('table');
+    await expect(table.getByRole('link', { name: names[0], exact: true })).toBeVisible({ timeout: 15_000 });
+    const rowNames = async () =>
+      (await table.locator('tbody tr td a[href^="/monitors/"]').allTextContents()).filter((n) => names.includes(n));
+    const byName = [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+
+    await table.getByRole('button', { name: 'Name', exact: true }).click();
+    await expect.poll(rowNames).toEqual(byName);
+    await table.getByRole('button', { name: 'Name', exact: true }).click();
+    await expect.poll(rowNames).toEqual([...byName].reverse());
+
+    await page.reload();
+    await expect(page.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending', { timeout: 15_000 });
+    await expect.poll(rowNames).toEqual([...byName].reverse());
+
+    const [a, b] = [names[0], names[2]];
+    await table.getByRole('checkbox', { name: `Select ${a}`, exact: true }).check();
+    await table.getByRole('checkbox', { name: `Select ${b}`, exact: true }).check();
+    await page.getByRole('toolbar', { name: 'Selected monitors' }).getByRole('button', { name: 'Select', exact: true }).click();
+    await expect.poll(async () => (await table.locator('tbody tr td a[href^="/monitors/"]').allTextContents()).sort())
+      .toEqual([a, b].sort());
+
+    // Leave the table as a fresh browser finds it.
+    await page.evaluate(() => { localStorage.removeItem('zm-monitors-table'); sessionStorage.clear(); });
+  });
 });

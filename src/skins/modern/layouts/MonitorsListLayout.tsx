@@ -4,22 +4,31 @@ import { useTranslation } from 'react-i18next';
 import {
   Search,
   Grid3X3,
-  List,
+  Table2,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
   Plus,
+  Filter,
+  Columns3,
+  ArrowDownUp,
+  X,
 } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
+import { Checkbox } from '@/components/common/Checkbox';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { MonitorEditor } from '@/features/monitors/editor/MonitorEditor';
+import { MonitorFilterBar } from '@/features/monitors/MonitorFilterBar';
+import { consoleColumnLabel } from '@/features/console/consoleColumns';
+import { MONITORS_TABLE_COLUMNS } from '@/features/monitors/monitorsTable';
 import {
   MONITORS_STATUS_FILTERS,
   useMonitorsListPage,
   type MonitorsListPageState,
   type MonitorsStatusFilter,
 } from '@/features/monitors/useMonitorsListPage';
+import { ToolbarDisclosure } from '../components/ToolbarDisclosure';
 import { useDocumentTitle } from './useDocumentTitle';
 
 const field = clsx(
@@ -27,17 +36,16 @@ const field = clsx(
   'text-fg placeholder:text-fg-faint',
   'focus:outline-none focus:border-accent transition-colors',
 );
-const toolBtn = 'p-1.5 rounded text-fg-dim hover:text-fg hover:bg-surface-2 transition-colors disabled:opacity-50';
+const toolBtn = 'p-1.5 rounded text-fg-dim hover:text-fg hover:bg-surface-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+const noop = () => {};
 
 /**
  * Monitors list — the modern frame.
  *
- * One query line at the top (search, status, view, refresh, add), the
- * cameras filling everything below it, and a status bar carrying the count
- * and the pager. The chrome used to eat two stacked rows and a count line
- * before the first thumbnail; the cameras are the page (docs/DESIGN.md).
- * The rows themselves are pluggable so the classic skin can drop its table
- * into the same frame.
+ * One query line at the top (search, status, filters, view, columns, sort
+ * reset, refresh, add), the selection line while rows are checked, the
+ * table or the camera grid filling everything below, and a status bar
+ * carrying the count, the page size and the pager (docs/DESIGN.md).
  */
 export function MonitorsListLayout({
   renderMonitors,
@@ -48,8 +56,10 @@ export function MonitorsListLayout({
   const state = useMonitorsListPage();
   useDocumentTitle(t('Monitors'));
   const {
-    isAuthenticated, isLoading, isError, error, monitors, filteredMonitors, total, totalPages, page, setPage,
-    viewMode, setViewMode, searchQuery, setSearchQuery, statusFilter, setStatusFilter,
+    isAuthenticated, isLoading, isError, error, monitors, matching, rows, totalPages, page, setPage,
+    viewMode, setViewMode, searchQuery, setSearchQuery, statusFilter, setStatusFilter, filterCount,
+    isVisible, toggleColumn, resetColumns, isDefaultSort, resetSort, pageSize, setPageSize, pageSizeOptions,
+    selectedIds, clearSelection, selectChecked,
     addSeed, openAdd, closeAdd, refetch,
   } = state;
 
@@ -64,17 +74,21 @@ export function MonitorsListLayout({
 
   if (!isAuthenticated) return null;
 
+  const first = rows.length === 0 ? 0 : pageSize > 0 ? (page - 1) * pageSize + 1 : 1;
+  const last = first === 0 ? 0 : first + rows.length - 1;
+
   return (
     <AppShell title={t('Monitors')}>
       <main className="flex-1 min-h-0 min-w-0 flex flex-col">
         {/* The query line: everything you change often, in one row. */}
-        <div className="flex items-center gap-2 px-3 h-11 shrink-0 border-b border-border-subtle bg-surface overflow-x-auto">
+        <div className="flex items-center gap-2 px-3 h-11 shrink-0 border-b border-border-subtle bg-surface">
           <div className="relative shrink-0">
             <Search className="absolute start-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-fg-faint" aria-hidden />
             <input
               type="search"
               placeholder={t('Search monitors...')}
               aria-label={t('Search monitors')}
+              title={t('Name, source or path')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className={clsx(field, 'ps-7 pe-2 py-1 w-44 text-sm')}
@@ -102,12 +116,28 @@ export function MonitorsListLayout({
             ))}
           </div>
 
+          <ToolbarDisclosure label={t('Filters')} icon={Filter} count={filterCount}>
+            <MonitorFilterBar monitors={monitors} onChange={noop} />
+          </ToolbarDisclosure>
+
           <div className="ms-auto flex items-center gap-2 shrink-0">
             <div
               role="group"
               aria-label={t('View')}
               className="flex items-center gap-0.5 rounded border border-border-subtle p-0.5"
             >
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                aria-label={t('Table view')}
+                aria-pressed={viewMode === 'table'}
+                className={clsx(
+                  'p-1 rounded transition-colors',
+                  viewMode === 'table' ? 'bg-accent/15 text-accent' : 'text-fg-dim hover:text-fg',
+                )}
+              >
+                <Table2 className="w-4 h-4" />
+              </button>
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
@@ -120,19 +150,41 @@ export function MonitorsListLayout({
               >
                 <Grid3X3 className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                aria-label={t('List view')}
-                aria-pressed={viewMode === 'list'}
-                className={clsx(
-                  'p-1 rounded transition-colors',
-                  viewMode === 'list' ? 'bg-accent/15 text-accent' : 'text-fg-dim hover:text-fg',
-                )}
-              >
-                <List className="w-4 h-4" />
-              </button>
             </div>
+
+            {viewMode === 'table' && (
+              <ToolbarDisclosure label={t('Columns')} icon={Columns3} align="end">
+                <fieldset className="flex flex-col gap-1.5">
+                  <legend className="sr-only">{t('Columns')}</legend>
+                  {MONITORS_TABLE_COLUMNS.map((key) => (
+                    <Checkbox
+                      key={key}
+                      label={consoleColumnLabel(t, key)}
+                      checked={isVisible(key)}
+                      onChange={() => toggleColumn(key)}
+                    />
+                  ))}
+                </fieldset>
+                <button
+                  type="button"
+                  onClick={resetColumns}
+                  className="mt-3 text-xs text-fg-dim hover:text-fg hover:underline"
+                >
+                  {t('Reset columns')}
+                </button>
+              </ToolbarDisclosure>
+            )}
+
+            <button
+              type="button"
+              onClick={resetSort}
+              disabled={isDefaultSort}
+              aria-label={t('Reset to default sort order')}
+              title={t('Reset to default sort order')}
+              className={toolBtn}
+            >
+              <ArrowDownUp className="w-4 h-4" />
+            </button>
 
             <button
               type="button"
@@ -157,15 +209,44 @@ export function MonitorsListLayout({
           </div>
         </div>
 
-        {/* The cameras own the remaining height and scroll inside it, so the
+        {/* The selection line: what the checked rows can do. */}
+        {selectedIds.size > 0 && (
+          <div
+            role="toolbar"
+            aria-label={t('Selected monitors')}
+            className="flex items-center gap-2 px-3 h-11 shrink-0 border-b border-border-subtle bg-surface-2 text-xs"
+          >
+            <span className="text-fg">
+              {t('{{count}} selected', { count: selectedIds.size })}
+            </span>
+            <button
+              type="button"
+              onClick={selectChecked}
+              title={t('Show only the checked monitors')}
+              className="px-2 py-1 rounded border border-border-subtle text-fg hover:border-accent transition-colors"
+            >
+              {t('Select')}
+            </button>
+            <button
+              type="button"
+              onClick={clearSelection}
+              className="ms-auto flex items-center gap-1 px-2 py-1 rounded text-fg-dim hover:text-fg transition-colors"
+            >
+              <X size={12} aria-hidden />
+              {t('Clear selection')}
+            </button>
+          </div>
+        )}
+
+        {/* The rows own the remaining height and scroll inside it, so the
             query line and the pager stay put. */}
-        <div className="flex-1 min-h-0 overflow-auto p-3">
+        <div className={clsx('flex-1 min-h-0 overflow-auto', viewMode === 'grid' && 'p-3')}>
           <QueryState
             isLoading={isLoading}
             isError={isError}
             error={error}
             onRetry={refetch}
-            empty={filteredMonitors.length === 0}
+            empty={rows.length === 0}
             emptyMessage={monitors.length === 0 ? t('No monitors found') : t('Try adjusting your filters')}
           >
             {renderMonitors(state)}
@@ -174,69 +255,87 @@ export function MonitorsListLayout({
 
         {/* Status bar: what this page is showing, and how to leave it. */}
         <div className="flex items-center gap-3 px-3 py-2 shrink-0 border-t border-border-subtle bg-surface text-xs text-fg-dim">
-          {t('Showing {{shown}} of {{count}} monitors', { shown: filteredMonitors.length, count: monitors.length })}
-          {total && total > monitors.length
-            ? <span>{t('({{total}} total)', { total })}</span>
-            : null}
-
-          {totalPages > 1 && (
-            <nav aria-label={t('Pagination')} className="ms-auto flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                aria-label={t('Previous page')}
-                className={clsx(
-                  'p-1 rounded border border-border-subtle transition-colors',
-                  page === 1 ? 'text-fg-faint cursor-not-allowed' : 'text-fg hover:border-accent',
-                )}
-              >
-                <ChevronLeft className="w-4 h-4 rtl:-scale-x-100" />
-              </button>
-
-              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                let pageNum: number;
-                if (totalPages <= 5 || page <= 3) {
-                  pageNum = i + 1;
-                } else if (page >= totalPages - 2) {
-                  pageNum = totalPages - 4 + i;
-                } else {
-                  pageNum = page - 2 + i;
-                }
-
-                return (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    onClick={() => setPage(pageNum)}
-                    aria-label={t('Page {{n}}', { n: pageNum })}
-                    aria-current={page === pageNum ? 'page' : undefined}
-                    className={clsx(
-                      'w-7 h-7 rounded text-xs tabular-nums transition-colors',
-                      page === pageNum
-                        ? 'bg-accent text-accent-fg'
-                        : 'border border-border-subtle text-fg-muted hover:text-fg hover:border-accent',
-                    )}
-                  >
-                    {pageNum}
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                aria-label={t('Next page')}
-                className={clsx(
-                  'p-1 rounded border border-border-subtle transition-colors',
-                  page === totalPages ? 'text-fg-faint cursor-not-allowed' : 'text-fg hover:border-accent',
-                )}
-              >
-                <ChevronRight className="w-4 h-4 rtl:-scale-x-100" />
-              </button>
-            </nav>
+          <span>
+            {t('Showing {{first}} to {{last}} of {{count}} monitor', { first, last, count: matching.length })}
+          </span>
+          {matching.length < monitors.length && (
+            <span>{t('({{total}} total)', { total: monitors.length })}</span>
           )}
+
+          <div className="ms-auto flex items-center gap-3">
+            <label className="flex items-center gap-1">
+              {t('Per page')}
+              <select
+                aria-label={t('Monitors per page')}
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className={clsx(field, 'px-1 py-0.5 text-xs cursor-pointer')}
+              >
+                {pageSizeOptions.map((n) => (
+                  <option key={n} value={n}>{n === 0 ? t('All') : n}</option>
+                ))}
+              </select>
+            </label>
+
+            {totalPages > 1 && (
+              <nav aria-label={t('Pagination')} className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPage(page - 1)}
+                  disabled={page === 1}
+                  aria-label={t('Previous page')}
+                  className={clsx(
+                    'p-1 rounded border border-border-subtle transition-colors',
+                    page === 1 ? 'text-fg-faint cursor-not-allowed' : 'text-fg hover:border-accent',
+                  )}
+                >
+                  <ChevronLeft className="w-4 h-4 rtl:-scale-x-100" />
+                </button>
+
+                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                  let pageNum: number;
+                  if (totalPages <= 5 || page <= 3) {
+                    pageNum = i + 1;
+                  } else if (page >= totalPages - 2) {
+                    pageNum = totalPages - 4 + i;
+                  } else {
+                    pageNum = page - 2 + i;
+                  }
+
+                  return (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setPage(pageNum)}
+                      aria-label={t('Page {{n}}', { n: pageNum })}
+                      aria-current={page === pageNum ? 'page' : undefined}
+                      className={clsx(
+                        'w-7 h-7 rounded text-xs tabular-nums transition-colors',
+                        page === pageNum
+                          ? 'bg-accent text-accent-fg'
+                          : 'border border-border-subtle text-fg-muted hover:text-fg hover:border-accent',
+                      )}
+                    >
+                      {pageNum}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setPage(page + 1)}
+                  disabled={page === totalPages}
+                  aria-label={t('Next page')}
+                  className={clsx(
+                    'p-1 rounded border border-border-subtle transition-colors',
+                    page === totalPages ? 'text-fg-faint cursor-not-allowed' : 'text-fg hover:border-accent',
+                  )}
+                >
+                  <ChevronRight className="w-4 h-4 rtl:-scale-x-100" />
+                </button>
+              </nav>
+            )}
+          </div>
         </div>
       </main>
 
