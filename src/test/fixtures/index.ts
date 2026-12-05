@@ -13,7 +13,7 @@
  */
 export { paginated, emptyPage } from './pagination';
 export { makeMonitor, makeMonitorStatus, makeControl, makeZone } from './monitors';
-export { makeEvent, makeFrame, makeTag } from './events';
+export { makeEvent, makeFrame, makeMediaJob, makeTag } from './events';
 export {
   makeUser,
   makeGroup,

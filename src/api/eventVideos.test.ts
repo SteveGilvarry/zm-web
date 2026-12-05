@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw/http';
 import type { JsonBodyType } from 'msw';
 import { setupServer } from 'msw/node';
 import { useAuthStore } from '@/stores/auth';
+import { makeMediaJob } from '@/test/fixtures';
 import { listEventVideos, generateEventVideo, deleteEventVideo, getEventVideoFileUrl, exportEvents, listMediaJobs, getMediaJob, deleteMediaJob } from './eventVideos';
 const server = setupServer();
 let seen: Array<{ method: string; url: string; body: unknown }> = [];
@@ -32,10 +33,11 @@ describe('event videos (zm-api#187)', () => {
     expect(out[0].recorded).toBe(true);
     expect(seen[0]).toMatchObject({ method: 'GET', url: '/api/v3/events/33593/videos' });
   });
-  it('queues a generate job with the options legacy\'s modal offers', async () => {
-    record({});
-    await generateEventVideo(33593, { format: 'mp4', rate: 2, transform: 'greyscale', overwrite: true });
+  it('queues a generate job with the options legacy\'s modal offers and hands back the job (zm-api#191)', async () => {
+    record(makeMediaJob({ id: 12, event_id: 33593 }), 202);
+    const job = await generateEventVideo(33593, { format: 'mp4', rate: 2, transform: 'greyscale', overwrite: true });
     expect(seen[0]).toMatchObject({ method: 'POST', url: '/api/v3/events/33593/videos', body: { format: 'mp4', rate: 2, transform: 'greyscale', overwrite: true } });
+    expect(job).toMatchObject({ id: 12, status: 'queued' });
   });
   it('deletes a generated file by name, escaping it in the path', async () => {
     record(null, 204);

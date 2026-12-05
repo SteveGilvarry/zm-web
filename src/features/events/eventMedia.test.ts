@@ -1,20 +1,8 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { http, HttpResponse } from 'msw/http';
-import { setupServer } from 'msw/node';
+import { describe, expect, it, vi } from 'vitest';
 import type { EventVideo } from '@/api/eventVideos';
-import { useAuthStore } from '@/stores/auth';
 import {
-  capExportIds, mediaSize, parseFfmpegFormats, saveBlob, videoRateText, videoScaleText, videoSizeRequest,
-  waitForGeneratedVideo,
+  capExportIds, isJobFinished, mediaSize, parseFfmpegFormats, saveBlob, videoRateText, videoScaleText, videoSizeRequest,
 } from './eventMedia';
-
-const server = setupServer();
-beforeAll(() => {
-  useAuthStore.setState({ accessToken: 'test', refreshToken: 'test', isAuthenticated: true });
-  server.listen({ onUnhandledFrame: 'error' });
-});
-afterEach(() => server.resetHandlers());
-afterAll(() => { server.close(); useAuthStore.getState().clearAuth(); });
 
 const file = (over: Partial<EventVideo>): EventVideo => ({
   name: 'x.mp4', format: 'mp4', size_bytes: 10, recorded: false, ...over,
@@ -93,39 +81,9 @@ describe('saveBlob', () => {
   });
 });
 
-describe('waitForGeneratedVideo', () => {
-  const recorded = file({ name: '7-video.mp4', recorded: true, size_bytes: 999 });
-  const noSleep = () => Promise.resolve();
-
-  it('returns a new file once its size holds still between two polls', async () => {
-    const answers = [
-      [recorded],
-      [recorded, file({ name: '7-r1-s1.mp4', size_bytes: 100 })],
-      [recorded, file({ name: '7-r1-s1.mp4', size_bytes: 400 })],
-      [recorded, file({ name: '7-r1-s1.mp4', size_bytes: 400 })],
-    ];
-    let calls = 0;
-    server.use(http.get('/api/v3/events/7/videos', () => HttpResponse.json(answers[Math.min(calls++, answers.length - 1)])));
-    const made = await waitForGeneratedVideo(7, [recorded], { sleep: noSleep, tries: 10 });
-    expect(made?.name).toBe('7-r1-s1.mp4');
-    expect(calls).toBe(4);
-  });
-
-  it('notices an overwritten file by its new size', async () => {
-    const old = file({ name: '7-r1-s1.mp4', size_bytes: 400 });
-    const fresh = file({ name: '7-r1-s1.mp4', size_bytes: 512 });
-    server.use(http.get('/api/v3/events/7/videos', () => HttpResponse.json([recorded, fresh])));
-    const made = await waitForGeneratedVideo(7, [recorded, old], { sleep: noSleep, tries: 5 });
-    expect(made).toEqual(fresh);
-  });
-
-  it('gives up after the cap, and stops early when cancelled', async () => {
-    let calls = 0;
-    server.use(http.get('/api/v3/events/7/videos', () => { calls++; return HttpResponse.json([recorded]); }));
-    expect(await waitForGeneratedVideo(7, [recorded], { sleep: noSleep, tries: 3 })).toBeNull();
-    expect(calls).toBe(3);
-    calls = 0;
-    expect(await waitForGeneratedVideo(7, [recorded], { sleep: noSleep, tries: 3, isCancelled: () => true })).toBeNull();
-    expect(calls).toBe(0);
+describe('isJobFinished', () => {
+  it('is true only for the statuses a job never leaves', () => {
+    expect(['done', 'failed', 'cancelled'].map(isJobFinished)).toEqual([true, true, true]);
+    expect(['queued', 'running', undefined].map(isJobFinished)).toEqual([false, false, false]);
   });
 });

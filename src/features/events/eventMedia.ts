@@ -1,4 +1,4 @@
-import { listEventVideos, type EventVideo, type ExportPart, type GenerateVideoRequest } from '@/api/eventVideos';
+import type { EventVideo, ExportPart, GenerateVideoRequest } from '@/api/eventVideos';
 import { formatBytes, humanFilesize } from '@/lib/format';
 
 /**
@@ -108,34 +108,7 @@ export function videoScaleText(v: EventVideo, actual: string): string {
   return v.scale === 1 ? actual : `${v.scale}x`;
 }
 
-const fileKey = (v: EventVideo) => `${v.name}:${v.size_bytes}`;
-
-/**
- * After Generate: the job runs in the background and `/jobs` cannot be read
- * on the current build (zm-api#191), so poll the event's file list until a
- * generated file turns up that was not there before (a new name, or a new
- * size for an overwritten one). Gives up after `tries` and returns null.
- */
-export async function waitForGeneratedVideo(
-  eventId: number,
-  before: readonly EventVideo[],
-  opts: { intervalMs?: number; tries?: number; sleep?: (ms: number) => Promise<void>; isCancelled?: () => boolean } = {},
-): Promise<EventVideo | null> {
-  const { intervalMs = 3000, tries = 40 } = opts;
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const seen = new Set(before.map(fileKey));
-  // ffmpeg writes straight to the final name, so a file is only done once
-  // its size holds still between two polls.
-  const growing = new Map<string, number>();
-  for (let i = 0; i < tries; i++) {
-    await sleep(intervalMs);
-    if (opts.isCancelled?.()) return null;
-    const now = await listEventVideos(eventId);
-    for (const v of now) {
-      if (v.recorded || v.size_bytes <= 0 || seen.has(fileKey(v))) continue;
-      if (growing.get(v.name) === v.size_bytes) return v;
-      growing.set(v.name, v.size_bytes);
-    }
-  }
-  return null;
+/** A media job's status once it will not change again (zm-api#191): `done`, `failed` or `cancelled`. */
+export function isJobFinished(status: string | undefined): boolean {
+  return status === 'done' || status === 'failed' || status === 'cancelled';
 }

@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/common/Modal';
+import { ApiClientError } from '@/api/client';
 import {
-  deleteEventVideo, generateEventVideo, getEventVideoFileUrl, listEventVideos, type EventVideo,
+  deleteEventVideo, generateEventVideo, getEventVideoFileUrl, getMediaJob, listEventVideos, type EventVideo,
 } from '@/api/eventVideos';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import { useAuthStore } from '@/stores/auth';
 import type { ZmEvent } from '@/types';
 import {
-  parseFfmpegFormats, VIDEO_MAX_WIDTHS, VIDEO_RATES, videoRateText, videoScaleText, videoSizeRequest,
-  waitForGeneratedVideo, mediaSize, type MediaDialogVariant,
+  isJobFinished, parseFfmpegFormats, VIDEO_MAX_WIDTHS, VIDEO_RATES, videoRateText, videoScaleText, videoSizeRequest,
+  mediaSize, type MediaDialogVariant,
 } from './eventMedia';
 import { MediaButton, MediaStatus } from './mediaDialogParts';
 
@@ -20,17 +21,12 @@ export interface GenerateVideoModalProps {
   onClose: () => void;
   event: ZmEvent;
   variant?: MediaDialogVariant;
-  /** Poll timing, for tests. */
+  /** Poll interval, for tests. */
   pollIntervalMs?: number;
-  pollTries?: number;
 }
 
-type Status =
-  | { kind: 'idle' }
-  | { kind: 'running' }
-  | { kind: 'done'; name: string }
-  | { kind: 'timeout' }
-  | { kind: 'error'; message: string };
+/** The route the dialog follows a job on; named in the disabled button's title when the box lacks it. */
+const JOB_ROUTE = 'GET /api/v3/jobs/{id}';
 
 /**
  * Legacy's Video view (`views/video.php` + `views/js/video.js`), opened from
@@ -39,10 +35,11 @@ type Status =
  * Download and Delete. Clicking a file name plays it above the form, as
  * `&showIndex=` does.
  *
- * zm-api queues the job and returns at once (zm-api#187); the job list
- * cannot be read on the current build (zm-api#191), so the dialog polls the
- * file list until the new file shows up, and stops after two minutes with a
- * message instead of spinning forever.
+ * zm-api queues a job and answers 202 with it (zm-api#187); the dialog polls
+ * `/jobs/{id}` until the job is done, failed or cancelled (zm-api#191,
+ * #195). There is no cap: the job's status says whether it is still going,
+ * and Generate stays disabled until it is terminal. A box without the job route answers the poll with 404: Generate
+ * then turns disabled with the route in its title.
  */
 export function GenerateVideoModal({ isOpen, ...rest }: GenerateVideoModalProps) {
   if (!isOpen) return null;
@@ -50,7 +47,7 @@ export function GenerateVideoModal({ isOpen, ...rest }: GenerateVideoModalProps)
 }
 
 function GenerateForm({
-  onClose, event, variant = 'modern', pollIntervalMs = 3000, pollTries = 40,
+  onClose, event, variant = 'modern', pollIntervalMs = 3000,
 }: Omit<GenerateVideoModalProps, 'isOpen'>) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -64,14 +61,12 @@ function GenerateForm({
   const [sizeChoice, setSizeChoice] = useState('actual');
   const [transform, setTransform] = useState<'none' | 'greyscale'>('none');
   const [overwrite, setOverwrite] = useState(false);
-  const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const [posting, setPosting] = useState(false);
+  const [postError, setPostError] = useState<string | null>(null);
+  const [jobId, setJobId] = useState<number | null>(null);
   const [showing, setShowing] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const effectiveFormat = format || defaultFormat;
-
-  // Closing the dialog stops the poll.
-  const closed = useRef(false);
-  useEffect(() => () => { closed.current = true; }, []);
 
   const filesQ = useQuery({
     queryKey: ['eventVideos', event.id],
@@ -80,25 +75,43 @@ function GenerateForm({
   const files = filesQ.data ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: ['eventVideos', event.id] });
 
+  // Follow the queued job. Closing the dialog unmounts the query, which stops the poll.
+  const jobQ = useQuery({
+    queryKey: ['mediaJob', jobId],
+    queryFn: () => getMediaJob(jobId!),
+    enabled: jobId != null,
+    staleTime: 0,
+    refetchInterval: (q) =>
+      q.state.error || isJobFinished(q.state.data?.status) ? false : pollIntervalMs,
+  });
+  const job = jobQ.data;
+  const jobRouteMissing = jobQ.error instanceof ApiClientError && jobQ.error.isNotFound;
+  const finished = isJobFinished(job?.status);
+  const following = jobId != null && !jobQ.error && !finished;
+
+  // A finished job (or one the box cannot report on) may have left a new file.
+  const settled = finished || jobRouteMissing;
+  useEffect(() => {
+    if (settled) void qc.invalidateQueries({ queryKey: ['eventVideos', event.id] });
+  }, [settled, qc, event.id]);
+
   const generate = async () => {
-    setStatus({ kind: 'running' });
+    setPosting(true);
+    setPostError(null);
+    setJobId(null);
     try {
-      const before = files;
-      await generateEventVideo(event.id, {
+      const queued = await generateEventVideo(event.id, {
         format: effectiveFormat || null,
         rate,
         ...videoSizeRequest(sizeChoice, event.width, event.height),
         transform,
         overwrite,
       });
-      const made = await waitForGeneratedVideo(event.id, before, {
-        intervalMs: pollIntervalMs, tries: pollTries, isCancelled: () => closed.current,
-      });
-      if (closed.current) return;
-      await refresh();
-      setStatus(made ? { kind: 'done', name: made.name } : { kind: 'timeout' });
+      setJobId(queued.id);
     } catch (err) {
-      if (!closed.current) setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
+      setPostError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPosting(false);
     }
   };
 
@@ -177,22 +190,37 @@ function GenerateForm({
             variant={variant}
             primary
             onClick={() => void generate()}
-            disabled={!ffmpegOn || status.kind === 'running'}
-            title={ffmpegOn ? t('Generate Video') : t('ZM_OPT_FFMPEG is off')}
+            disabled={!ffmpegOn || jobRouteMissing || posting || following}
+            title={
+              !ffmpegOn ? t('ZM_OPT_FFMPEG is off')
+                : jobRouteMissing ? t('This zm-api does not serve {{route}}, so the job cannot be followed', { route: JOB_ROUTE })
+                  : t('Generate Video')
+            }
           >
             {t('Generate Video')}
           </MediaButton>
           <MediaButton variant={variant} onClick={onClose} className="ms-auto">{t('Close')}</MediaButton>
         </div>
 
-        {status.kind === 'running' && <MediaStatus tone="busy">{t('Generating Video')}</MediaStatus>}
-        {status.kind === 'done' && <MediaStatus tone="ok">{t('Export Succeeded')} ({status.name})</MediaStatus>}
-        {status.kind === 'timeout' && (
-          <MediaStatus tone="error">
-            {t('No new video file has appeared yet. It may still be generating, or the job failed; check the list again later.')}
+        {(posting || following) && <MediaStatus tone="busy">{t('Generating Video')}</MediaStatus>}
+        {job?.status === 'done' && (
+          <MediaStatus tone="ok">
+            {t('Export Succeeded')}
+            {job.output && (
+              <> (<a href={fileUrl(job.output)} download={job.output} className="text-accent underline">{job.output}</a>)</>
+            )}
           </MediaStatus>
         )}
-        {status.kind === 'error' && <MediaStatus tone="error">{t('Export Failed')}: {status.message}</MediaStatus>}
+        {(job?.status === 'failed' || job?.status === 'cancelled') && (
+          <MediaStatus tone="error">{t('Export Failed')}: {job.error || (job.status === 'cancelled' ? t('Cancelled') : t('Failed'))}</MediaStatus>
+        )}
+        {jobRouteMissing && (
+          <MediaStatus tone="busy">{t('Video queued. Check the list again later.')}</MediaStatus>
+        )}
+        {jobQ.error && !jobRouteMissing && (
+          <MediaStatus tone="error">{t('Export Failed')}: {jobQ.error.message}</MediaStatus>
+        )}
+        {postError && <MediaStatus tone="error">{t('Export Failed')}: {postError}</MediaStatus>}
 
         <h3 className="font-semibold">{t('Existing Video Files')}</h3>
         {deleteError && <MediaStatus tone="error">{t('Delete failed: {{message}}', { message: deleteError })}</MediaStatus>}
