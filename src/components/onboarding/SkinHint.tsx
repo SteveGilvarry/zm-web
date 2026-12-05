@@ -60,7 +60,7 @@ export function SkinHint() {
               <Link
                 to="/settings"
                 onClick={dismiss}
-                className="text-accent underline-offset-2 hover:underline"
+                className="text-accent underline underline-offset-2"
               >
                 Settings → Appearance
               </Link>
