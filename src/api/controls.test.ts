@@ -114,6 +114,11 @@ describe('summarizeCapabilities', () => {
     expect(summarizeCapabilities(sample)).toMatch(/Presets \(8\)/);
   });
 
+  it('names Iris and White Bal. between Focus and the light tags', () => {
+    const c: Control = { ...sample, can_focus: 1, can_iris: 1, can_white: 1, can_light: 1, has_presets: 0 };
+    expect(summarizeCapabilities(c)).toBe('Pan/Tilt · Zoom · Focus · Iris · White Bal. · Light');
+  });
+
   it('emits just "Pan" when can_pan but not can_tilt', () => {
     const onePan: Control = { ...sample, can_tilt: 0, can_zoom: 0, can_focus: 0, has_presets: 0 };
     expect(summarizeCapabilities(onePan)).toBe('Pan');

@@ -33,6 +33,8 @@ interface ClassicMonitorEditorProps {
   onClose: () => void;
   /** Back (legacy `history.back()`). Defaults to `onClose`. */
   onBack?: () => void;
+  /** Grey Back out (legacy: no referrer, so nothing to go back to). */
+  backDisabled?: boolean;
   onCreated?: (monitor: Monitor) => void;
   /** Legacy `?tab=`: the tab to open on, and where to report a tab change. */
   initialTab?: string;
@@ -77,7 +79,7 @@ export function ClassicMonitorEditor(props: ClassicMonitorEditorProps) {
 }
 
 function ClassicMonitorEditorBody({
-  monitor, seed, onClose, onBack, onCreated, initialTab, onTabChange, onRefresh,
+  monitor, seed, onClose, onBack, backDisabled, onCreated, initialTab, onTabChange, onRefresh,
 }: ClassicMonitorEditorProps & { onRefresh: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -143,6 +145,7 @@ function ClassicMonitorEditorBody({
           <ClassicHeader
             title={title}
             onBack={onBack ?? onClose}
+            backDisabled={backDisabled}
             onRefresh={onRefresh}
             end={canEdit ? (
               <>
