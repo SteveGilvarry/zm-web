@@ -102,7 +102,8 @@ export function useRolePermissions(roleId: number) {
 
   const monitorNameById = useMemo(() => {
     const out = new Map<number, string>();
-    for (const m of monitorsQ.data?.items ?? []) out.set(m.id, m.name);
+    // `monitorIdsToNames` reads `WHERE Deleted=false` (functions.php).
+    for (const m of monitorsQ.data?.items ?? []) if (!isDeleted(m)) out.set(m.id, m.name);
     return out;
   }, [monitorsQ.data]);
 
@@ -174,13 +175,16 @@ export function useRolePermissions(roleId: number) {
     }
     setDraft((d) => {
       const next: Draft = { group: { ...d.group }, monitor: { ...d.monitor } };
-      for (const { write: w } of done) delete next[w.kind][w.targetId];
+      // A row edited again while its write was out keeps the newer edit.
+      for (const { write: w } of done) {
+        if (next[w.kind][w.targetId] === w.permission) delete next[w.kind][w.targetId];
+      }
       return next;
     });
     return { failed, failedLabels: failed.map(labelFor) };
   };
 
-  const isError = monitorsQ.isError || monPermsQ.isError || (showGroups && (groupsQ.isError || grpPermsQ.isError));
+  const isError = monitorsQ.isError || monPermsQ.isError || (showGroups && (groupsQ.isError || groupMonitorsQ.isError || grpPermsQ.isError));
 
   return {
     showGroups,

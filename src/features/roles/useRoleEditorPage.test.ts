@@ -273,6 +273,19 @@ describe('useRoleEditorPage permission tables', () => {
     expect(writes()[0]).toEqual({ method: 'PUT', path: '/roles/9/groups-permissions/3', body: { permission: 'View' } });
   });
 
+  it('a stored Inherit row, as legacy writes them, shows Inherit and is left alone', async () => {
+    signIn();
+    seed();
+    tables.get('3/monitors-permissions')!.set(12, row(3, 12, 'Inherit'));
+    const { result } = await loaded();
+    expect(result.current.perms.monitorRows.find((r) => r.id === 12)?.value).toBe('Inherit');
+    act(() => result.current.perms.setMonitorLevel(12, 'Inherit'));
+    expect(result.current.perms.hasChanges).toBe(false);
+    act(() => result.current.save());
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expect(writes()).toEqual([]);
+  });
+
   it('a DELETE that finds no row counts as done', async () => {
     signIn();
     seed({ deleteStatus: 404 });

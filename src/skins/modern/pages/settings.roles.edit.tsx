@@ -155,7 +155,7 @@ function RolePermissionTables({ perms: p }: { perms: Perms }) {
           {notice ? (
             <p className="text-sm text-fg-dim">{notice}</p>
           ) : groupRows.length === 0 ? (
-            <p className="text-sm text-fg-dim">{t('No groups')}</p>
+            <p className="text-sm text-fg-dim">{t('No groups defined.')}</p>
           ) : (
             <div className="max-h-96 overflow-auto rounded border border-border-subtle">
               <PermissionMatrix

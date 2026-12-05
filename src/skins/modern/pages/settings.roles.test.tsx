@@ -189,7 +189,7 @@ describe('modern Settings → Roles', () => {
     );
     const { default: Page } = await import('./settings.roles.edit');
     renderWithProviders(<Page roleId={0} />);
-    expect(await screen.findByText('No groups')).toBeInTheDocument();
+    expect(await screen.findByText('No groups defined.')).toBeInTheDocument();
     expect(screen.getByText('No monitors.')).toBeInTheDocument();
   });
 });
