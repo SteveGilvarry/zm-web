@@ -98,6 +98,19 @@ describe('Storage page', () => {
     expect(bars[1]).toHaveAccessibleName('Archive disk usage');
   });
 
+  it('states each area\'s free space in a Free column (#8221)', async () => {
+    seedStorage(0, [
+      makeStorageArea({ id: 1, name: 'Default' }, { total: 250 * GIB, usedPercent: 64.4 }),
+      makeStorage({ id: 2, name: 'Archive', path: '/mnt/archive', filesystem: null }),
+    ]);
+    renderWithProviders(<StoragePage />);
+    const archive = (await screen.findByText('Archive')).closest('tr')!;
+    const dflt = screen.getByText('Default').closest('tr')!;
+    expect(screen.getByRole('columnheader', { name: 'Free' })).toBeInTheDocument();
+    expect(within(dflt).getByTestId('storage-free')).toHaveTextContent('89.0 GB');
+    expect(within(archive).getByTestId('storage-free')).toHaveTextContent('\u2014');
+  });
+
   it('shows an em dash and no bar when zm-api has no filesystem figures', async () => {
     seedStorage(0, [makeStorage({ filesystem: null })]);
     renderWithProviders(<StoragePage />);

@@ -23,6 +23,8 @@ export interface StatusReading {
   title?: string;
   /** A state mark rendered before the value — a recording dot, say. */
   mark?: ReactNode;
+  /** Quieter text after the value, such as the free space beside a disk percentage. */
+  detail?: string;
 }
 
 interface ConsoleStatusLineProps {
@@ -109,6 +111,7 @@ export function ConsoleStatusLine({
             <span className={clsx('font-mono tabular-nums', toneClass[r.tone ?? 'normal'])}>
               {r.value}
             </span>
+            {r.detail && <span className="text-fg-dim">{r.detail}</span>}
           </span>
         ))}
 

@@ -364,9 +364,11 @@ describe('Console — live session badges', () => {
 
     const disk = await expectReading('Disk', '96%');
     expect(disk).toHaveClass('text-warn');
+    // The fullest area's free space sits beside its percentage (#8221).
+    expect(within(disk.parentElement!).getByText('4.0 GB free')).toBeInTheDocument();
     expect(disk.parentElement).toHaveAttribute(
       'title',
-      'Default: 79% (158.00GB of 200.00GB 60.00GB used by events)\nArchive: 96% (96.00GB of 100.00GB 10.00GB used by events)',
+      'Default: 79%, 42.00GB free (158.00GB of 200.00GB 60.00GB used by events)\nArchive: 96%, 4.00GB free (96.00GB of 100.00GB 10.00GB used by events)',
     );
 
     const line = await disclose(/, System detail$/);

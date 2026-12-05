@@ -11,6 +11,7 @@ import { ConsoleStatusLine, type StatusReading } from '../components/ConsoleStat
 import { storageTone, type StorageArea } from '@/features/storage/useStorageAreas';
 import type { SystemStats } from '@/api/system';
 import { storageUsageTitle } from '@/features/storage/storageUsage';
+import { formatBytes, humanFilesize } from '@/lib/format';
 import { ActivityRail } from '../components/ActivityRail';
 import { MonitorThumbnail } from '@/components/console/MonitorThumbnail';
 import { EventsFeed } from '@/components/console/EventsFeed';
@@ -181,12 +182,15 @@ function diskReading(
       : { label: t('Disk'), value: `${pct.toFixed(0)}%`, tone: storageTone(pct) };
   }
   const fullest = measured.reduce((a, b) => (b.usage.percent > a.usage.percent ? b : a));
+  const free = (a: StorageArea) => humanFilesize(a.usage.freeBytes);
   return {
     label: t('Disk'),
     value: `${fullest.usage.percent}%`,
+    // Legacy 1.39.59 states free space beside the percentage (#8221).
+    detail: t('{{size}} free', { size: formatBytes(fullest.usage.freeBytes) }),
     tone: fullest.tone,
     title: measured
-      .map((a) => `${a.storage.name}: ${a.usage.percent}% (${storageUsageTitle(a.usage, t)})`)
+      .map((a) => `${a.storage.name}: ${t('{{percent}}%, {{size}} free', { percent: a.usage.percent, size: free(a) })} (${storageUsageTitle(a.usage, t)})`)
       .join('\n'),
   };
 }

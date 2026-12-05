@@ -103,6 +103,7 @@ export default function SettingsStoragePage() {
                       <th className={th}>{t('Scheme')}</th>
                       <th className={th}>{t('Server')}</th>
                       <th className={th}>{t('Disk space')}</th>
+                      <th className={th}>{t('Free')}</th>
                       <th className={th}>{t('Enabled')}</th>
                       <th className={th}>{t('Events')}</th>
                       <th className={clsx(th, 'text-end')}>{t('Actions')}</th>
@@ -143,6 +144,9 @@ export default function SettingsStoragePage() {
                               </div>
                             </div>
                           )}
+                        </td>
+                        <td className="px-4 py-2 font-mono tabular-nums text-xs text-fg-muted whitespace-nowrap" data-testid="storage-free">
+                          {usage.freeBytes == null ? <span className="text-fg-dim">&mdash;</span> : formatBytes(usage.freeBytes)}
                         </td>
                         <td className="px-4 py-2">
                           <button

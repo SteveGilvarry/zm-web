@@ -27,6 +27,12 @@ export interface StorageUsage {
   percent: number;
   /** `_options_storage.php` truncates with `intval`; null without a total. */
   percentTruncated: number | null;
+  /**
+   * Free space as 1.39.59 prints it (#8221): `max(0, total - used)`, which
+   * is `available_bytes` for a mounted area. Null without a total, where
+   * legacy prints no free figure at all.
+   */
+  freeBytes: number | null;
 }
 
 export function storageUsage(storage: Pick<ZmStorage, 'type' | 'disk_space' | 'filesystem'>): StorageUsage {
@@ -44,6 +50,7 @@ export function storageUsage(storage: Pick<ZmStorage, 'type' | 'disk_space' | 'f
     measured: ratio != null,
     percent: ratio == null ? 0 : Math.round(ratio),
     percentTruncated: ratio == null ? null : Math.trunc(ratio),
+    freeBytes: ratio == null ? null : Math.max(0, totalBytes - usedBytes),
   };
 }
 
