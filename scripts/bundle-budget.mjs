@@ -21,6 +21,15 @@ const BUDGET_JS = 200 * 1024;
 const BUDGET_CSS = 18 * 1024;
 
 const html = readFileSync(join(DIST, 'index.html'), 'utf8');
+
+// Deployments send `script-src 'self'`, which refuses inline scripts. One
+// that reaches dist/ is silently dropped by the browser.
+const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>/g)].map((m) => m[0]);
+if (inline.length) {
+  console.error(`bundle-budget: dist/index.html has an inline script the Content-Security-Policy will block: ${inline.join(' ')}`);
+  process.exit(1);
+}
+
 const assets = (re) => [...html.matchAll(re)].map((m) => m[1]).filter((h) => h.startsWith('/assets/'));
 
 const js = new Set([
