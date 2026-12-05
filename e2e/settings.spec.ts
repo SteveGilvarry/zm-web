@@ -5,7 +5,7 @@ import { formatBytes, humanFilesize } from '../src/lib/format';
 
 /**
  * The admin pages under `/settings`, in both skins: options, users, servers,
- * storage, run state and PTZ control profiles.
+ * storage, run state, PTZ control profiles and scheduled tasks.
  *
  * These are the mutation-heavy routes, so anything that writes creates its
  * own `e2e-probe-*` row and removes it again. Nothing here applies a run
@@ -508,6 +508,63 @@ test.describe('Settings — menu', () => {
     expect((await reset).status()).toBe(200);
     await expect(page.getByRole('checkbox', { name: 'Enable Console' })).toBeChecked();
   });
+});
+
+test.describe('Settings — scheduled tasks', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  for (const skin of SKINS) {
+    test(`${skin}: scheduled tasks add, edit and delete @route:settings.cron`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      const name = `e2e-probe-${testInfo.project.name}-${skin}-${Date.now()}`;
+      const isCron = (r: { url(): string }) => new URL(r.url()).pathname === '/api/v3/cron-jobs';
+      const listed = page.waitForResponse((r) => isCron(r) && r.request().method() === 'GET');
+      await gotoSkin(page, '/settings/cron', skin);
+      await listed;
+
+      await page.getByRole('button', { name: 'Add a scheduled task' }).click();
+      const add = page.getByRole('dialog', { name: 'Add a scheduled task' });
+      await add.getByLabel('Name', { exact: true }).fill(name);
+      await add.getByLabel('Command', { exact: true }).fill('/bin/true');
+      // Saved disabled, so the crontab never runs it.
+      await add.getByLabel('Enabled', { exact: true }).uncheck();
+      const created = page.waitForResponse((r) => isCron(r) && r.request().method() === 'POST');
+      await add.getByRole('button', { name: 'Save' }).click();
+      const resp = await created;
+      expect(resp.status()).toBe(201);
+      const id = ((await resp.json()) as { job: { id: number } }).job.id;
+
+      try {
+        const row = page.getByRole('row', { name: new RegExp(name) });
+        await expect(row).toContainText('Every day at 03:00');
+
+        await page.getByRole('button', { name: skin === 'classic' ? name : `Edit ${name}`, exact: true }).click();
+        const edit = page.getByRole('dialog', { name: `Edit scheduled task - ${name}` });
+        await edit.getByLabel('Frequency').selectOption('weekdays');
+        await edit.getByLabel('Time').fill('04:15');
+        const patched = page.waitForResponse(
+          (r) => new URL(r.url()).pathname === `/api/v3/cron-jobs/${id}` && r.request().method() === 'PATCH',
+        );
+        await edit.getByRole('button', { name: 'Save' }).click();
+        const patchResp = await patched;
+        expect(((await patchResp.json()) as { job: { schedule: string } }).job.schedule).toBe('15 4 * * 1-5');
+        await expect(row).toContainText('Every weekday (Mon-Fri) at 04:15');
+
+        await page.getByRole('checkbox', { name: `${skin === 'classic' ? 'Mark' : 'Select'} ${name}` }).check();
+        await page.getByRole('button', { name: skin === 'classic' ? 'Delete' : 'Delete 1 selected', exact: true }).click();
+        const confirm = page.getByRole('dialog', { name: 'Delete Confirmation' });
+        const deleted = page.waitForResponse(
+          (r) => new URL(r.url()).pathname === `/api/v3/cron-jobs/${id}` && r.request().method() === 'DELETE',
+        );
+        await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+        expect((await deleted).status()).toBe(200);
+        await expect(page.getByRole('row', { name: new RegExp(name) })).toHaveCount(0);
+      } finally {
+        await apiFetch(page, `/api/v3/cron-jobs/${id}`, { method: 'DELETE' });
+      }
+    });
+  }
 });
 
 test.describe('Settings — privacy', () => {

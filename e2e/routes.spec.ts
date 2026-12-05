@@ -98,6 +98,7 @@ const ANCHORS: Record<PageKey, Anchor> = {
     skin === 'classic'
       ? p.getByRole('combobox', { name: /privacy/i })
       : p.getByRole('button', { name: /^accept$/i }),
+  'settings.cron': (p) => p.getByRole('button', { name: 'Add a scheduled task' }),
 };
 
 test.describe('Route happy paths', () => {

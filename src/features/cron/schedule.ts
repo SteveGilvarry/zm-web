@@ -127,3 +127,15 @@ export function describeSchedule(t: TFunction, spec: string): string {
     time: partsTime(parts),
   });
 }
+
+/**
+ * Legacy `cronCommandIsValid`: one line, every `%` written `\%`, and no lone
+ * trailing backslash (it would escape the space before ZoneMinder's marker).
+ */
+export function isValidCronCommand(command: string): boolean {
+  const c = command.trim();
+  if (c === '' || /[\r\n]/.test(c)) return false;
+  if (c.replaceAll('\\\\', '').replaceAll('\\%', '').includes('%')) return false;
+  const trailing = /\\*$/.exec(c)![0].length;
+  return trailing % 2 === 0;
+}

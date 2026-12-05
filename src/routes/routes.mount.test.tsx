@@ -67,6 +67,7 @@ const ROUTES: Array<{ id: string; path: string; heading: RegExp; anonymous?: tru
   { id: '/settings/roles_/$roleId', path: '/settings/roles/0', heading: /^New Role$/ },
   { id: '/settings/encoder-templates', path: '/settings/encoder-templates', heading: /^Encoder Templates$/ },
   { id: '/settings/menu', path: '/settings/menu', heading: /^Menu$/ },
+  { id: '/settings/cron', path: '/settings/cron', heading: /^Scheduled Tasks$/ },
   { id: '/settings/privacy', path: '/settings/privacy', heading: /^Privacy$/ },
 ];
 

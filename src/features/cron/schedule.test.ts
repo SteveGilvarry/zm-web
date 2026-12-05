@@ -6,6 +6,7 @@ import {
   cronToParts,
   describeSchedule,
   frequencyLabel,
+  isValidCronCommand,
   isValidCronSpec,
 } from './schedule';
 
@@ -91,5 +92,20 @@ describe('describeSchedule', () => {
       'day', 'weekday (Mon-Fri)', 'weekend day (Sat & Sun)', 'Monday', 'Tuesday', 'Wednesday',
       'Thursday', 'Friday', 'Saturday', 'Sunday',
     ]);
+  });
+});
+
+describe('isValidCronCommand', () => {
+  it('accepts a one-line command with escaped percents', () => {
+    expect(isValidCronCommand('/usr/bin/zmaudit.pl')).toBe(true);
+    expect(isValidCronCommand('date +\\%F')).toBe(true);
+    expect(isValidCronCommand('echo a\\\\')).toBe(true);
+  });
+
+  it('refuses what legacy refuses', () => {
+    expect(isValidCronCommand('   ')).toBe(false);
+    expect(isValidCronCommand('a\nb')).toBe(false);
+    expect(isValidCronCommand('date +%F')).toBe(false);
+    expect(isValidCronCommand('echo a\\')).toBe(false);
   });
 });

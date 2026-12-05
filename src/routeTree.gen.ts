@@ -26,6 +26,7 @@ import { Route as ReportsIndexRouteImport } from './routes/reports/index'
 import { Route as ReportsReportIdRouteImport } from './routes/reports/$reportId'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsApiTokensRouteImport } from './routes/settings/api-tokens'
+import { Route as SettingsCronRouteImport } from './routes/settings/cron'
 import { Route as SettingsEncoderTemplatesRouteImport } from './routes/settings/encoder-templates'
 import { Route as SettingsMenuRouteImport } from './routes/settings/menu'
 import { Route as SettingsPrivacyRouteImport } from './routes/settings/privacy'
@@ -130,6 +131,11 @@ const SettingsApiTokensRoute = SettingsApiTokensRouteImport.update({
   path: '/settings/api-tokens',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsCronRoute = SettingsCronRouteImport.update({
+  id: '/settings/cron',
+  path: '/settings/cron',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsEncoderTemplatesRoute =
   SettingsEncoderTemplatesRouteImport.update({
     id: '/settings/encoder-templates',
@@ -230,6 +236,7 @@ export interface FileRoutesByFullPath {
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
   '/settings/api-tokens': typeof SettingsApiTokensRoute
+  '/settings/cron': typeof SettingsCronRoute
   '/settings/encoder-templates': typeof SettingsEncoderTemplatesRoute
   '/settings/menu': typeof SettingsMenuRoute
   '/settings/privacy': typeof SettingsPrivacyRoute
@@ -267,6 +274,7 @@ export interface FileRoutesByTo {
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
   '/settings/api-tokens': typeof SettingsApiTokensRoute
+  '/settings/cron': typeof SettingsCronRoute
   '/settings/encoder-templates': typeof SettingsEncoderTemplatesRoute
   '/settings/menu': typeof SettingsMenuRoute
   '/settings/privacy': typeof SettingsPrivacyRoute
@@ -305,6 +313,7 @@ export interface FileRoutesById {
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
   '/settings/api-tokens': typeof SettingsApiTokensRoute
+  '/settings/cron': typeof SettingsCronRoute
   '/settings/encoder-templates': typeof SettingsEncoderTemplatesRoute
   '/settings/menu': typeof SettingsMenuRoute
   '/settings/privacy': typeof SettingsPrivacyRoute
@@ -344,6 +353,7 @@ export interface FileRouteTypes {
     | '/monitors/$monitorId'
     | '/reports/$reportId'
     | '/settings/api-tokens'
+    | '/settings/cron'
     | '/settings/encoder-templates'
     | '/settings/menu'
     | '/settings/privacy'
@@ -381,6 +391,7 @@ export interface FileRouteTypes {
     | '/monitors/$monitorId'
     | '/reports/$reportId'
     | '/settings/api-tokens'
+    | '/settings/cron'
     | '/settings/encoder-templates'
     | '/settings/menu'
     | '/settings/privacy'
@@ -418,6 +429,7 @@ export interface FileRouteTypes {
     | '/monitors/$monitorId'
     | '/reports/$reportId'
     | '/settings/api-tokens'
+    | '/settings/cron'
     | '/settings/encoder-templates'
     | '/settings/menu'
     | '/settings/privacy'
@@ -456,6 +468,7 @@ export interface RootRouteChildren {
   MonitorsMonitorIdRoute: typeof MonitorsMonitorIdRoute
   ReportsReportIdRoute: typeof ReportsReportIdRoute
   SettingsApiTokensRoute: typeof SettingsApiTokensRoute
+  SettingsCronRoute: typeof SettingsCronRoute
   SettingsEncoderTemplatesRoute: typeof SettingsEncoderTemplatesRoute
   SettingsMenuRoute: typeof SettingsMenuRoute
   SettingsPrivacyRoute: typeof SettingsPrivacyRoute
@@ -608,6 +621,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsApiTokensRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/cron': {
+      id: '/settings/cron'
+      path: '/settings/cron'
+      fullPath: '/settings/cron'
+      preLoaderRoute: typeof SettingsCronRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/encoder-templates': {
       id: '/settings/encoder-templates'
       path: '/settings/encoder-templates'
@@ -744,6 +764,7 @@ const rootRouteChildren: RootRouteChildren = {
   MonitorsMonitorIdRoute: MonitorsMonitorIdRoute,
   ReportsReportIdRoute: ReportsReportIdRoute,
   SettingsApiTokensRoute: SettingsApiTokensRoute,
+  SettingsCronRoute: SettingsCronRoute,
   SettingsEncoderTemplatesRoute: SettingsEncoderTemplatesRoute,
   SettingsMenuRoute: SettingsMenuRoute,
   SettingsPrivacyRoute: SettingsPrivacyRoute,

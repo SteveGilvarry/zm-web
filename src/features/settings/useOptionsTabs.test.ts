@@ -57,7 +57,7 @@ describe('useOptionsTabs', () => {
 
     expect(result.current.map((tab) => tab.key)).toEqual([
       'display', 'system', 'api', 'servers', 'storage', 'web', 'users', 'roles', 'groups', 'control',
-      'encoderTemplates', 'privacy', 'menu', 'ai_datasets', 'ai_models', 'ai_classes', 'state',
+      'encoderTemplates', 'privacy', 'menu', 'cron', 'ai_datasets', 'ai_models', 'ai_classes', 'state',
     ]);
     expect(result.current.find((tab) => tab.key === 'system'))
       .toEqual({ kind: 'category', key: 'system', category: 'system' });
@@ -94,7 +94,7 @@ describe('useOptionsTabs', () => {
 
     expect(result.current.map((tab) => tab.key)).toEqual([
       'display', 'api', 'servers', 'storage', 'users', 'roles', 'groups', 'control',
-      'encoderTemplates', 'privacy', 'menu', 'ai_datasets', 'ai_models', 'ai_classes', 'state',
+      'encoderTemplates', 'privacy', 'menu', 'cron', 'ai_datasets', 'ai_models', 'ai_classes', 'state',
     ]);
   });
 

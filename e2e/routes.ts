@@ -57,6 +57,7 @@ export const ROUTES: readonly RouteEntry[] = [
   { key: 'settings.encoderTemplates', path: '/settings/encoder-templates', auth: true },
   { key: 'settings.menu', path: '/settings/menu', auth: true },
   { key: 'settings.privacy', path: '/settings/privacy', auth: true },
+  { key: 'settings.cron', path: '/settings/cron', auth: true },
   // Three URLs, one page key: /settings/ai/{datasets,models,classes}. The
   // sweeps take the tab the nav opens on.
   { key: 'settings.ai', path: '/settings/ai/datasets', auth: true },

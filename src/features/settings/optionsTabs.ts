@@ -54,8 +54,9 @@ export type OptionsTab =
  *
  * `api` is a page, not a config category: legacy's API tab is
  * `_options_api.php`, the per-user token table. The AI tabs are pages for
- * the same reason (`_options_ai_*.php`). Run State is ours; legacy keeps
- * it in a navbar modal.
+ * the same reason (`_options_ai_*.php`), and Scheduled Tasks is
+ * `views/cron.php`, where its tab redirects. Run State is ours; legacy
+ * keeps it in a navbar modal.
  */
 const LEGACY_ORDER: ReadonlyArray<
   | { key: string; category: string }
@@ -85,6 +86,7 @@ const LEGACY_ORDER: ReadonlyArray<
   { key: 'telemetry', category: 'telemetry' },
   { key: 'version', category: 'version' },
   { key: 'menu', to: '/settings/menu' },
+  { key: 'cron', to: '/settings/cron' },
   { key: 'ai_datasets', to: '/settings/ai/datasets' },
   { key: 'ai_models', to: '/settings/ai/models' },
   { key: 'ai_classes', to: '/settings/ai/classes' },
@@ -162,6 +164,7 @@ export function optionsTabLabel(t: TFunction, key: string): string {
     case 'encoderTemplates': return t('Encoder Templates');
     case 'privacy': return t('Privacy');
     case 'menu': return t('Menu');
+    case 'cron': return t('Scheduled Tasks');
     case 'ai_datasets': return t('AI Datasets');
     case 'ai_models': return t('AI Models');
     case 'ai_classes': return t('AI Classes');

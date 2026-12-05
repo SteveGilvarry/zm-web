@@ -29,7 +29,7 @@ describe('buildOptionsTabs', () => {
     expect(keys).toEqual([
       'display', 'system', 'auth', 'config', 'api', 'servers', 'storage', 'web', 'images',
       'logging', 'network', 'mail', 'upload', 'x10', 'users', 'roles', 'groups', 'control',
-      'encoderTemplates', 'privacy', 'mqtt', 'telemetry', 'version', 'menu',
+      'encoderTemplates', 'privacy', 'mqtt', 'telemetry', 'version', 'menu', 'cron',
       'ai_datasets', 'ai_models', 'ai_classes', 'state',
     ]);
   });

@@ -58,7 +58,8 @@ export type PageKey =
   | 'settings.roles.edit'
   | 'settings.encoderTemplates'
   | 'settings.menu'
-  | 'settings.privacy';
+  | 'settings.privacy'
+  | 'settings.cron';
 
 /** Props a route passes into a page. Pages without params take `{}`. */
 export interface PagePropsMap {
@@ -102,6 +103,7 @@ export interface PagePropsMap {
    * `ZM_SHOW_PRIVACY` is on. `page`: opened from the Options rail.
    */
   'settings.privacy': { variant: 'gate' | 'page' };
+  'settings.cron': Record<never, never>;
 }
 
 export type PageComponent<K extends PageKey> = ComponentType<PagePropsMap[K]>;

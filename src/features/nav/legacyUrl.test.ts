@@ -97,6 +97,8 @@ describe('mapLegacyUrl', () => {
     expect(map('?view=options&tab=roles')).toEqual({ to: '/settings/roles', search: {} });
     expect(map('?view=options&tab=encoderTemplates')).toEqual({ to: '/settings/encoder-templates', search: {} });
     expect(map('?view=options&tab=menu')).toEqual({ to: '/settings/menu', search: {} });
+    expect(map('?view=options&tab=cron')).toEqual({ to: '/settings/cron', search: {} });
+    expect(map('?view=cron')).toEqual({ to: '/settings/cron', search: {} });
     expect(map('?view=options&tab=mqtt')).toEqual({ to: '/settings', search: { tab: 'mqtt' } });
     expect(map('?view=state')).toEqual({ to: '/settings/state', search: {} });
     expect(map('?view=user&uid=7')).toEqual({ to: '/settings/users', search: { uid: 7 } });

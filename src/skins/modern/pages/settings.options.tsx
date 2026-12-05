@@ -1,4 +1,5 @@
 import { clsx } from 'clsx';
+import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import {
   Search,
@@ -13,6 +14,7 @@ import {
   Loader2,
   Layers,
   Save,
+  CalendarClock,
 } from 'lucide-react';
 
 import { AppShell } from '@/skins/AppShell';
@@ -180,6 +182,16 @@ export default function SettingsOptionsPage() {
                       </span>
                     </button>
                   ))}
+
+                  <div className="mx-3 my-1 border-t border-border-subtle" />
+
+                  {/* Legacy's Options rail carries Scheduled Tasks among the config tabs. */}
+                  <Link to="/settings/cron" className={railItem(false)}>
+                    <span className="flex items-center gap-2 truncate">
+                      <CalendarClock size={13} className="flex-shrink-0" aria-hidden />
+                      {t('Scheduled Tasks')}
+                    </span>
+                  </Link>
                 </div>
               </div>
 
