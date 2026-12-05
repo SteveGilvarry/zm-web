@@ -47,3 +47,17 @@ export function wsBase(apiBase: string = API_BASE): string {
   const path = apiBase.startsWith('/') ? apiBase : `/${apiBase}`;
   return `${scheme}//${window.location.host}${path}`;
 }
+
+/**
+ * Read and drop a response body the caller has no use for.
+ *
+ * zm-api answers its JSON API with `Cache-Control: no-store` (zm-api
+ * ce10c31). Chrome does not finish loading a no-store response until the
+ * page reads its body, so one dropped after checking `ok` or the status
+ * stays in flight for the life of the page, and nothing that waits for the
+ * network to go quiet ever sees it do so. Call this on every response that
+ * is not otherwise read.
+ */
+export async function discardBody(response: Response): Promise<void> {
+  await response.text().catch(() => undefined);
+}

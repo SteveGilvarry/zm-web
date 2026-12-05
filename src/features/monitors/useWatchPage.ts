@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
 import { getMonitor, getAllMonitors, updateMonitor, getLiveStats, controlMonitorAlarm, getMonitorSnapshotUrl } from '@/api/monitors';
 import { getAuthToken } from '@/api/client';
+import { discardBody } from '@/api/base';
 import { getEvents } from '@/api/events';
 import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/components/common/toastStore';
@@ -593,7 +594,10 @@ export function useWatchPage(monitorId: number): WatchPageState {
       const res = await fetch(getMonitorSnapshotUrl(id), {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
-      if (!res.ok) throw new Error(t('Snapshot unavailable ({{status}})', { status: res.status }));
+      if (!res.ok) {
+        await discardBody(res);
+        throw new Error(t('Snapshot unavailable ({{status}})', { status: res.status }));
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

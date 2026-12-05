@@ -2,7 +2,7 @@ import type { LoginRequest, TokenResponse } from '@/types';
 import { useAuthStore } from '@/stores/auth';
 import i18next from '@/i18n';
 
-import { API_BASE } from '@/api/base';
+import { API_BASE, discardBody } from '@/api/base';
 
 export async function login(credentials: LoginRequest): Promise<TokenResponse> {
   const response = await fetch(`${API_BASE}/auth/login`, {
@@ -28,10 +28,11 @@ export async function login(credentials: LoginRequest): Promise<TokenResponse> {
 export async function logout(token?: string): Promise<void> {
   const bearer = token ?? useAuthStore.getState().accessToken;
   if (!bearer) return;
-  await fetch(`${API_BASE}/auth/logout`, {
+  const response = await fetch(`${API_BASE}/auth/logout`, {
     method: 'GET',
     headers: { Authorization: `Bearer ${bearer}` },
   });
+  await discardBody(response);
 }
 
 export async function refreshToken(refreshToken: string): Promise<TokenResponse> {
@@ -46,6 +47,7 @@ export async function refreshToken(refreshToken: string): Promise<TokenResponse>
   });
 
   if (!response.ok) {
+    await discardBody(response);
     throw new Error(i18next.t('Token refresh failed'));
   }
 

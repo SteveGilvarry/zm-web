@@ -1,9 +1,8 @@
 import { WifiOff, Menu } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { API_BASE } from '@/api/base';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getVersion } from '@/api/system';
+import { getHealthCheck, getVersion } from '@/api/system';
 import { useAuthStore } from '@/stores/auth';
 import { SystemRunningToggle } from '@/components/system/SystemRunningToggle';
 import { RequirePerm } from '@/features/auth/RequirePerm';
@@ -40,12 +39,14 @@ export function Header({ title, onMenu, menuOpen = false }: HeaderProps) {
     return () => clearInterval(timer);
   }, []);
 
-  // Connectivity check against the API health endpoint
+  // Connectivity check against the API health endpoint. Through the API
+  // client, not a bare fetch: it reads the body, which a no-store response
+  // needs before Chrome counts it as finished (see discardBody).
   useEffect(() => {
     const checkConnection = async () => {
       try {
-        const response = await fetch(`${API_BASE}/server/health_check`, { method: 'GET' });
-        setIsConnected(response.ok);
+        await getHealthCheck();
+        setIsConnected(true);
       } catch {
         setIsConnected(false);
       }
