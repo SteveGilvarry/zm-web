@@ -55,3 +55,38 @@ export function summarizeLogs(
   return { errors, warnings, info, debug };
 }
 
+
+/**
+ * The components a monitor's daemons log as. Legacy's Monitor filter
+ * (`ajax/log.php:248-272`, #8230) matches exactly these four; zm-api has no
+ * monitor id on a log row, so the same list goes out as `component`.
+ */
+export function monitorLogComponents(monitorId: number): string[] {
+  return ['zmc_m', 'zma_m', 'zms_m', 'zmtrack_m'].map((prefix) => `${prefix}${monitorId}`);
+}
+
+/**
+ * The `component` the API gets for the Component picks and the Monitor
+ * filter together. Legacy ANDs the two, so with both set only the picked
+ * components that belong to the monitor survive. Undefined means no filter;
+ * null means the two exclude each other and nothing can match.
+ */
+export function logComponentParam(
+  components: readonly string[],
+  monitorId: number | undefined,
+): string | undefined | null {
+  if (monitorId === undefined) return components.length ? components.join(',') : undefined;
+  const daemons = monitorLogComponents(monitorId);
+  if (!components.length) return daemons.join(',');
+  const both = components.filter((c) => daemons.includes(c));
+  return both.length ? both.join(',') : null;
+}
+
+/**
+ * The monitor a daemon component belongs to (`zmc_m4` is monitor 4), the
+ * pattern legacy links (`ajax/log.php:491`, #8223). Undefined otherwise.
+ */
+export function componentMonitorId(component: string): number | undefined {
+  const m = /^(?:zmc|zma|zms|zmtrack)_m(\d+)$/.exec(component);
+  return m ? Number(m[1]) : undefined;
+}

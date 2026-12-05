@@ -324,13 +324,14 @@ describe('LogsPage (modern) — sort and clear', () => {
 });
 
 describe('LogsPage (modern) — filters', () => {
-  it('round-trips the component picker through the URL and the request', async () => {
+  it('round-trips the component picker through the URL and the request, taking two values', async () => {
     const seen: Array<string | null> = [];
     server.use(
       http.get('/api/v3/logs', ({ request }) => {
         const component = new URL(request.url).searchParams.get('component');
         seen.push(component);
-        const rows = component ? db.logs.filter((l) => l.component === component) : db.logs;
+        const picked = component?.split(',') ?? [];
+        const rows = picked.length ? db.logs.filter((l) => picked.includes(l.component)) : db.logs;
         return HttpResponse.json(paginated(rows, { total: rows.length }));
       }),
     );
@@ -338,7 +339,8 @@ describe('LogsPage (modern) — filters', () => {
     const { router } = renderRoute('/logs');
     await findTable();
 
-    await user.selectOptions(screen.getByLabelText('Component filter'), 'zma_m1');
+    await user.click(screen.getByRole('button', { name: /^Components/ }));
+    await user.click(await screen.findByRole('checkbox', { name: 'zma_m1' }));
 
     await waitFor(() => {
       expect(router.state.location.search).toMatchObject({ component: 'zma_m1' });
@@ -348,12 +350,54 @@ describe('LogsPage (modern) — filters', () => {
       expect(screen.queryByText('Starting capture')).not.toBeInTheDocument();
     });
     expect(screen.getByText('Shared data size conflict')).toBeInTheDocument();
+
+    // Legacy's Component is a multi-select: a second pick adds to the first.
+    await user.click(screen.getByRole('checkbox', { name: 'zmc_m1' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ component: 'zma_m1,zmc_m1' });
+    });
+    await waitFor(() => expect(seen).toContain('zma_m1,zmc_m1'));
+    expect(await screen.findByText('Starting capture')).toBeInTheDocument();
+
+    // All components empties the pick.
+    await user.click(screen.getByRole('button', { name: 'All components' }));
+    await waitFor(() => expect(router.state.location.search).not.toHaveProperty('component'));
   });
 
   it('reflects ?component= from the URL on the picker', async () => {
+    const user = userEvent.setup();
     renderRoute('/logs?component=zmc_m1');
     await findTable();
-    expect(screen.getByLabelText('Component filter')).toHaveValue('zmc_m1');
+    const button = screen.getByRole('button', { name: /^Components/ });
+    expect(button).toHaveTextContent('1');
+    await user.click(button);
+    expect(await screen.findByRole('checkbox', { name: 'zmc_m1' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'zma_m1' })).not.toBeChecked();
+  });
+
+  it('filters by monitor, sending the monitor\'s daemons as components', async () => {
+    const seen: Array<string | null> = [];
+    server.use(
+      http.get('/api/v3/logs', ({ request }) => {
+        seen.push(new URL(request.url).searchParams.get('component'));
+        return HttpResponse.json(paginated(db.logs, { total: db.logs.length }));
+      }),
+    );
+    const user = userEvent.setup();
+    const { router } = renderRoute('/logs');
+    await findTable();
+    const monitor = screen.getByRole('combobox', { name: 'Monitor filter' }) as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(monitor.options, (o) => o.textContent))
+      .toEqual(['All monitors', 'Driveway', 'Front Door']));
+    await user.selectOptions(monitor, 'Front Door');
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ monitor_id: 1 }));
+    await waitFor(() => expect(seen).toContain('zmc_m1,zma_m1,zms_m1,zmtrack_m1'));
+  });
+
+  it('links a daemon component to its monitor', async () => {
+    renderRoute('/logs');
+    await findTable();
+    expect(await screen.findByRole('link', { name: 'zmc_m1' })).toHaveAttribute('href', '/monitors/1');
   });
 
   it('commits the message search to ?q= on Enter and narrows the rows', async () => {
@@ -777,11 +821,13 @@ describe('LogsPage (modern) — zm-api#142', () => {
     server.use(
       http.get('/api/v3/logs/components', () => HttpResponse.json(['web_php', 'zma_m1', 'zmc_m1', 'zmpkg'])),
     );
+    const user = userEvent.setup();
     renderRoute('/logs');
     await findTable();
-    const select = screen.getByLabelText('Component filter') as HTMLSelectElement;
-    await waitFor(() => expect(Array.from(select.options, (o) => o.value))
-      .toEqual(['', 'web_php', 'zma_m1', 'zmc_m1', 'zmpkg']));
+    await user.click(screen.getByRole('button', { name: /^Components/ }));
+    const group = await screen.findByRole('group', { name: 'Component filter' });
+    await waitFor(() => expect(within(group).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label') ?? c.closest('label')?.textContent))
+      .toEqual(['web_php', 'zma_m1', 'zmc_m1', 'zmpkg']));
   });
 
   it('shows the log state in the status bar', async () => {

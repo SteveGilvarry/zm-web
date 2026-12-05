@@ -8,6 +8,8 @@ export const Route = createFileRoute('/logs/')({
   component: () => <SkinPage page="logs" />,
   validateSearch: (search: Record<string, unknown>): LogsSearchParams => ({
     component: typeof search.component === 'string' ? search.component : undefined,
+    // Legacy's Monitor filter (#8230); a positive integer or nothing.
+    monitor_id: monitorIdOf(search.monitor_id),
     // Severity threshold by name ("this level or worse"); anything else is
     // dropped rather than sent on to a 400.
     min_level: isLogMinLevel(search.min_level) ? search.min_level : undefined,
@@ -26,3 +28,8 @@ export const Route = createFileRoute('/logs/')({
       : undefined,
   }),
 });
+
+function monitorIdOf(raw: unknown): number | undefined {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw !== '' ? Number(raw) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
