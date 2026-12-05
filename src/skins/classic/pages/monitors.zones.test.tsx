@@ -376,6 +376,8 @@ describe('ClassicMonitorZonesPage — legacy\'s zone page', () => {
     routeSearch = { zid: 12 };
     await mount();
     expect(await screen.findByRole('heading', { name: 'Monitor Front Door - Zone Porch' })).toBeInTheDocument();
+    // A direct load has nothing behind it, so Back is greyed as legacy's zone.php greys it.
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
   });
 
   it('opens a zone by clicking its polygon on the picture, as legacy does', async () => {
