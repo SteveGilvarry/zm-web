@@ -2153,7 +2153,6 @@
   "The ffmpeg -hwaccel_device option. Only needed with several GPUs; Intel VAAPI is typically /dev/dri/renderD128.": "",
   "The following configuration parameters from each monitor are collected:": "",
   "The following will also be deleted:": "",
-  "The job has not finished yet ({{status}}). Check the list again later.": "",
   "The limit must be a whole number, or empty.": "",
   "The monitor is soft-deleted. Tick this and save to bring it back.": "",
   "The monitor name contains invalid characters, such as:": "",

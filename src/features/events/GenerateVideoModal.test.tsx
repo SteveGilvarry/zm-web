@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
@@ -10,7 +10,10 @@ import { useAuthStore } from '@/stores/auth';
 import type { ZmEvent } from '@/types';
 import { GenerateVideoModal } from './GenerateVideoModal';
 
-const server = setupServer();
+// RequirePerm asks /me; a 404 leaves it on the token's claims.
+const server = setupServer(
+  http.get('/api/v3/me', () => HttpResponse.json({ kind: 'NOT_FOUND' }, { status: 404 })),
+);
 beforeAll(() => {
   useAuthStore.setState({
     accessToken: 'tok', refreshToken: 'tok',
@@ -51,7 +54,7 @@ function stubFiles(sequence: EventVideo[][]) {
 }
 
 const open = (variant: 'classic' | 'modern' = 'classic') => renderWithProviders(
-  <GenerateVideoModal isOpen onClose={() => {}} event={event} variant={variant} pollIntervalMs={1} pollTries={5} />,
+  <GenerateVideoModal isOpen onClose={() => {}} event={event} variant={variant} pollIntervalMs={1} />,
 );
 
 describe('GenerateVideoModal', () => {
@@ -129,17 +132,40 @@ describe('GenerateVideoModal', () => {
     expect(screen.getByRole('button', { name: 'Generate Video' })).toBeEnabled();
   });
 
-  it('stops polling with a message when the job never finishes', async () => {
+  it('keeps following a long-running job, Generate disabled and no alert, until it is done', async () => {
     const user = userEvent.setup();
     stubConfigs();
-    stubFiles([[recorded]]);
+    stubFiles([[recorded], [recorded, made]]);
     server.use(http.post('/api/v3/events/7/videos', () => HttpResponse.json(job, { status: 202 })));
-    const jobPolls = stubJob([job]);
+    // `running` until released, which comes after more polls than the old cap of 40 allowed.
+    let released = false;
+    let polls = 0;
+    server.use(http.get('/api/v3/jobs/41', () => {
+      polls++;
+      return HttpResponse.json(released
+        ? makeMediaJob({ id: 41, event_id: 7, status: 'done', output: made.name })
+        : makeMediaJob({ id: 41, event_id: 7, status: 'running' }));
+    }));
     open('modern');
     await screen.findByText('7-video.h264.mp4');
     await user.click(screen.getByRole('button', { name: 'Generate Video' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The job has not finished yet (queued)');
-    expect(jobPolls.calls).toBe(5);
+
+    await waitFor(() => expect(polls).toBeGreaterThan(45));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Generate Video' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Generating Video');
+
+    released = true;
+    const done = await screen.findByText(/Export Succeeded/);
+    const settled = polls;
+    expect(within(done).getByRole('link', { name: made.name })).toHaveAttribute(
+      'href', '/api/v3/events/7/videos/7-r0_5-S640x362.mp4?token=tok',
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Generate Video' })).toBeEnabled();
+    // A done job is not polled again.
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(polls).toBe(settled);
   });
 
   it('on a box without /jobs/{id}, Generate turns disabled with the route in its title and no error shows', async () => {

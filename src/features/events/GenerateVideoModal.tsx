@@ -21,9 +21,8 @@ export interface GenerateVideoModalProps {
   onClose: () => void;
   event: ZmEvent;
   variant?: MediaDialogVariant;
-  /** Poll timing, for tests. */
+  /** Poll interval, for tests. */
   pollIntervalMs?: number;
-  pollTries?: number;
 }
 
 /** The route the dialog follows a job on; named in the disabled button's title when the box lacks it. */
@@ -38,8 +37,8 @@ const JOB_ROUTE = 'GET /api/v3/jobs/{id}';
  *
  * zm-api queues a job and answers 202 with it (zm-api#187); the dialog polls
  * `/jobs/{id}` until the job is done, failed or cancelled (zm-api#191,
- * #195), and stops after `pollTries` with a message instead of spinning
- * forever. A box without the job route answers the poll with 404: Generate
+ * #195). There is no cap: the job's status says whether it is still going,
+ * and Generate stays disabled until it is terminal. A box without the job route answers the poll with 404: Generate
  * then turns disabled with the route in its title.
  */
 export function GenerateVideoModal({ isOpen, ...rest }: GenerateVideoModalProps) {
@@ -48,7 +47,7 @@ export function GenerateVideoModal({ isOpen, ...rest }: GenerateVideoModalProps)
 }
 
 function GenerateForm({
-  onClose, event, variant = 'modern', pollIntervalMs = 3000, pollTries = 40,
+  onClose, event, variant = 'modern', pollIntervalMs = 3000,
 }: Omit<GenerateVideoModalProps, 'isOpen'>) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -83,19 +82,12 @@ function GenerateForm({
     enabled: jobId != null,
     staleTime: 0,
     refetchInterval: (q) =>
-      q.state.error || isJobFinished(q.state.data?.status) || q.state.dataUpdateCount >= pollTries
-        ? false
-        : pollIntervalMs,
+      q.state.error || isJobFinished(q.state.data?.status) ? false : pollIntervalMs,
   });
   const job = jobQ.data;
   const jobRouteMissing = jobQ.error instanceof ApiClientError && jobQ.error.isNotFound;
   const finished = isJobFinished(job?.status);
-  // The result object does not carry the poll count; the cache entry does.
-  // Reading `dataUpdatedAt` subscribes the render to every poll, including
-  // ones whose job is unchanged.
-  const polls = jobQ.dataUpdatedAt ? qc.getQueryState(['mediaJob', jobId])?.dataUpdateCount ?? 0 : 0;
-  const timedOut = !!job && !finished && polls >= pollTries;
-  const following = jobId != null && !jobQ.error && !finished && !timedOut;
+  const following = jobId != null && !jobQ.error && !finished;
 
   // A finished job (or one the box cannot report on) may have left a new file.
   const settled = finished || jobRouteMissing;
@@ -221,11 +213,6 @@ function GenerateForm({
         )}
         {(job?.status === 'failed' || job?.status === 'cancelled') && (
           <MediaStatus tone="error">{t('Export Failed')}: {job.error || (job.status === 'cancelled' ? t('Cancelled') : t('Failed'))}</MediaStatus>
-        )}
-        {timedOut && (
-          <MediaStatus tone="error">
-            {t('The job has not finished yet ({{status}}). Check the list again later.', { status: job?.status })}
-          </MediaStatus>
         )}
         {jobRouteMissing && (
           <MediaStatus tone="busy">{t('Video queued. Check the list again later.')}</MediaStatus>
