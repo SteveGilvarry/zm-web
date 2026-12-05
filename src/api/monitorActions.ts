@@ -23,6 +23,8 @@ export interface MonitorAction {
   label: string;
   enabled: boolean;
   sequence: number;
+  /** Cron spec for `Schedule` actions (ZoneMinder 1.39.42); null for the others. */
+  schedule?: string | null;
 }
 
 export interface MonitorActionInput {

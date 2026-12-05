@@ -25,6 +25,10 @@ export interface Server {
   longitude?: number | string | null;
   /** Monitors whose `ServerId` points here, counted by the backend. */
   monitor_count?: number;
+  /** Where this server's zm-api is, as the answering server works it out. */
+  api_url?: string | null;
+  /** Whether this is the server that answered. */
+  is_this_server?: boolean;
 }
 
 export async function listServers(

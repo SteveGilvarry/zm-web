@@ -12,5 +12,5 @@ curl -s http://<zm-api-host>/api-docs/openapi.json -o src/test/openapi/openapi.j
 npm test          # contract + fixture tests tell you what drifted
 ```
 
-Captured 2026-08-22 from the dev box (zm-api 3.0.0-alpha.1, 152 paths,
-ZoneMinder 1.39.16).
+Captured 2026-12-06 from the dev box (zm-api master 2bf3a04, 3.0.0-alpha.1,
+220 paths, ZoneMinder 1.39.59).

@@ -18,6 +18,8 @@ export interface Zone {
   /** Space-separated "x,y" pairs — the polygon's vertex list, in pixels. */
   coords: string;
   num_coords: number;
+  /** Smallest object that should alarm, as `x1,y1 x2,y2` in percent of the frame. */
+  object_coords?: string | null;
 
   /* Motion-detection settings. `ZoneResponse` marks the four below as
    * required, so they are typed as such — a zm-api older than the
