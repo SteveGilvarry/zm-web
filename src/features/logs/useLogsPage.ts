@@ -10,7 +10,8 @@ import {
 import { listServers } from '@/api/servers';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { useZmConfig } from '@/features/config/useZmConfig';
-import { downloadCsv, logsToCsv, type LogColumnKey } from './csv';
+import { logsExportTable, type LogColumnKey } from './csv';
+import { downloadRows, exportStamp } from '@/lib/tableExport';
 import { dateInputToUnix, parseLogTime, summarizeLogs } from './filter';
 import { ALL_LOG_COLUMNS, DEFAULT_VISIBLE_LOG_COLUMNS } from './columns';
 import { levelCodesParam, levelCodesToApi, parseLevelCodes, type LogLevelCode } from './levels';
@@ -399,9 +400,8 @@ export function useLogsPage(): LogsPageState {
   };
 
   const exportCsv = () => {
-    const csv = logsToCsv(logs, visibleColumns);
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    downloadCsv(`zm-logs-${stamp}.csv`, csv);
+    const table = logsExportTable(logs, visibleColumns);
+    downloadRows(table.rows, table.columns, 'csv', `zm-logs-${exportStamp()}`, 'Logs');
   };
 
   // Clear Logs — legacy's destructive toolbar button. Ticked rows go by id

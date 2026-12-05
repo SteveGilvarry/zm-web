@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import type { Page, Response } from '@playwright/test';
 import { test, expect, eventLink, gotoSkin, SKINS, seededOnly, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
@@ -145,6 +146,25 @@ test.describe('Events list', () => {
         // (which this browser, at UTC+14, would put 14 hours away).
         await open('-2 hours', Date.now() - 2 * 3_600_000, 30_000);
       });
+    });
+
+    test(`${skin}: events export offers six formats and downloads JSON @route:events.list`, async ({
+      loggedInPage: page,
+    }) => {
+      await openAllEvents(page, skin);
+      await expect(eventLink(page, SEED.events.last).first()).toBeVisible();
+      await page.getByRole('button', { name: 'Export data' }).click();
+      await expect(page.getByRole('menuitem')).toHaveText(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('menuitem', { name: 'JSON' }).click(),
+      ]);
+      expect(download.suggestedFilename()).toMatch(/^zm-events-[\dT-]+Z\.json$/);
+      const path = await download.path();
+      const body = JSON.parse(await readFile(path, 'utf8')) as { header: string[][]; data: Array<Record<string, unknown>> };
+      expect(body.header[0]).toContain('Id');
+      expect(body.data.length).toBeGreaterThan(0);
+      expect(body.data.map((r) => Number(r.Id))).toContain(SEED.events.last);
     });
 
     test(`${skin}: filtering by monitor narrows the request and the result @route:events.list`, async ({

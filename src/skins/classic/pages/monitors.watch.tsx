@@ -3,10 +3,11 @@ import { clsx } from 'clsx';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  AlertCircle, AlertTriangle, Bell, Download, ExternalLink, Filter, FilterX, GalleryHorizontal, Maximize, Maximize2,
+  AlertCircle, AlertTriangle, Bell, ExternalLink, Filter, FilterX, GalleryHorizontal, Maximize, Maximize2,
   Minimize2, Minus, Move, Pause, Pencil, Play, Plus, RefreshCw, SkipBack, SkipForward, Square,
   Volume2, VolumeX,
 } from 'lucide-react';
+import { ClassicExportMenu } from '@/skins/classic/components/ExportMenu';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
 import type { PagePropsMap } from '@/skins/types';
@@ -537,13 +538,10 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
                   <RefreshCw size={14} aria-hidden />
                 </ClassicIconButton>
                 <ColumnChooser variant="classic" source={events.columnSource} />
-                <ClassicIconButton
-                  aria-label={t('Export visible events as CSV')}
-                  onClick={() => events.exportCsv(monitor.name)}
+                <ClassicExportMenu
+                  onExport={(format) => events.exportTable(format, monitor.name)}
                   disabled={events.events.length === 0}
-                >
-                  <Download size={14} aria-hidden />
-                </ClassicIconButton>
+                />
               </>
             }
           >

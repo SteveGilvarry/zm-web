@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, Columns3, Download, Maximize2, RefreshCw, RefreshCwOff, Trash2,
+  ArrowLeft, Columns3, Maximize2, RefreshCw, RefreshCwOff, Trash2,
 } from 'lucide-react';
+import { ClassicExportMenu } from '@/skins/classic/components/ExportMenu';
 
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
@@ -21,6 +22,7 @@ import {
 } from '@/skins/classic/components/events/primitives';
 import { classicInput, classicLink, classicSelect } from '@/skins/classic/components/events/styles';
 import { ClassicChosen } from '@/skins/classic/components/Chosen';
+import { downloadRows, exportStamp, type ExportFormat } from '@/lib/tableExport';
 
 /**
  * Legacy row classes (`logpanel.js` post-body, `skin.css:1921-1934`):
@@ -55,6 +57,31 @@ const SORT_FIELD: Partial<Record<ClassicLogColumn, LogSortField>> = {
 };
 
 const HIDDEN_PREF_KEY = 'zm-web.logs.classicHiddenColumns';
+
+/** Export headers: English, so a file reads the same whatever the UI language. */
+const EXPORT_LABEL: Record<ClassicLogColumn, string> = {
+  datetime: 'Date/Time', component: 'Component', server: 'Server', pid: 'PID',
+  level: 'Level', message: 'Message', file: 'File', line: 'Line',
+};
+
+/** A cell as the table shows it, which is what legacy's export writes. */
+function exportCell(
+  log: LogEntry,
+  c: ClassicLogColumn,
+  formatLogTime: (timeKey: string) => string,
+  serverLookup: Record<number, string>,
+): string | number {
+  switch (c) {
+    case 'datetime': return formatLogTime(log.time_key);
+    case 'component': return log.component;
+    case 'server': return (log.server_id != null ? serverLookup[log.server_id] : undefined) ?? log.server_id ?? '';
+    case 'pid': return log.pid ?? '';
+    case 'level': return log.code || levelLabel(log.level);
+    case 'message': return log.message;
+    case 'file': return log.file ?? '';
+    case 'line': return log.line ?? '';
+  }
+}
 
 /** bootstrap-table's `data-cookie` column memory, kept per browser. */
 function useHiddenColumns(): [ClassicLogColumn[], (c: ClassicLogColumn) => void] {
@@ -114,6 +141,13 @@ export default function ClassicLogsPage() {
   // Server only exists on a multi-server install, as in legacy.
   const columns = CLASSIC_COLUMNS.filter((c) => (c !== 'server' || showServerFilter) && !hidden.includes(c));
   const fmt = (n: number) => n.toLocaleString();
+  const exportTable = (format: ExportFormat) => downloadRows(
+    logs.map((log) => Object.fromEntries(columns.map((c) => [c, exportCell(log, c, formatLogTime, serverLookup)]))),
+    columns.map((c) => ({ key: c, label: EXPORT_LABEL[c] })),
+    format,
+    `zm-logs-${exportStamp()}`,
+    'Logs',
+  );
   const stateLabel = logState === 'alarm' ? t('alarm') : logState === 'alert' ? t('alert') : t('ok');
   const first = logs.length === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = logs.length === 0 ? 0 : first + logs.length - 1;
@@ -239,15 +273,7 @@ export default function ClassicLogsPage() {
                     </>
                   )}
                 </div>
-                <ClassicButton
-                  tone="primary"
-                  onClick={s.exportCsv}
-                  disabled={logs.length === 0}
-                  aria-label={t('Download CSV')}
-                  title={t('Download CSV')}
-                >
-                  <Download size={14} aria-hidden />
-                </ClassicButton>
+                <ClassicExportMenu onExport={exportTable} disabled={logs.length === 0} />
               </>
             )}
           >

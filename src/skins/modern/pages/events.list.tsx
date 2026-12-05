@@ -8,6 +8,7 @@ import {
   Filter,
   RefreshCw,
   Clock,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   X,
@@ -15,6 +16,7 @@ import {
   FilterX,
   History,
 } from 'lucide-react';
+import { ExportMenu } from '@/components/common/ExportMenu';
 import { EventsTermsBanner } from '@/features/events/EventsTermsBanner';
 import { tagPickFromOption } from '@/features/events/tagFilter';
 import { timelineLink } from '@/features/events/timelineLink';
@@ -66,7 +68,7 @@ export default function EventsListPage() {
     sortField, sortDir, toggleSort,
     page, pageSize, pageSizeOptions, setPageSize, totalPages, setPage, prevPage, nextPage,
     selectedIds, toggleSelected, clearSelection, showThumbs, monitorLookup,
-    filterLinkSearch, exportCsv, detailSearch, termsMode, clearTerms, timelineSearch,
+    filterLinkSearch, exportTable, detailSearch, termsMode, clearTerms, timelineSearch,
   } = state;
   const noteTypes = useNoteTypeOptions();
   const view = useEventsColumnsStore((st) => st.view);
@@ -285,9 +287,10 @@ export default function EventsListPage() {
             </select>
           </label>
 
-          <button type="button" onClick={exportCsv} disabled={events.length === 0} className={toolBtn} aria-label={t('Export visible events as CSV')} title={t('Export visible events as CSV')}>
-            <Download className="w-4 h-4" />
-          </button>
+          <ExportMenu label={t('Export data')} onExport={exportTable} disabled={events.length === 0} triggerClassName={clsx(toolBtn, 'inline-flex items-center gap-0.5')}>
+            <Download className="w-4 h-4" aria-hidden />
+            <ChevronDown className="w-3 h-3" aria-hidden />
+          </ExportMenu>
 
           <Link {...timelineLink(timelineSearch)} className={toolBtn} aria-label={t('Show Timeline')} title={t('Show Timeline')}>
             <History className="w-4 h-4" />

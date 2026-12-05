@@ -22,11 +22,11 @@ import { useEventsColumnsStore, EVENTS_COLUMNS, type EventsColumnKey } from '@/s
 import { useZmConfig } from '@/features/config/useZmConfig';
 import { useServerTimeZone } from '@/features/config/useDateTimeFormat';
 import { sumEventDurations, sumEventDiskSpace } from '@/features/events/duration';
-import { downloadCsv } from '@/features/logs/csv';
+import { downloadRows, exportStamp, type ExportFormat } from '@/lib/tableExport';
 import { toLocalDatetime } from '@/features/reports/datetime';
 import i18next from '@/i18n';
 import type { Monitor, ZmEvent } from '@/types';
-import { eventsToCsv } from './eventsCsv';
+import { eventsExportTable } from './eventsCsv';
 import {
   groupIdsFromSearch,
   groupIdsToSearch,
@@ -216,8 +216,8 @@ export interface EventsListPageState {
    * `sortQuery`).
    */
   detailSearch: EventNavSearch;
-  /** Download the visible page as CSV (bootstrap-table "Export"). */
-  exportCsv: () => void;
+  /** Download the visible page in one of legacy's six formats (bootstrap-table "Export"). */
+  exportTable: (format: ExportFormat) => void;
 
   /**
    * Set when the list was opened with a term list or a saved filter (the
@@ -744,14 +744,13 @@ export function useEventsListPage(): EventsListPageState {
   }, [search, dateFilter]);
 
   const hidden = useEventsColumnsStore((s) => s.hidden);
-  const exportCsv = () => {
+  const exportTable = (format: ExportFormat) => {
     const columns: EventsColumnKey[] = EVENTS_COLUMNS.map((c) => c.key).filter((k) => !hidden.includes(k));
-    const csv = eventsToCsv(events, columns, {
+    const table = eventsExportTable(events, columns, {
       monitorName: (id) => monitorLookup[id] ?? String(id),
       storageName,
     });
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    downloadCsv(`zm-events-${stamp}.csv`, csv);
+    downloadRows(table.rows, table.columns, format, `zm-events-${exportStamp()}`, 'Events');
   };
 
   return {
@@ -822,7 +821,7 @@ export function useEventsListPage(): EventsListPageState {
     filterTerms,
     filterLinkSearch,
     detailSearch,
-    exportCsv,
+    exportTable,
 
     termsMode,
     clearTerms,

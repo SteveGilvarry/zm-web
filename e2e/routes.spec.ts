@@ -58,7 +58,7 @@ const ANCHORS: Record<PageKey, Anchor> = {
   // Classic's toolbar is legacy's bare [New]; modern spells it out.
   groups: (p, skin) =>
     p.getByRole('button', { name: skin === 'classic' ? /^new$/i : /new group/i }),
-  logs: (p) => p.getByRole('button', { name: /download csv/i }),
+  logs: (p) => p.getByRole('button', { name: /^(download csv|export data)$/i }),
   'reports.list': (p) => p.locator(`a[href="/reports/${SEED.report}"]`).first(),
   'reports.detail': (p) => p.getByRole('heading', { name: /events per hour/i }),
   audit: (p) => p.getByTestId(`audit-row-${SEED.monitors.frontDoor}`),

@@ -1,7 +1,8 @@
 import { Fragment, useRef, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Download, LayoutList, Maximize2, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, LayoutList, Maximize2, RefreshCw, Search } from 'lucide-react';
+import { ClassicExportMenu } from '@/skins/classic/components/ExportMenu';
 
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
@@ -83,10 +84,9 @@ export default function EventFramesPage({ eventId }: { eventId: number }) {
                   onToggle={s.toggleColumn}
                   onReset={s.resetColumns}
                 />
-                <ClassicButton onClick={s.exportCsv} title={t('Export')}>
-                  <Download size={14} />
+                <ClassicExportMenu tone="default" onExport={s.exportTable} disabled={s.frames.length === 0}>
                   {t('Export')}
-                </ClassicButton>
+                </ClassicExportMenu>
                 <ClassicButton onClick={toggleFullscreen} title={t('Fullscreen')} aria-label={t('Fullscreen')} aria-pressed={isFullscreen}>
                   <Maximize2 size={14} />
                 </ClassicButton>

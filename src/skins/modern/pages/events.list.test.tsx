@@ -153,7 +153,7 @@ describe('EventsListPage — modern skin', () => {
 
     expect(await screen.findByText('No events found')).toBeVisible();
     expect(screen.getByText('Try adjusting your filters')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Export visible events as CSV' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Export data' })).toBeDisabled();
   });
 
   it('surfaces a backend failure instead of an empty list', async () => {
@@ -876,7 +876,7 @@ describe('EventsListPage — modern skin', () => {
   /*  Columns and export                                                */
   /* ------------------------------------------------------------------ */
 
-  it('exports the visible page as CSV', async () => {
+  it('exports the visible page as JSON from the six-format menu', async () => {
     const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:zm');
     const revokeObjectURL = vi.fn();
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
@@ -887,11 +887,14 @@ describe('EventsListPage — modern skin', () => {
 
     renderRoute('/events');
     await rows();
-    await user.click(screen.getByRole('button', { name: 'Export visible events as CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
+    await user.click(screen.getByRole('menuitem', { name: 'JSON' }));
 
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     const blob = createObjectURL.mock.calls[0][0];
-    await expect(blob.text()).resolves.toContain('Event-101');
+    const json = JSON.parse(await blob.text());
+    expect(json.data[0]).toMatchObject({ Name: 'Event-101' });
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:zm');
   });

@@ -3,8 +3,9 @@ import { Link } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, RefreshCw, RotateCcw, Filter, FilterX, Download, Maximize2, List, History,
+  ArrowLeft, RefreshCw, RotateCcw, Filter, FilterX, Maximize2, List, History,
 } from 'lucide-react';
+import { ClassicExportMenu } from '@/skins/classic/components/ExportMenu';
 import { timelineLink } from '@/features/events/timelineLink';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
@@ -240,9 +241,7 @@ export default function ClassicEventsListPage() {
             <RefreshCw size={14} className={s.isFetching ? 'animate-spin' : undefined} />
           </ClassicButton>
           <ColumnChooser variant="classic" />
-          <ClassicButton tone="primary" onClick={s.exportCsv} disabled={s.events.length === 0} aria-label={t('Export visible events as CSV')} title={t('Export visible events as CSV')}>
-            <Download size={14} />
-          </ClassicButton>
+          <ClassicExportMenu onExport={s.exportTable} disabled={s.events.length === 0} />
           {/* bootstrap-table's pagination switch: off shows the whole
               result in one go (capped at the API's page-size ceiling). */}
           <ClassicButton
