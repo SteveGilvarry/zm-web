@@ -101,27 +101,39 @@ test.describe('Events list', () => {
         // Legacy saves `-7 days` and resolves it with strtotime at query time.
         // The seed's events are old, so -50 years matches them all and
         // -1 minute matches none; either way the request must go out.
+        // Each preview is read as it passes through a route, so its body is
+        // in hand before any later navigation. WebKit drops the body of a
+        // response once the page that asked for it has been navigated away.
+        const previews: Array<{ sent: number; raw: string; total: number }> = [];
+        await page.route(
+          (url) => url.pathname.endsWith('/api/v3/filters/preview'),
+          async (route) => {
+            try {
+              const response = await route.fetch();
+              const rule = (route.request().postDataJSON() as { where: { rules: Array<{ value: string }> } })
+                .where.rules[0];
+              const body = (await response.json()) as { total: number };
+              previews.push({ sent: Date.parse(rule.value), raw: rule.value, total: body.total });
+              await route.fulfill({ response });
+            } catch {
+              // The page moved on while this one was in flight; nothing to record.
+            }
+          },
+        );
         // A late refetch of the previous term must not be read as this one's
-        // answer, so a response counts only when its value is far from every
-        // value already seen. The three terms are years, hours and minutes apart.
-        const seen: number[] = [];
-        const sentValue = (r: Response) =>
-          Date.parse((r.request().postDataJSON() as { where: { rules: Array<{ value: string }> } }).where.rules[0].value);
+        // answer, so a preview counts only when its value is far from every
+        // value already used. The three terms are years, hours and minutes apart.
+        const used: number[] = [];
         const open = async (val: string) => {
           const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val }]);
-          const pending = page.waitForResponse(
-            (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview')
-              && r.request().method() === 'POST'
-              && seen.every((ms) => Math.abs(sentValue(r) - ms) > 30 * 60_000),
-            { timeout: 15_000 },
-          );
           await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
-          const resp = await pending;
-          const rule = (resp.request().postDataJSON() as { where: { rules: Array<{ value: string }> } })
-            .where.rules[0];
-          expect(rule.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-          seen.push(Date.parse(rule.value));
-          return { total: await total(resp), sent: Date.parse(rule.value) };
+          const mine = () =>
+            previews.find((p) => used.every((ms) => Math.abs(p.sent - ms) > 30 * 60_000));
+          await expect.poll(() => mine() !== undefined, { timeout: 15_000 }).toBe(true);
+          const hit = mine()!;
+          expect(hit.raw).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+          used.push(hit.sent);
+          return { total: hit.total, sent: hit.sent };
         };
         expect((await open('-50 years')).total).toBe(SEED.events.count);
         await expect(page.getByText(/this list cannot show them/i)).toHaveCount(0);
