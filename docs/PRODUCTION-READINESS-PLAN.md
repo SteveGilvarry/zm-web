@@ -296,6 +296,31 @@ Still open, with what each one blocks (re-checked against the tracker 2026-09-18
 
 **Declined upstream (#37):** host shutdown/reboot from the API — legacy's Options → Shutdown stays out.
 
+### Closed tickets checked against the box, 2026-12-05
+
+Twelve tickets that blocked UI rows are closed upstream. Each was checked by reading its closing commit, then the box's OpenAPI document (205 paths) and one read-only `GET` per route. The box does not report its build: `/server/health_check` answers `{"message":"Ok"}`, `/system/status` lists daemons, and the spec says `3.0.0-alpha.1`. Its routes place it on master between `63e75c8` (2026-10-23, `/sessions` gone) and `7a0ec30` (2026-10-25, which the box's `MonitorPresetResponse.max_fps` predates). Status is one of `on box`, `needs box upgrade` or `closed without it`; the last means the ticket closed without what the zm-web row needs.
+
+| Ticket | What it shipped | Route or field | Status | zm-web row it unblocks |
+|---|---|---|---|---|
+| [34](https://github.com/ZoneMinder/zm-api/issues/34) | Signed links for HLS playlists and RTSP only (PR #172). Thumbnails, snapshots, downloads and the WebSocket still take `?token=<JWT>`; master has nothing more. | `POST /live/{monitor_id}/hls/link`, `POST /events/{id}/stream/link`, `POST /live/{monitor_id}/rtsp/link` | closed without it | F-23: the session JWT out of `<img>` and download URLs |
+| [36](https://github.com/ZoneMinder/zm-api/issues/36) | Audit Events Report with `missing_files` and `zero_size` per monitor (`385bccc`); hourly counts for one monitor (`181bcbf`) | `GET /reports/event-audit?start&end[&monitor_id]`, `GET /events/counts/{hours}?monitor_id` | on box | Audit report MissingFiles/ZeroSize; console 24 h sparkline in one query |
+| [136](https://github.com/ZoneMinder/zm-api/issues/136) | Free-text `q` (`033414b`); `tag_id=none\|any`, `tag_op=not_in`, sort on `archived`/`emailed`/`disk_space`, `totals=true` (`269a60b`). No `tags` sort. | `GET /events?q&tag_id&tag_op&sort&totals` → `total_length_seconds`, `total_disk_space` | on box | Events search box, Tags sentinels, sort headers (Tags stays inert), true footer totals |
+| [137](https://github.com/ZoneMinder/zm-api/issues/137) | Soft-deleted monitors hidden by default, listed with `include_deleted=true`; `GET /monitors/{id}` still returns them (`269a60b`) | `GET /monitors?include_deleted=true` | on box | Status filter "Deleted", `(deleted)` console rows. The box has no deleted monitor to show. |
+| [146](https://github.com/ZoneMinder/zm-api/issues/146) | Took the "stop advertising" option: gain, white balance and auto-scan report false (`b323e1a`). No commands were added. | `GET /ptz/monitors/{id}/capabilities` (behaviour) | on box | None to build: the Gain/White rockers stay hidden. The box has no PTZ monitor to show it. |
+| [173](https://github.com/ZoneMinder/zm-api/issues/173) | UTC time filters converted to server-local time (`c7c59ef`). An event's own start finds it and one second later does not. An `end_time` bound still drops the in-progress event (`end_date_time: null`). | `GET /events?start_time&end_time` (behaviour) | on box | Montage Review and timeline windows (open events still missing, see the note under the table) |
+| [191](https://github.com/ZoneMinder/zm-api/issues/191) | Job queue kept in a file when there is no `media_jobs` table (PR #209, `2bcc734`) | `GET /jobs` answers 200 `[]` | on box | Generate Video and Export progress |
+| [194](https://github.com/ZoneMinder/zm-api/issues/194) | Alarm sound served from `ZM_DIR_SOUNDS`, Stream View, `?token=`, Range (`9aab5a9`, PR #266) | `GET /system/sounds/{name}`: box answers 404 "No route" | needs box upgrade | Watch: play `ZM_WEB_ALARM_SOUND` when `ZM_WEB_SOUND_ON_ALARM` is on |
+| [195](https://github.com/ZoneMinder/zm-api/issues/195) | Same fix as #191 (`2bcc734`); queueing no longer needs the table | `POST /events/{id}/videos` (not called: read-only check; the fix is in the box's history and `/jobs` reads the file store) | on box | Generate Video dialog |
+| [196](https://github.com/ZoneMinder/zm-api/issues/196) | List, set and clear a role's monitor and group permissions (`0712ff3`, PR #267) | `GET/PUT/DELETE /roles/{id}/monitors-permissions[/{monitor_id}]`, same under `groups-permissions`: box answers 404 "No route" | needs box upgrade | Role editor's Groups and Monitor Permissions tables (options-admin R2) |
+| [197](https://github.com/ZoneMinder/zm-api/issues/197) | Menu reset in one transaction, zm_create.sql's rows with Watch at 15 (`cff0152`, PR #268) | `POST /menu-items/reset`: absent from the box's spec, `GET` answers 400 "Cannot parse `reset`" | needs box upgrade | Options → Menu Reset button |
+| [198](https://github.com/ZoneMinder/zm-api/issues/198) | Removed `/sessions` entirely (`63e75c8`). No decoded replacement. | `GET /sessions`: box answers 404 "No route" | closed without it | Logout modal "Other logged in users" (`useLoggedInUsers` now gets a 404 and shows none) |
+
+Counts: 7 on box, 3 need a box upgrade, 2 closed without it.
+
+The three upgrade rows need zm-api master at or after `b28d42c` (merge of PR #268, 2026-10-30), which also carries #266 and #267. Current master (`eb670ad`, 2026-12-05) also drops `/discovery/*` from its committed spec: those routes are now behind the `onvif-discovery` cargo feature, and zm-web's ONVIF dialog uses them, so the box build needs that feature on.
+
+Open after #173: `end_time` filters on `EndDateTime`, so a window query leaves out the event that is still recording. On the box, monitor 4 with `start_time=2026-12-04T08:00:00Z&end_time=2026-12-06T08:00:00Z` returns event 45006 as the newest and skips 45008, which started at 08:00:56Z and has no end. The #173 thread asked for overlap semantics (`StartDateTime <= end AND (EndDateTime >= start OR EndDateTime IS NULL)`); that has no ticket yet.
+
 ## 8. Test strategy
 
 ### Where it stands (measured 2026-08-23)
