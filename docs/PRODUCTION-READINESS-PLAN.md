@@ -296,6 +296,31 @@ Still open, with what each one blocks (re-checked against the tracker 2026-09-18
 
 **Declined upstream (#37):** host shutdown/reboot from the API — legacy's Options → Shutdown stays out.
 
+### Closed tickets checked against the box, 2026-12-05
+
+Twelve tickets that blocked UI rows are closed upstream. Each was checked by reading its closing commit, then the box's OpenAPI document (205 paths) and one read-only `GET` per route. The box does not report its build: `/server/health_check` answers `{"message":"Ok"}`, `/system/status` lists daemons, and the spec says `3.0.0-alpha.1`. Its routes place it on master between `63e75c8` (2026-10-23, `/sessions` gone) and `7a0ec30` (2026-10-25, which the box's `MonitorPresetResponse.max_fps` predates). Status is one of `on box`, `needs box upgrade` or `closed without it`; the last means the ticket closed without what the zm-web row needs.
+
+| Ticket | What it shipped | Route or field | Status | zm-web row it unblocks |
+|---|---|---|---|---|
+| [34](https://github.com/ZoneMinder/zm-api/issues/34) | Signed links for HLS playlists and RTSP only (PR #172). Thumbnails, snapshots, downloads and the WebSocket still take `?token=<JWT>`; master has nothing more. | `POST /live/{monitor_id}/hls/link`, `POST /events/{id}/stream/link`, `POST /live/{monitor_id}/rtsp/link` | closed without it | F-23: the session JWT out of `<img>` and download URLs |
+| [36](https://github.com/ZoneMinder/zm-api/issues/36) | Audit Events Report with `missing_files` and `zero_size` per monitor (`385bccc`); hourly counts for one monitor (`181bcbf`) | `GET /reports/event-audit?start&end[&monitor_id]`, `GET /events/counts/{hours}?monitor_id` | on box | Audit report MissingFiles/ZeroSize; console 24 h sparkline in one query |
+| [136](https://github.com/ZoneMinder/zm-api/issues/136) | Free-text `q` (`033414b`); `tag_id=none\|any`, `tag_op=not_in`, sort on `archived`/`emailed`/`disk_space`, `totals=true` (`269a60b`). No `tags` sort. | `GET /events?q&tag_id&tag_op&sort&totals` → `total_length_seconds`, `total_disk_space` | on box | Events search box, Tags sentinels, sort headers (Tags stays inert), true footer totals |
+| [137](https://github.com/ZoneMinder/zm-api/issues/137) | Soft-deleted monitors hidden by default, listed with `include_deleted=true`; `GET /monitors/{id}` still returns them (`269a60b`) | `GET /monitors?include_deleted=true` | on box | Status filter "Deleted", `(deleted)` console rows. The box has no deleted monitor to show. |
+| [146](https://github.com/ZoneMinder/zm-api/issues/146) | Took the "stop advertising" option: gain, white balance and auto-scan report false (`b323e1a`). No commands were added. | `GET /ptz/monitors/{id}/capabilities` (behaviour) | on box | None to build: the Gain/White rockers stay hidden. The box has no PTZ monitor to show it. |
+| [173](https://github.com/ZoneMinder/zm-api/issues/173) | UTC time filters converted to server-local time (`c7c59ef`). An event's own start finds it and one second later does not. An `end_time` bound still drops the in-progress event (`end_date_time: null`). | `GET /events?start_time&end_time` (behaviour) | on box | Montage Review and timeline windows (open events still missing, see the note under the table) |
+| [191](https://github.com/ZoneMinder/zm-api/issues/191) | Job queue kept in a file when there is no `media_jobs` table (PR #209, `2bcc734`) | `GET /jobs` answers 200 `[]` | on box | Generate Video and Export progress |
+| [194](https://github.com/ZoneMinder/zm-api/issues/194) | Alarm sound served from `ZM_DIR_SOUNDS`, Stream View, `?token=`, Range (`9aab5a9`, PR #266) | `GET /system/sounds/{name}`: box answers 404 "No route" | needs box upgrade | Watch: play `ZM_WEB_ALARM_SOUND` when `ZM_WEB_SOUND_ON_ALARM` is on |
+| [195](https://github.com/ZoneMinder/zm-api/issues/195) | Same fix as #191 (`2bcc734`); queueing no longer needs the table | `POST /events/{id}/videos` (not called: read-only check; the fix is in the box's history and `/jobs` reads the file store) | on box | Generate Video dialog |
+| [196](https://github.com/ZoneMinder/zm-api/issues/196) | List, set and clear a role's monitor and group permissions (`0712ff3`, PR #267) | `GET/PUT/DELETE /roles/{id}/monitors-permissions[/{monitor_id}]`, same under `groups-permissions`: box answers 404 "No route" | needs box upgrade | Role editor's Groups and Monitor Permissions tables (options-admin R2) |
+| [197](https://github.com/ZoneMinder/zm-api/issues/197) | Menu reset in one transaction, zm_create.sql's rows with Watch at 15 (`cff0152`, PR #268) | `POST /menu-items/reset`: absent from the box's spec, `GET` answers 400 "Cannot parse `reset`" | needs box upgrade | Options → Menu Reset button |
+| [198](https://github.com/ZoneMinder/zm-api/issues/198) | Removed `/sessions` entirely (`63e75c8`). No decoded replacement. | `GET /sessions`: box answers 404 "No route" | closed without it | Logout modal "Other logged in users" (`useLoggedInUsers` now gets a 404 and shows none) |
+
+Counts: 7 on box, 3 need a box upgrade, 2 closed without it.
+
+The three upgrade rows need zm-api master at or after `b28d42c` (merge of PR #268, 2026-10-30), which also carries #266 and #267. Current master (`eb670ad`, 2026-12-05) also drops `/discovery/*` from its committed spec: those routes are now behind the `onvif-discovery` cargo feature, and zm-web's ONVIF dialog uses them, so the box build needs that feature on.
+
+Open after #173: `end_time` filters on `EndDateTime`, so a window query leaves out the event that is still recording. On the box, monitor 4 with `start_time=2026-12-04T08:00:00Z&end_time=2026-12-06T08:00:00Z` returns event 45006 as the newest and skips 45008, which started at 08:00:56Z and has no end. The #173 thread asked for overlap semantics (`StartDateTime <= end AND (EndDateTime >= start OR EndDateTime IS NULL)`); that has no ticket yet.
+
 ## 8. Test strategy
 
 ### Where it stands (measured 2026-08-23)
@@ -566,3 +591,18 @@ Every classic area is past the Phase 3 bar of 85. Modern is under it on Console 
 Fixed the same day from the reports' findings: the timeline's scope with several groups or tags (it compared an array with `===`), Linked Monitors expressions overwritten on save (now a text input, the checkbox helper only for plain id lists), Deleted picks reaching the three walls, the navbar's `Watch` row captioned Cycle, Do Deletes editable on storage edits (#185), light/audio columns on the control tables (#177), the classic log Component filter as a multi-select (#186). Filed from the reports: zm-api#198, `GET /sessions` returns the PHP session blobs with password hashes to System viewers (the logout modal reads that route and needs four fields).
 
 **Remaining classic gaps worth a browser first:** the events filter form (Chosen single selects, blank first `Id =` term, `StorageDiskSpace`), the event page toolbar (one icon row, legacy's order), the classic PTZ panel's styling and preset modal, picture-click PTZ moves, Montage Review's doubled Monitor select and shared cookies, the full Linked Monitors expression builder, the Control tab's Edit button, legacy's per-user tag recency, Reset in the Menu tab (#197), the role editor's permission tables (#196), the alarm sound (#194), Generate Video until #191/#195.
+
+## 13. Release plan for 1.0 (2026-12-05)
+
+Both skins gate 1.0. The design is `docs/superpowers/specs/2026-12-05-release-1.0-design.md`; it sets the phases, how the 85 is calculated, the browser matrix and the listed omissions. Where it disagrees with Sections 9 and 10 above, it wins.
+
+| Phase | Contents | Exit | Status |
+|---|---|---|---|
+| **R0** Catch up | Level with upstream; API snapshot re-taken from zmdev; closed zm-api tickets checked against the box and consumed; PR queue cleared | CI green, snapshot matches the box | Planned: `docs/superpowers/plans/2026-12-05-release-r0-r1.md` |
+| **R1** Browser measurement | All 671 rows scored in a browser beside the PHP UI, both skins; Firefox and WebKit pass per page; real-device checklist | No row `verified: code`; ranked gap list with estimates | Planned, same file |
+| **R2** Build to the measured gaps | Modern console, watch, montage and review; classic by rank | Every area at 85 or more in both skins on browser-verified rows | Planned after R1 |
+| **R3** Test hardening | Five-project browser matrix required in CI; flow coverage manifest; changed-UI check; visual baselines; axe baseline at zero; nightly live run and spec diff | All of those are CI failures, not conventions | Matrix planned with R0; the rest after R1 |
+| **R4** Release preparation | Migration notes, deployment docs followed on a clean machine, CHANGELOG, Section 10 walked with evidence | Section 10 all green | Not planned yet |
+| **R5** Release candidate | `v1.0.0-rc.1` as zmdev's only UI; device pass on each rc | At least 14 days, the last 7 with no P0 or P1; then `v1.0.0` | Not planned yet |
+
+Found on 2026-12-05 while writing this: `main` had not moved since 2026-10-30; `/api/v3/sessions` is gone from zm-api (#198) and the logout modal still reads it; zm-api #34, #36, #136, #137, #146, #173 and #191 to #198 are closed upstream but the box's spec shows no route for several of them; CI runs e2e on desktop Chromium and one iPhone-profile file only, with no Firefox project.
