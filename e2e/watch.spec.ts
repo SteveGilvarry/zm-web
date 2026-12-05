@@ -101,6 +101,34 @@ test.describe('Watch', () => {
       expect(await rtc, 'WebRTC must be asked for explicitly').toMatchObject({ enable_webrtc: true });
     });
 
+    // The route reuses the page when only $monitorId changes, and that path
+    // once sent no /start for the new monitor, leaving the stage black.
+    test(`${skin}: switching monitor in place starts the new monitor's stream @route:monitors.watch`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, `/monitors/${MON}`, skin);
+      // Pin HLS so the request the switch sends is known: the seeded WebRTC
+      // start fails and could fall back to HLS on its own.
+      await UI[skin].selectHls(page);
+
+      let target: number;
+      let started: Promise<unknown>;
+      if (skin === 'modern') {
+        const next = page.getByRole('link', { name: /^next monitor$/i }).first();
+        target = Number((await next.getAttribute('href'))?.match(/\/monitors\/(\d+)/)?.[1]);
+        started = liveStart(page, target, 'enable_hls');
+        await next.click();
+      } else {
+        target = SEED.monitors.driveway;
+        await page.getByRole('button', { name: 'Toggle cycle sidebar' }).click();
+        const pill = page.getByTestId('watch-cycle-sidebar').getByRole('button', { name: SEED.monitors.names[target] });
+        started = liveStart(page, target, 'enable_hls');
+        await pill.click();
+      }
+      await expect(page).toHaveURL(new RegExp(`/monitors/${target}(\\?|$)`));
+      expect(await started, 'the new monitor must be started').toMatchObject({ enable_hls: true });
+    });
+
     test(`${skin}: Force Alarm sends the legacy alarm action @route:monitors.watch`, async ({
       loggedInPage: page,
     }) => {

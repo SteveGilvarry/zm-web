@@ -282,6 +282,27 @@ describe('useWatchPage', () => {
     expect(result.current.nextMonitorId).toBe(7);
   });
 
+  it('walks what legacy cycles: capturing, undeleted monitors, plus this one', async () => {
+    stubMonitor();
+    server.use(http.get('/api/v3/monitors', () => HttpResponse.json({
+      items: [
+        { ...monitor, id: 5, name: 'Drive' },
+        { ...monitor, id: 6, name: 'Shed', capturing: 'None' },
+        { ...monitor, id: 7, name: 'Gate' },
+        { ...monitor, id: 8, name: 'Old', deleted: 1 },
+        { ...monitor, id: 9, name: 'Yard' },
+      ],
+      total: 5, per_page: 1000, current_page: 1, last_page: 1,
+    })));
+    const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.siblings).toHaveLength(5));
+    // The counter reads 2/3, not 3/5.
+    expect(result.current.cycleMonitors.map((m) => m.id)).toEqual([5, 7, 9]);
+    expect(result.current.siblingIndex).toBe(1);
+    expect(result.current.prevMonitorId).toBe(5);
+    expect(result.current.nextMonitorId).toBe(9);
+  });
+
   it('offers no navigation when the monitor is the only one', async () => {
     stubMonitor();
     server.use(http.get('/api/v3/monitors', () =>

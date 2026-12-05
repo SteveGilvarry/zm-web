@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
-import type { Monitor } from '@/types';
+import { isDeleted, type Monitor } from '@/types';
 import { useCycleRotation, CYCLE_DEFAULT_INTERVAL_S, type CycleRotationState } from './useCyclePage';
 
 /** watch.php:340-360 — 5 s, 10 s, 30 s, 1 min, 2 min, 5 min. */
@@ -18,6 +18,22 @@ export function watchCyclePeriods(refreshCycleS: number): number[] {
     return [...base, refreshCycleS];
   }
   return base;
+}
+
+/**
+ * The monitors legacy's watch page walks (watch.php:52-74): the ones the
+ * user can see that are capturing and not deleted, in list order. The
+ * monitor on screen is appended when it is not one of them, so opening a
+ * non-capturing camera with the sidebar up shows it rather than bouncing
+ * to the first one in the rotation.
+ */
+export function watchCycleMonitors(candidates: Monitor[], all: Monitor[], currentId: number): Monitor[] {
+  const out = candidates.filter((m) => m.capturing !== 'None' && !isDeleted(m));
+  if (!out.some((m) => m.id === currentId)) {
+    const current = all.find((m) => m.id === currentId);
+    if (current) out.push(current);
+  }
+  return out;
 }
 
 export interface WatchCycleState extends CycleRotationState {
@@ -76,7 +92,13 @@ export function useWatchCycle(
   const currentId = rotation.current?.id;
   useEffect(() => {
     if (!enabled || currentId == null || currentId === monitorId) return;
-    void navigate({ to: '/monitors/$monitorId', params: { monitorId: String(currentId) } });
+    // Keep `cycle=true`: the classic sidebar shows while it is on the URL,
+    // and the rotation moving is no reason to close it.
+    void navigate({
+      to: '/monitors/$monitorId',
+      params: { monitorId: String(currentId) },
+      search: (prev: Record<string, unknown>) => (prev.cycle ? { cycle: true } : {}),
+    });
   }, [enabled, currentId, monitorId, navigate]);
 
   return {

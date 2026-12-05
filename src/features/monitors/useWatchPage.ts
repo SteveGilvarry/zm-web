@@ -24,6 +24,7 @@ import { useMonitorAlarmState } from '@/features/alarms/useMonitorAlarmState';
 import { useAlarmSound } from '@/features/alarms/useAlarmSound';
 import type { AlarmState } from '@/features/alarms/alarmWatch';
 import { useManualActions, type ManualActionsState } from '@/features/ptz/useManualActions';
+import { watchCycleMonitors } from '@/features/cycle/useWatchCycle';
 import type { LiveStats, Monitor, StreamProtocol, ZmEvent } from '@/types';
 
 export interface WatchModeUpdate {
@@ -174,11 +175,15 @@ export interface WatchPageState {
   isDownloading: boolean;
   /**
    * Move between cameras without going back to the console — the legacy
-   * Watch page's monitor nav. `siblings` is every monitor in list order;
-   * `prevMonitorId` / `nextMonitorId` wrap, and are null while the list is
-   * loading or when this is the only monitor.
+   * Watch page's monitor nav. `siblings` is every monitor in list order.
+   * `cycleMonitors` is what legacy's nav and cycle walk: the capturing,
+   * undeleted ones, plus this monitor when it is not one of them.
+   * `siblingIndex` is this monitor's place in `cycleMonitors`;
+   * `prevMonitorId` / `nextMonitorId` step through it and wrap, and are null
+   * while the list is loading or when this is the only monitor in it.
    */
   siblings: Monitor[];
+  cycleMonitors: Monitor[];
   siblingIndex: number;
   prevMonitorId: number | null;
   nextMonitorId: number | null;
@@ -656,12 +661,13 @@ export function useWatchPage(monitorId: number): WatchPageState {
     isAuthenticated && !isNaN(id) && controlEnabled && !!monitor && !isWebSite,
     siblings,
   );
-  const siblingIndex = siblings.findIndex((m) => m.id === id);
+  const cycleMonitors = watchCycleMonitors(siblings, siblings, id);
+  const siblingIndex = cycleMonitors.findIndex((m) => m.id === id);
   // Wrap, so the last camera's Next is the first — an operator stepping
   // through a wall should not hit a dead end at either end.
   const neighbour = (step: number): number | null => {
-    if (siblingIndex < 0 || siblings.length < 2) return null;
-    return siblings[(siblingIndex + step + siblings.length) % siblings.length].id;
+    if (siblingIndex < 0 || cycleMonitors.length < 2) return null;
+    return cycleMonitors[(siblingIndex + step + cycleMonitors.length) % cycleMonitors.length].id;
   };
 
   return {
@@ -715,6 +721,7 @@ export function useWatchPage(monitorId: number): WatchPageState {
     downloadImage: () => { void downloadImage(); },
     isDownloading,
     siblings,
+    cycleMonitors,
     siblingIndex,
     prevMonitorId: neighbour(-1),
     nextMonitorId: neighbour(1),
