@@ -199,9 +199,9 @@ describe('MonitorEditor — ONVIF tab', () => {
     renderWithProviders(<MonitorEditor monitor={monitor} onClose={() => {}} />);
     await user.click(screen.getByRole('button', { name: /^onvif$/i }));
 
-    // Event listener + SOAP WS-Addressing compliance.
+    // Event listener, SOAP WS-Addressing compliance and event tags.
     const switches = screen.getAllByRole('switch');
-    expect(switches).toHaveLength(2);
+    expect(switches).toHaveLength(3);
     await user.click(switches[0]);
     expect(switches[0]).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText(/unsaved change/i)).toBeInTheDocument();

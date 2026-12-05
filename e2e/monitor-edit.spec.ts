@@ -71,6 +71,59 @@ test.describe('Monitor editor', () => {
     });
   }
 
+  // ONVIF tab, legacy `monitor.php:727`: the checkbox (classic) or switch
+  // (modern) round-trips `onvif_event_tags` and nothing else.
+  for (const skin of SKINS) {
+    test(`${skin}: editor saves Tag Events From ONVIF @route:monitors.watch`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      const id = scratchMonitor(testInfo.project.name);
+      const before = await apiFetch(page, `/api/v3/monitors/${id}`);
+      const original = Number((before.body as { onvif_event_tags?: number | null }).onvif_event_tags ?? 0);
+      const want = original === 1 ? 0 : 1;
+
+      await gotoSkin(page, `/monitors/${id}`, skin);
+      try {
+        await page
+          .getByRole('button', { name: /edit configuration|^edit monitor$|^edit$/i })
+          .first()
+          .click();
+        const editor = page.getByTestId('monitor-editor');
+        await expect(editor).toBeVisible({ timeout: 15_000 });
+        await editor
+          .getByRole('navigation', { name: /monitor tabs|edit sections/i })
+          .getByRole('button', { name: /^onvif\b/i })
+          .click();
+        if (skin === 'classic') {
+          await editor.getByRole('checkbox', { name: 'Tag Events From ONVIF' }).click();
+        } else {
+          await editor
+            .getByText('Tag events from ONVIF', { exact: true })
+            .locator('xpath=ancestor::div[1]')
+            .getByRole('switch')
+            .click();
+        }
+
+        const saved = page.waitForResponse(
+          (r) => new URL(r.url()).pathname === `/api/v3/monitors/${id}` && r.request().method() === 'PATCH',
+          { timeout: 30_000 },
+        );
+        await editor.getByRole('button', { name: /^save( \d+)?$/i }).first().click();
+        const resp = await saved;
+        expect(resp.status()).toBe(200);
+        expect(resp.request().postDataJSON()).toEqual({ onvif_event_tags: want });
+
+        const after = await apiFetch(page, `/api/v3/monitors/${id}`);
+        expect(Number((after.body as { onvif_event_tags: number }).onvif_event_tags)).toBe(want);
+      } finally {
+        await apiFetch(page, `/api/v3/monitors/${id}`, {
+          method: 'PATCH',
+          body: { onvif_event_tags: original },
+        });
+      }
+    });
+  }
+
   // Legacy Clone (`?view=monitor&dupId=N`) opens the editor filled from the
   // source and creates nothing until Save. A one-click POST here would start
   // a second capture against the same camera.

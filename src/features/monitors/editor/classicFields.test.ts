@@ -39,7 +39,7 @@ const LEGACY_FFMPEG: Record<string, string[]> = {
   ],
   onvif: [
     'ONVIF URL', 'ONVIF Events Path', 'Username', 'Password', 'ONVIF Options', 'ONVIF Alarm Text',
-    'SOAP WSA Compliance', 'ONVIF Event Listener',
+    'SOAP WSA Compliance', 'ONVIF Event Listener', 'Tag Events From ONVIF',
   ],
   timestamp: ['Timestamp Label Format', 'Timestamp Label X', 'Timestamp Label Y', 'Font Size'],
   buffers: [
@@ -90,6 +90,12 @@ describe('classic catalogue follows monitor.php', () => {
     expect(ids).not.toContain('zones');
     expect(labelsOf('analysis', speaker)).not.toContain('Analysis Image');
     expect(labelsOf('analysis', speaker)).not.toContain('Reference Image Blend %ge');
+  });
+
+  it('Disable Go2RTC audio backchannel follows Go2RTC Live Stream (monitor.js manageGo2RTCDisableBackChannel)', () => {
+    expect(labelsOf('viewing', { ...ffmpeg, go2rtc_enabled: 0 })).not.toContain('Disable Go2RTC audio backchannel');
+    const on = labelsOf('viewing', { ...ffmpeg, go2rtc_enabled: 1 });
+    expect(on.indexOf('Disable Go2RTC audio backchannel')).toBe(on.indexOf('Go2RTC Live Stream') + 1);
   });
 
   it('Control needs the Control view permission', () => {

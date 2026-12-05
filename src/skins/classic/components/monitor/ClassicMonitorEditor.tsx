@@ -232,7 +232,13 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
     control = <ClassicGroupsSelect value={ed.groupsValue} onChange={ed.setGroups} label={f.label} />;
   } else if (f.kind === 'manufacturer-select') {
     control = (
-      <ClassicManufacturerSelect label={f.label} value={relationValue(value)} onChange={(v) => ed.updateField(f.key, v)} />
+      <ClassicManufacturerSelect
+        label={f.label}
+        value={relationValue(value)}
+        onChange={(v) => ed.updateField(f.key, v)}
+        newName={ed.newNames.manufacturer_id}
+        onNewName={(n) => ed.setNewName('manufacturer_id', n)}
+      />
     );
   } else if (f.kind === 'model-select') {
     control = (
@@ -241,6 +247,8 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
         manufacturerId={relationValue(ed.draft.manufacturer_id)}
         value={relationValue(value)}
         onChange={(v) => ed.updateField(f.key, v)}
+        newName={ed.newNames.model_id}
+        onNewName={(n) => ed.setNewName('model_id', n)}
       />
     );
   } else {
@@ -349,8 +357,9 @@ function ClassicGroupsSelect({ value, onChange, label }: { value: number[]; onCh
 }
 
 /** Legacy's Manufacturer row (`monitor.php:588-604`). */
-function ClassicManufacturerSelect({ label, value, onChange }: {
+function ClassicManufacturerSelect({ label, value, onChange, newName, onNewName }: {
   label: string; value: number | null; onChange: (id: number | null) => void;
+  newName: string; onNewName: (name: string) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -359,6 +368,8 @@ function ClassicManufacturerSelect({ label, value, onChange }: {
       lookup={useManufacturerLookup()}
       value={value}
       onChange={onChange}
+      name={newName}
+      onNameChange={onNewName}
       newPlaceholder={t('enter new manufacturer name')}
       errorLabel={t('Could not load manufacturers.')}
     />
@@ -366,8 +377,9 @@ function ClassicManufacturerSelect({ label, value, onChange }: {
 }
 
 /** Legacy's Model row (`monitor.php:605-630`), listed for the chosen manufacturer. */
-function ClassicModelSelect({ label, manufacturerId, value, onChange }: {
+function ClassicModelSelect({ label, manufacturerId, value, onChange, newName, onNewName }: {
   label: string; manufacturerId: number | null; value: number | null; onChange: (id: number | null) => void;
+  newName: string; onNewName: (name: string) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -376,6 +388,8 @@ function ClassicModelSelect({ label, manufacturerId, value, onChange }: {
       lookup={useModelLookup(manufacturerId)}
       value={value}
       onChange={onChange}
+      name={newName}
+      onNameChange={onNewName}
       newPlaceholder={t('enter new model name')}
       errorLabel={t('Could not load models.')}
     />
@@ -385,25 +399,26 @@ function ClassicModelSelect({ label, manufacturerId, value, onChange }: {
 /**
  * A `select.chosen` led by "Unknown" (the empty value), sorted by
  * lower(Name), with the text box legacy shows beside it while nothing is
- * chosen. Legacy creates the typed name when the monitor is saved; here
- * Enter or Add creates it at once and chooses it, so Save writes its id.
+ * chosen. As in legacy, Save creates a typed name (the editor hook holds
+ * it); Enter or Add also creates it at once and chooses it.
  */
-function ClassicCreatableChosen({ label, lookup, value, onChange, newPlaceholder, errorLabel }: {
+function ClassicCreatableChosen({ label, lookup, value, onChange, name, onNameChange, newPlaceholder, errorLabel }: {
   label: string;
   lookup: CreatableLookup;
   value: number | null;
   onChange: (id: number | null) => void;
+  name: string;
+  onNameChange: (name: string) => void;
   newPlaceholder: string;
   errorLabel: string;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const [name, setName] = useState('');
   const create = useMutation({
     mutationFn: (n: string) => lookup.create(n),
     onSuccess: (id) => {
       onChange(id);
-      setName('');
+      onNameChange('');
     },
     onError: toast.apiError,
   });
@@ -426,7 +441,7 @@ function ClassicCreatableChosen({ label, lookup, value, onChange, newPlaceholder
           <input
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => onNameChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
