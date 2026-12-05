@@ -55,6 +55,11 @@ interface ClassicEventsTableProps {
    */
   onDeleteRow?: (id: number, shiftKey: boolean) => void;
   /**
+   * Draws the Delete column's trash icons disabled with this title (a user
+   * who can view events but not edit them).
+   */
+  deleteDisabledReason?: string;
+  /**
    * List context carried on every event link, so Prev / Next on the detail
    * page walk this list in this order (legacy `filterQuery` + `sortQuery`).
    */
@@ -85,7 +90,7 @@ const NUMERIC: ReadonlySet<EventsColumnKey> = new Set([
  */
 export function ClassicEventsTable({
   events, monitorLookup, storageName, selectedIds, onToggleSelected, onSetSelected, token,
-  sortField, sortDir = 'asc', onSort, showThumbs = false, thumbWidth = 48, columns, thumbsAtEnd = false, onDeleteRow,
+  sortField, sortDir = 'asc', onSort, showThumbs = false, thumbWidth = 48, columns, thumbsAtEnd = false, onDeleteRow, deleteDisabledReason,
   detailSearch, showFooter = true, highlightNew = false, totals,
 }: ClassicEventsTableProps) {
   const { t } = useTranslation();
@@ -256,8 +261,9 @@ export function ClassicEventsTable({
                   type="button"
                   onClick={(ev: MouseEvent<HTMLButtonElement>) => onDeleteRow(e.id, ev.shiftKey)}
                   aria-label={t('Delete event {{id}}', { id: e.id })}
-                  title={t('Delete')}
-                  className="text-red-600 hover:text-red-800"
+                  title={deleteDisabledReason ?? t('Delete')}
+                  disabled={deleteDisabledReason != null}
+                  className="text-red-600 hover:text-red-800 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Trash2 size={14} aria-hidden />
                 </button>

@@ -15,11 +15,20 @@ export function ClassicButton({
   tone = 'default',
   className,
   type = 'button',
+  disabledReason,
+  disabled,
+  title,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  tone?: Tone;
+  /** Renders the button disabled with this as its title (a view-only user). */
+  disabledReason?: string;
+}) {
   return (
     <button
       type={type}
+      disabled={disabled || disabledReason != null}
+      title={disabledReason ?? title}
       className={clsx(
         'inline-flex items-center gap-1 px-3 py-1 text-sm rounded-sm border leading-5',
         'disabled:opacity-40 disabled:cursor-not-allowed',

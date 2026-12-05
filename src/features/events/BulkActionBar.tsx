@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { Archive, ArchiveRestore, Download, ExternalLink, Eye, Pencil, Trash2, X, AlertTriangle } from 'lucide-react';
 import { updateEvent, deleteEvent } from '@/api/events';
 import { useEventPlaybackStore } from '@/stores/eventPlayback';
-import { RequirePerm } from '@/features/auth/RequirePerm';
+import { usePerms } from '@/features/auth/usePerms';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { useToast } from '@/components/common/toastStore';
 import type { ZmEvent } from '@/types';
@@ -34,6 +35,12 @@ interface BulkActionBarProps {
   variant?: 'modern' | 'classic';
   /** Monitor names for the Export dialog's list. */
   monitorName?: (id: number) => string;
+  /**
+   * What a user without Events edit sees of Archive, Unarchive, Edit and
+   * Delete: nothing (`hide`), or the buttons disabled with a reason in the
+   * title (`disable`, legacy events.js:342-358).
+   */
+  withoutEdit?: 'hide' | 'disable';
 }
 
 /** Which confirmation is open. Archive needs none (legacy fires it straight away). */
@@ -49,8 +56,13 @@ type Pending = 'unarchive' | 'delete' | null;
  * whole batch went through. Unarchive and Delete confirm first — Shift+click
  * skips the dialog, as in legacy.
  */
-export function BulkActionBar({ selectedIds, events = [], onClear, variant = 'modern', monitorName }: BulkActionBarProps) {
+export function BulkActionBar({
+  selectedIds, events = [], onClear, variant = 'modern', monitorName, withoutEdit = 'hide',
+}: BulkActionBarProps) {
   const { t } = useTranslation();
+  const canEdit = usePerms().can('events', 'Edit');
+  const showEditVerbs = canEdit || withoutEdit === 'disable';
+  const viewOnly = (label: string) => (canEdit ? undefined : cannotEditReason(t, label, t('Events')));
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { progress, start, dismiss } = useBulkFanOut();
@@ -172,30 +184,35 @@ export function BulkActionBar({ selectedIds, events = [], onClear, variant = 'mo
           onClick={view}
           disabled={busy || ids.length === 0}
         />
-        <RequirePerm feature="events" level="Edit">
-          <BulkBtn
-            variant={variant}
-            icon={<Archive size={12} />}
-            label={t('Archive')}
-            onClick={() => void runAction(t('Archive'), (id) => updateEvent(id, { archived: true }))}
-            disabled={busy || ids.length === 0}
-          />
-          <BulkBtn
-            variant={variant}
-            icon={<ArchiveRestore size={12} />}
-            label={t('Unarchive')}
-            title={archivedSelected.size === 0 ? t('Please select an event that is archived.') : t('Unarchive')}
-            onClick={(e) => guarded(e, 'unarchive', unarchive)}
-            disabled={busy || archivedSelected.size === 0}
-          />
-          <BulkBtn
-            variant={variant}
-            icon={<Pencil size={12} />}
-            label={t('Edit')}
-            onClick={() => setEditOpen(true)}
-            disabled={busy || ids.length === 0}
-          />
-        </RequirePerm>
+        {showEditVerbs && (
+          <>
+            <BulkBtn
+              variant={variant}
+              icon={<Archive size={12} />}
+              label={t('Archive')}
+              title={viewOnly(t('Archive'))}
+              onClick={() => void runAction(t('Archive'), (id) => updateEvent(id, { archived: true }))}
+              disabled={!canEdit || busy || ids.length === 0}
+            />
+            <BulkBtn
+              variant={variant}
+              icon={<ArchiveRestore size={12} />}
+              label={t('Unarchive')}
+              title={viewOnly(t('Unarchive'))
+                ?? (archivedSelected.size === 0 ? t('Please select an event that is archived.') : t('Unarchive'))}
+              onClick={(e) => guarded(e, 'unarchive', unarchive)}
+              disabled={!canEdit || busy || archivedSelected.size === 0}
+            />
+            <BulkBtn
+              variant={variant}
+              icon={<Pencil size={12} />}
+              label={t('Edit')}
+              title={viewOnly(t('Edit'))}
+              onClick={() => setEditOpen(true)}
+              disabled={!canEdit || busy || ids.length === 0}
+            />
+          </>
+        )}
         <BulkBtn
           variant={variant}
           icon={<ExternalLink size={12} />}
@@ -211,16 +228,17 @@ export function BulkActionBar({ selectedIds, events = [], onClear, variant = 'mo
           onClick={() => setMediaOpen('download')}
           disabled={busy || ids.length === 0}
         />
-        <RequirePerm feature="events" level="Edit">
+        {showEditVerbs && (
           <BulkBtn
             variant={variant}
             icon={<Trash2 size={12} />}
             label={t('Delete')}
+            title={viewOnly(t('Delete'))}
             tone="danger"
             onClick={(e) => guarded(e, 'delete', remove)}
-            disabled={busy || ids.length === 0}
+            disabled={!canEdit || busy || ids.length === 0}
           />
-        </RequirePerm>
+        )}
 
         {!classic && (
           <>

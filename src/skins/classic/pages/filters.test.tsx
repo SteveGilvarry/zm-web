@@ -665,15 +665,18 @@ describe('ClassicFiltersPage', () => {
     );
   });
 
-  it('hides Save / Save As / Delete for an events-View user', async () => {
+  it('draws Save / Save As / Delete disabled with a reason for an events-View user', async () => {
     signIn(perms({ events: 'View' }));
     stub();
     await mount();
 
     await chooser();
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save As' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    // filter.php:437-439 renders all three, disabled without Events edit.
+    for (const name of ['Save', 'Save As', 'Delete']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit Events`);
+    }
     // Read-only inspection still works.
     expect(screen.getByRole('button', { name: 'Debug' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument();

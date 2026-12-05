@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
-import { RequirePerm } from '@/features/auth/RequirePerm';
+import { usePerms } from '@/features/auth/usePerms';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { FILTER_SORT_FIELDS, type FilterColumns } from '@/api/filters';
 import { RuleBuilder } from '@/features/filters/RuleBuilder';
 import { MatchesPreview } from '@/features/filters/MatchesPreview';
@@ -31,6 +32,7 @@ export default function ClassicFiltersPage() {
   const { t } = useTranslation();
   useDocumentTitle(t('Filters'));
   const s = useFiltersPage();
+  const { can } = usePerms();
   const sortLabels = useFilterSortFieldLabels();
   const [showDebug, setShowDebug] = useState(false);
   const {
@@ -38,6 +40,9 @@ export default function ClassicFiltersPage() {
     draftName, setDraftName, draftQuery, setDraftQuery, unreadable,
     draftColumns: c, setColumn, toggleFlag, canSave, features, idOnFilter,
   } = s;
+
+  const canEditEvents = can('events', 'Edit');
+  const viewOnly = (label: string) => (canEditEvents ? undefined : cannotEditReason(t, label, t('Events')));
 
   if (!s.isAuthenticated) return null;
 
@@ -275,18 +280,18 @@ export default function ClassicFiltersPage() {
                 actions={{ archive: flag('auto_archive'), unarchive: flag('auto_unarchive'), delete: flag('auto_delete') }}
               />
             )}
-            <RequirePerm feature="events" level="Edit">
-              <button type="button" onClick={s.requestSave} disabled={!canSave || s.savePending || s.createPending} className={grey}>{t('Save')}</button>
-              <button type="button" onClick={onSaveAs} disabled={!draftQuery || !draftName.trim() || !s.canWeEdit || s.createPending} className={grey}>{t('Save As')}</button>
-              <button
-                type="button"
-                onClick={() => { if (selectedFilter) s.requestDelete(selectedFilter); }}
-                disabled={!s.canDelete}
-                className={grey}
-              >
-                {t('Delete')}
-              </button>
-            </RequirePerm>
+            {/* filter.php:437-439: shown to everyone, disabled without Events edit. */}
+            <button type="button" onClick={s.requestSave} disabled={!canSave || s.savePending || s.createPending} title={viewOnly(t('Save'))} className={grey}>{t('Save')}</button>
+            <button type="button" onClick={onSaveAs} disabled={!canEditEvents || !draftQuery || !draftName.trim() || !s.canWeEdit || s.createPending} title={viewOnly(t('Save As'))} className={grey}>{t('Save As')}</button>
+            <button
+              type="button"
+              onClick={() => { if (selectedFilter) s.requestDelete(selectedFilter); }}
+              disabled={!s.canDelete}
+              title={viewOnly(t('Delete'))}
+              className={grey}
+            >
+              {t('Delete')}
+            </button>
             <button type="button" onClick={() => setShowDebug((v) => !v)} aria-pressed={showDebug} className={blue}>{t('Debug')}</button>
             <button type="button" onClick={s.reset} className={blue}>{t('Reset')}</button>
           </div>
