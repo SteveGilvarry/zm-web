@@ -692,7 +692,28 @@ Rows that did not reach the score Task 0.1 expected: watch 43 modern (no monitor
 
 Row-weighted over 747 scored rows: classic 633.5 / 747 = 84.8; modern 660 / 747 = 88.4. At 85 or above: classic 3 of 7 (watch, event view, monitor editor), modern 4 of 7 (events, event view, monitor editor, options).
 
-Found by the re-measure and not yet fixed (they go to the watch and montage tasks in waves 4 to 6):
+**Merged in R2 wave 3** (#94 to #100), scored the same way: per-row browser checks by the agent that built each change.
+
+- #94 (OPT-3): the modern Settings rail links Control profiles and Privacy; the capability summary lists Iris and White Bal.
+- #95 (S2): classic Back follows legacy's rule. It is greyed on a direct load and live after moving inside the app.
+- #97 (S8): Export data in six formats on the classic watch events table, the events list in both skins, classic frames and the classic log.
+- #98 (MON-2): Montage Review has the Events button, the fps line and All Events; zoom keeps the playhead; legacy URL numbers are read.
+- #99 (CON-4): the modern Monitors table has the period counts, legacy's Function wording, Source, Groups and Zones links, the totals footer and a toolbar that fits a phone.
+- #96 and #100 fix tests only (the relative-date check, a timer in `TagChips` that fired after unmount).
+
+| Area | Classic | Modern | Scored rows | Gained (classic / modern) |
+|---|---|---|---|---|
+| Console | 84.5 (62.5) | 83.1 (61.5) | 74 | 0 / +8 |
+| Watch | 87.3 (55) | 80.2 (50.5) | 63 | +1 / 0 |
+| Events list + Filter + Timeline | 85.4 (84.5) | 90.9 (90) | 99 | +0.5 / +0.5 |
+| Event view + Frames + Stats | 91.8 (90) | 94.9 (93) | 98 | +1 / 0 |
+| Montage + Cycle + Review | 86.4 (66.5) | 88.3 (68) | 77 | +4.5 / +3 |
+| Monitor editor + Zones + Groups | 86.2 (178.5) | 94.7 (196) | 207 | +1.5 / 0 |
+| Options + admin | 81.8 (105.5) | 91.5 (118) | 129 | +0.5 / +5.5 |
+
+Row-weighted over 747 scored rows: classic 642.5 / 747 = 86.0; modern 677 / 747 = 90.6. At 85 or above: classic 5 of 7 (console and options are short), modern 5 of 7 (console and watch are short).
+
+Found by the re-measure and not yet fixed (they go to the watch and montage tasks in waves 4 to 6; wave 4 carries the first four):
 
 - The viewing timeout can never switch on: zm-web reads `ZM_WEB_VIEWING_TIMEOUT`, which does not exist. Legacy reads `ZM_WEB_H_VIEWING_TIMEOUT` and its M and L siblings by bandwidth.
 - WebSite monitors: montage tiles never reload; classic watch draws "Monitor is disabled" over the site; a `default-src 'self'` policy with no `frame-src` blocks the embedded page.

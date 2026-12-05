@@ -751,7 +751,8 @@ function logSeconds(timeKey: string): number | null {
 }
 
 function filteredLogs(url: URL): LogEntry[] {
-  const component = url.searchParams.get('component');
+  // `component` is a comma list too, as zm-api takes it.
+  const components = url.searchParams.get('component')?.split(',').filter(Boolean) ?? [];
   const minLevel = url.searchParams.get('min_level');
   // `level` and `ids` are comma lists (zm-api#142).
   const list = (k: string) => {
@@ -765,7 +766,7 @@ function filteredLogs(url: URL): LogEntry[] {
   const end = num(url.searchParams.get('end'));
   const serverId = num(url.searchParams.get('server_id'));
   return db.logs.filter((l) => {
-    if (component && l.component !== component) return false;
+    if (components.length && !components.includes(l.component)) return false;
     if (minLevel && l.level > (MIN_LEVEL_CEILING[minLevel] ?? 9)) return false;
     if (levels && !levels.has(l.level)) return false;
     if (ids && !ids.has(l.id)) return false;

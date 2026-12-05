@@ -140,4 +140,12 @@ describe('search params round-trip through validateSearch', () => {
       page: 2,
     });
   });
+
+  it('/logs keeps a monitor_id and drops one that is not a positive integer', async () => {
+    const { router } = renderRoute('/logs?monitor_id=4');
+    await screen.findAllByRole('heading', { name: /^Log$/ });
+    expect(router.state.location.search).toMatchObject({ monitor_id: 4 });
+    const bad = renderRoute('/logs?monitor_id=abc');
+    await waitFor(() => expect(bad.router.state.location.search).not.toHaveProperty('monitor_id'));
+  });
 });

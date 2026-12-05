@@ -57,6 +57,12 @@ const logs = [
   { id: 3, time_key: '1780000002', component: 'zmc', pid: 10, level: -1, code: 'WAR', message: 'dropping frames', file: null, line: null, server_id: null },
 ];
 
+// Legacy lists the Monitor filter by name (`logpanel.php:130`).
+const monitors = [
+  { id: 4, name: 'Front Door', sequence: 2 },
+  { id: 1, name: 'Back Yard', sequence: 1 },
+];
+
 let logRequests: URLSearchParams[] = [];
 /** What `GET /logs/components` answers; null = the route is missing (older zm-api). */
 let components: string[] | null = ['web_php', 'zmc', 'zmc_m1', 'zmfilter'];
@@ -75,6 +81,8 @@ function stub() {
         items: logs, total: 3, per_page: 50, current_page: 1, last_page: 4, total_unfiltered: 1200,
       });
     }),
+    http.get('/api/v3/monitors', () =>
+      HttpResponse.json({ items: monitors, total: monitors.length, per_page: 500, current_page: 1, last_page: 1 })),
     http.get('/api/v3/servers', () =>
       HttpResponse.json({ items: [], total: 0, per_page: 100, current_page: 1, last_page: 1 }),
     ),
@@ -437,5 +445,85 @@ describe('useLogsPage', () => {
     act(() => result.current.setVisibleColumns(['timestamp', 'message']));
     expect(JSON.parse(window.localStorage.getItem('zm-web.logs.columns') ?? '[]'))
       .toEqual(['timestamp', 'message']);
+  });
+
+  it('lists the monitors by name for the Monitor filter', async () => {
+    stub();
+    const { result } = renderHook(() => useLogsPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.monitors).toHaveLength(2));
+    expect(result.current.monitors).toEqual([{ id: 1, name: 'Back Yard' }, { id: 4, name: 'Front Door' }]);
+  });
+
+  it("sends a picked monitor as its four daemons' components", async () => {
+    mockSearch = { monitor_id: 4 };
+    stub();
+    const { result } = renderHook(() => useLogsPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.monitorFilter).toBe(4);
+    expect(logRequests[0].get('component')).toBe('zmc_m4,zma_m4,zms_m4,zmtrack_m4');
+    expect(result.current.clearTarget).toBe('filtered');
+  });
+
+  it('writes the monitor pick to the URL and rewinds to page 1', async () => {
+    mockSearch = { page: 3 };
+    stub();
+    const { result } = renderHook(() => useLogsPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.setMonitorFilter(4));
+    expect(lastSearch({ page: 3 })).toEqual({ monitor_id: 4 });
+    act(() => result.current.setMonitorFilter(undefined));
+    expect(lastSearch({ monitor_id: 4 })).toEqual({});
+  });
+
+  it('takes several components and writes them as a comma list', async () => {
+    mockSearch = { component: 'web_php,zmc' };
+    stub();
+    const { result } = renderHook(() => useLogsPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.components).toEqual(['web_php', 'zmc']);
+    expect(logRequests[0].get('component')).toBe('web_php,zmc');
+    act(() => result.current.setComponents(['zmc', 'zmfilter']));
+    expect(lastSearch({ component: 'web_php,zmc' })).toEqual({ component: 'zmc,zmfilter' });
+    act(() => result.current.setComponents([]));
+    expect(lastSearch({ component: 'zmc' })).toEqual({});
+  });
+
+  it('keeps only the monitor\'s own components when a component pick and a monitor are both set', async () => {
+    mockSearch = { component: 'zmc_m4,web_php', monitor_id: 4 };
+    stub();
+    const { result } = renderHook(() => useLogsPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(logRequests[0].get('component')).toBe('zmc_m4');
+  });
+
+  it('shows nothing and asks nothing when the component pick and the monitor exclude each other', async () => {
+    mockSearch = { component: 'web_php', monitor_id: 4 };
+    stub();
+    let deleted = 0;
+    server.use(http.delete('/api/v3/logs', () => { deleted++; return HttpResponse.json({ message: 'x' }); }));
+    const { result } = renderHook(() => useLogsPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.logs).toEqual([]);
+    expect(result.current.total).toBe(0);
+    expect(logRequests).toHaveLength(0);
+    // A clear must never fall through to an unscoped DELETE.
+    act(() => result.current.confirmClear());
+    await waitFor(() => expect(result.current.clearedMessage).not.toBeNull());
+    expect(deleted).toBe(0);
+  });
+
+  it('clears by the monitor filter when nothing is ticked', async () => {
+    mockSearch = { monitor_id: 4 };
+    stub();
+    let deleted: URLSearchParams | null = null;
+    server.use(http.delete('/api/v3/logs', ({ request }) => {
+      deleted = new URL(request.url).searchParams;
+      return HttpResponse.json({ message: 'Deleted 3 log entries' });
+    }));
+    const { result } = renderHook(() => useLogsPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.confirmClear());
+    await waitFor(() => expect(result.current.clearedMessage).toBe('Deleted 3 log entries'));
+    expect(deleted!.get('component')).toBe('zmc_m4,zma_m4,zms_m4,zmtrack_m4');
   });
 });

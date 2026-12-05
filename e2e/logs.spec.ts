@@ -16,7 +16,13 @@ const UI = {
     pickError: (p: Page) =>
       p.getByRole('group', { name: /minimum level/i }).getByRole('button', { name: /^error$/i }).click(),
     errorRequest: (q: URLSearchParams) => q.get('min_level') === 'error',
-    pickComponent: (p: Page, value: string) => p.getByLabel('Component filter').first().selectOption(value),
+    // A disclosure of checkboxes: the component pick is a multi-select.
+    pickComponent: async (p: Page, value: string) => {
+      await p.getByRole('button', { name: /^Components/ }).click();
+      await p.getByRole('group', { name: 'Component filter' }).getByRole('checkbox', { name: value, exact: true }).check();
+    },
+    pickMonitor: (p: Page, name: string) =>
+      p.getByRole('combobox', { name: 'Monitor filter' }).selectOption({ label: name }),
   },
   classic: {
     // Legacy's exact-level chosen multi-select: ERR, FAT and PNC picked by
@@ -33,13 +39,18 @@ const UI = {
       await p.getByRole('combobox', { name: 'Component', exact: true }).click();
       await p.getByRole('option', { name: value, exact: true }).click();
     },
+    // Legacy's Monitor filter is a single Chosen select (logpanel.php:123).
+    pickMonitor: async (p: Page, name: string) => {
+      await p.getByRole('combobox', { name: 'Monitor', exact: true }).click();
+      await p.getByRole('option', { name, exact: true }).click();
+    },
   },
 } satisfies Record<Skin, unknown>;
 
 function logsRequest(p: Page, match: (q: URLSearchParams) => boolean = () => true) {
   return p.waitForResponse(
     (r) => {
-      if (!/\/api\/v3\/logs(\?|$)/.test(r.url())) return false;
+      if (new URL(r.url()).pathname !== '/api/v3/logs') return false;
       if (r.request().method() !== 'GET') return false;
       const q = new URL(r.url()).searchParams;
       // The shell's severity indicator polls `/logs` four times with
@@ -117,5 +128,46 @@ test.describe('Logs', () => {
       expect(new URL((await paged).url()).searchParams.get('page')).toBe('2');
       await expect(page.locator('tbody tr').first()).toBeVisible();
     });
+
+    test(`${skin}: log monitor filter sends the monitor's components @route:logs`, async ({
+      loggedInPage: page,
+    }) => {
+      const id = SEED.monitors.frontDoor;
+      await gotoSkin(page, '/logs', skin);
+      await expect(page.locator('tbody tr').first()).toBeVisible();
+
+      // Legacy #8230: a monitor's rows are its four daemons' rows.
+      const daemons = `zmc_m${id},zma_m${id},zms_m${id},zmtrack_m${id}`;
+      const pending = logsRequest(page, (q) => q.get('component') === daemons);
+      await UI[skin].pickMonitor(page, SEED.monitors.names[id]);
+      const resp = await pending;
+
+      // The seed writes every fifth row as zmc_m9001: 40 of 200.
+      expect((await resp.json()).total).toBe(SEED.logs.count / 5);
+      // #8223: the daemon component links to its monitor.
+      await expect(page.locator('tbody').first().getByRole('link', { name: `zmc_m${id}`, exact: true }).first())
+        .toHaveAttribute('href', new RegExp(`/monitors/${id}$`));
+    });
   }
+});
+
+test.describe('Logs, classic clear button', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  test('classic: the clear button reads Clear ALL Logs, then Clear Logs once a row is ticked @route:logs', async ({
+    loggedInPage: page,
+  }) => {
+    await gotoSkin(page, '/logs', 'classic');
+    await expect(page.locator('tbody tr').first()).toBeVisible();
+
+    // Legacy #4727: enabled with nothing ticked, and it says it clears all.
+    await page.getByRole('button', { name: 'Clear ALL Logs' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('this will delete all log entries');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.locator('tbody tr').first().getByRole('checkbox').check();
+    await expect(page.getByRole('button', { name: 'Clear Logs', exact: true })).toBeVisible();
+  });
 });

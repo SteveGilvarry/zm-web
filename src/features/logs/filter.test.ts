@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { LogEntry } from '@/api/logs';
-import { dateInputToUnix, parseLogTime, summarizeLogs } from './filter';
+import {
+  componentMonitorId, dateInputToUnix, logComponentParam, monitorLogComponents, parseLogTime, summarizeLogs,
+} from './filter';
 
 function makeLog(over: Partial<LogEntry> = {}): LogEntry {
   return {
@@ -68,5 +70,44 @@ describe('summarizeLogs', () => {
       makeLog({ level: 3, code: 'DBG' }),
     ];
     expect(summarizeLogs(logs)).toEqual({ errors: 3, warnings: 1, info: 1, debug: 2 });
+  });
+});
+
+describe('monitorLogComponents', () => {
+  it('names the four daemons a monitor logs as (ajax/log.php:267)', () => {
+    expect(monitorLogComponents(4)).toEqual(['zmc_m4', 'zma_m4', 'zms_m4', 'zmtrack_m4']);
+  });
+});
+
+describe('logComponentParam', () => {
+  it('is undefined with no component and no monitor', () => {
+    expect(logComponentParam([], undefined)).toBeUndefined();
+  });
+  it('joins the picked components', () => {
+    expect(logComponentParam(['web_php', 'zmdc'], undefined)).toBe('web_php,zmdc');
+  });
+  it('sends the monitor daemons when only a monitor is picked', () => {
+    expect(logComponentParam([], 4)).toBe('zmc_m4,zma_m4,zms_m4,zmtrack_m4');
+  });
+  it('keeps only the picked components that belong to the monitor when both are set', () => {
+    expect(logComponentParam(['zmc_m4', 'web_php'], 4)).toBe('zmc_m4');
+  });
+  it('is null, matching nothing, when the two pick disjoint sets', () => {
+    expect(logComponentParam(['web_php'], 4)).toBeNull();
+  });
+});
+
+describe('componentMonitorId', () => {
+  it('reads the monitor id out of a daemon component', () => {
+    expect(componentMonitorId('zmc_m4')).toBe(4);
+    expect(componentMonitorId('zma_m12')).toBe(12);
+    expect(componentMonitorId('zms_m3')).toBe(3);
+    expect(componentMonitorId('zmtrack_m7')).toBe(7);
+  });
+  it('is undefined for anything else', () => {
+    expect(componentMonitorId('zmc')).toBeUndefined();
+    expect(componentMonitorId('web_php')).toBeUndefined();
+    expect(componentMonitorId('zmc_m4x')).toBeUndefined();
+    expect(componentMonitorId('xzmc_m4')).toBeUndefined();
   });
 });

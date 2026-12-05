@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ListOrdered, Rss } from 'lucide-react';
+import { Calendar, ListOrdered, Rss } from 'lucide-react';
 import { listGroups } from '@/api/groups';
 import { useToast } from '@/components/common/toastStore';
 import { buildGroupTree } from '@/features/groups/tree';
@@ -12,7 +12,7 @@ import { useManufacturerLookup, useModelLookup, type CreatableLookup } from '@/f
 import { Modal } from '@/components/common/Modal';
 import { usePerms } from '@/features/auth/usePerms';
 import { useClassicMonitorTabs } from '@/features/monitors/editor/classicFields';
-import { isFieldLocked, visibleFields, type FieldDef, type FieldValue } from '@/features/monitors/editor/fields';
+import { editLinkId, isFieldLocked, visibleFields, type FieldDef, type FieldValue } from '@/features/monitors/editor/fields';
 import { FieldInput } from '@/features/monitors/editor/FieldInput';
 import { storedOnly } from '@/features/monitors/editor/editorState';
 import { useMonitorEditor, type MonitorEditorSeed, type MonitorEditorState } from '@/features/monitors/editor/useMonitorEditor';
@@ -87,6 +87,7 @@ function ClassicMonitorEditorBody({
   const tabs = useClassicMonitorTabs();
   const ed = useMonitorEditor({ tabs, monitor, seed, onClose, onCreated, initialTab });
   const canEdit = can('monitors', 'Edit');
+  const showEvents = !!monitor && can('events', 'View');
   const [dialog, setDialog] = useState<'preset' | 'onvif' | 'leave' | null>(null);
 
   const selectTab = (id: string) => {
@@ -147,14 +148,30 @@ function ClassicMonitorEditorBody({
             onBack={onBack ?? onClose}
             backDisabled={backDisabled}
             onRefresh={onRefresh}
-            end={canEdit ? (
+            end={(canEdit || showEvents) ? (
               <>
-                <ClassicIconButton aria-label={t('ONVIF')} onClick={() => setDialog('onvif')}>
-                  <Rss size={16} aria-hidden />
-                </ClassicIconButton>
-                <ClassicIconButton aria-label={t('Presets')} onClick={() => setDialog('preset')}>
-                  <ListOrdered size={16} aria-hidden />
-                </ClassicIconButton>
+                {/* Legacy #eventsBtn: this monitor's events, for a saved monitor and Events view. */}
+                {showEvents && monitor && (
+                  <Link
+                    to="/events"
+                    search={{ monitor_id: monitor.id }}
+                    aria-label={t('Events')}
+                    title={t('Events')}
+                    className={clsx(classicButtonClass('default'), 'w-9 h-8 px-0 py-0')}
+                  >
+                    <Calendar size={16} aria-hidden />
+                  </Link>
+                )}
+                {canEdit && (
+                  <>
+                    <ClassicIconButton aria-label={t('ONVIF')} onClick={() => setDialog('onvif')}>
+                      <Rss size={16} aria-hidden />
+                    </ClassicIconButton>
+                    <ClassicIconButton aria-label={t('Presets')} onClick={() => setDialog('preset')}>
+                      <ListOrdered size={16} aria-hidden />
+                    </ClassicIconButton>
+                  </>
+                )}
               </>
             ) : undefined}
           >
@@ -274,6 +291,9 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
 
   const companion = f.companion;
   const diagnostic = f.diagnostic?.(ed.draft);
+  const linksAllowed = !f.linksRequire || can(f.linksRequire.feature, f.linksRequire.level);
+  const editId = editLinkId(value);
+  const linkButton = 'px-2 py-0.5 text-sm rounded-sm border border-zinc-400 bg-zinc-100 hover:bg-zinc-200';
   return (
     <li className="flex flex-wrap items-start gap-x-3 py-1">
       <span className="w-64 shrink-0 pt-0.5 font-semibold">
@@ -314,8 +334,18 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
           {f.cautionWhenSet && value != null && String(value) !== '' && !['Local', 'File'].includes(String(ed.draft.type)) && (
             <span className="text-[#d9534f]">{f.cautionWhenSet}</span>
           )}
-          {f.link && (
-            <Link to={f.link.to} className="px-2 py-0.5 text-sm rounded-sm border border-zinc-400 bg-zinc-100 hover:bg-zinc-200">
+          {f.editLink && linksAllowed && (editId == null ? (
+            // Legacy #ControlEdit is disabled while Control Type is None.
+            <button type="button" disabled className={clsx(linkButton, 'opacity-50 cursor-not-allowed')}>
+              {f.editLink.label}
+            </button>
+          ) : (
+            <Link to={f.editLink.to} search={{ id: editId }} className={linkButton}>
+              {f.editLink.label}
+            </Link>
+          ))}
+          {f.link && linksAllowed && (
+            <Link to={f.link.to} className={linkButton}>
               {f.link.label}
             </Link>
           )}

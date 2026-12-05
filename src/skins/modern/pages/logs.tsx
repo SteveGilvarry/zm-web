@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ChevronLeft, ChevronRight, AlertOctagon, AlertTriangle,
   ArrowDown, ArrowUp, Info, Bug, RefreshCw, RefreshCwOff, Download, Columns3, Search, Skull, Trash2,
-  SlidersHorizontal, Maximize2,
+  SlidersHorizontal, Maximize2, Boxes,
 } from 'lucide-react';
 
 import { AppShell } from '@/skins/AppShell';
@@ -20,7 +20,7 @@ import { type LogColumnKey } from '@/features/logs/csv';
 import { ColumnPicker } from '@/features/logs/ColumnPicker';
 import { SummaryStrip } from '@/features/logs/SummaryStrip';
 import { LEVEL_CHIPS, useLogTimeFormat, useLogsPage } from '@/features/logs/useLogsPage';
-import { LogMessage } from '@/features/logs/LogMessage';
+import { LogComponent, LogMessage } from '@/features/logs/LogMessage';
 import { ToolbarDisclosure } from '../components/ToolbarDisclosure';
 import { useDocumentTitle } from '../layouts/useDocumentTitle';
 
@@ -137,7 +137,8 @@ export default function LogsPage() {
   const {
     logs, total, totalUnfiltered, summary, page, pageSize, totalPages,
     pageSizeOptions, setPageSize,
-    componentFilter, minLevel, setMinLevel, levels, setLevels,
+    components, setComponents, monitorFilter, setMonitorFilter, monitors,
+    minLevel, setMinLevel, levels, setLevels,
     serverFilter, startInput, endInput, messageQuery,
     sort, sortBy, toggleSort, searchDraft, setSearchDraft, setSearch,
     allComponents, servers, showServerFilter, serverLookup,
@@ -152,6 +153,8 @@ export default function LogsPage() {
     startInput !== '', endInput !== '', serverFilter != null, levels.length > 0,
   ].filter(Boolean).length;
 
+  const toggleComponent = (c: string) =>
+    setComponents(components.includes(c) ? components.filter((x) => x !== c) : [...components, c]);
   const toggleLevel = (code: LogLevelCode) =>
     setLevels(levels.includes(code) ? levels.filter((c) => c !== code) : [...levels, code]);
   const stateLabel = logState === 'alarm' ? t('alarm') : logState === 'alert' ? t('alert') : t('ok');
@@ -189,15 +192,44 @@ export default function LogsPage() {
             ))}
           </div>
 
+          {/* Legacy's Component multi-select: any number of daemons, none = All. */}
+          <ToolbarDisclosure label={t('Components')} icon={Boxes} count={components.length}>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="sr-only">{t('Component filter')}</legend>
+              <div className="flex items-center justify-between">
+                <span aria-hidden className="text-xs text-fg-dim">{t('Component filter')}</span>
+                <button
+                  type="button"
+                  onClick={() => setComponents([])}
+                  disabled={components.length === 0}
+                  className="text-xs text-accent hover:underline disabled:text-fg-faint disabled:no-underline"
+                >
+                  {t('All components')}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                {allComponents.map((c) => (
+                  <Checkbox
+                    key={c}
+                    label={<span className="font-mono text-xs">{c}</span>}
+                    checked={components.includes(c)}
+                    onChange={() => toggleComponent(c)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          </ToolbarDisclosure>
+
+          {/* Legacy #8230: a monitor's rows are its daemons' (zmc, zma, zms, zmtrack). */}
           <select
-            aria-label={t('Component filter')}
-            value={componentFilter}
-            onChange={(e) => setSearch({ component: e.target.value || undefined, page: undefined })}
-            className={clsx(field, 'px-2 py-1 text-sm cursor-pointer')}
+            aria-label={t('Monitor filter')}
+            value={monitorFilter ?? ''}
+            onChange={(e) => setMonitorFilter(e.target.value ? Number(e.target.value) : undefined)}
+            className={clsx(field, 'px-2 py-1 text-sm cursor-pointer max-w-40')}
           >
-            <option value="">{t('All components')}</option>
-            {allComponents.map((c) => (
-              <option key={c} value={c}>{c}</option>
+            <option value="">{t('All monitors')}</option>
+            {monitors.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
             ))}
           </select>
 
@@ -633,7 +665,7 @@ function LogCell({
     case 'component':
       return (
         <td className="px-3 py-1 font-mono text-fg-muted whitespace-nowrap">
-          {log.component}
+          <LogComponent component={log.component} className="text-accent hover:underline" />
         </td>
       );
     case 'server':

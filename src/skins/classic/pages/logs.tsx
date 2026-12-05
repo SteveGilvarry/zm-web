@@ -1,21 +1,22 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, Columns3, Maximize2, RefreshCw, RefreshCwOff, Trash2,
+  ArrowLeft, Columns3, Maximize2, RefreshCw, RefreshCwOff, Search, Trash2,
 } from 'lucide-react';
 import { ClassicExportMenu } from '@/skins/classic/components/ExportMenu';
 
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { Modal } from '@/components/common/Modal';
 import { usePerms } from '@/features/auth/usePerms';
 import { LOG_LEVEL, levelLabel, type LogEntry, type LogSortField } from '@/api/logs';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { useLogTimeFormat, useLogsPage } from '@/features/logs/useLogsPage';
-import { LOG_LEVEL_CODES, type LogLevelCode } from '@/features/logs/levels';
+import { LOG_LEVEL_CODES, parseLevelCodes, type LogLevelCode } from '@/features/logs/levels';
 import { useLogState, type LogState } from '@/features/logs/useLogState';
-import { LogMessage } from '@/features/logs/LogMessage';
+import { LogComponent, LogMessage } from '@/features/logs/LogMessage';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
 import {
   ClassicButton, ClassicFilterField, ClassicPager, ClassicTable, ClassicTh, ClassicThead, ClassicToolbar,
@@ -120,10 +121,12 @@ export default function ClassicLogsPage() {
   const logState = useLogState(s.isAuthenticated);
   const [hidden, toggleHidden] = useHiddenColumns();
   const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const tableRef = useRef<HTMLDivElement>(null);
   const {
     logs, total, totalUnfiltered, page, pageSize, totalPages, pageSizeOptions, setPageSize,
-    componentFilter, levels, setLevels, serverFilter,
+    componentFilter, components, setComponents, monitorFilter, setMonitorFilter, monitors,
+    levels, setLevels, serverFilter,
     startInput, endInput, messageQuery, sort, sortBy, toggleSort, searchDraft, setSearchDraft, setSearch,
     allComponents, servers, showServerFilter, serverLookup, isLoading, isFetching,
   } = s;
@@ -153,6 +156,17 @@ export default function ClassicLogsPage() {
   const last = logs.length === 0 ? 0 : first + logs.length - 1;
   // Legacy's bracketed request status after the Updated time.
   const status = s.refreshPaused ? t('stopped') : isFetching ? t('in process') : null;
+
+  // Legacy #4727 (`logpanel.js` `logPanelClearText`): ticked rows clear just
+  // those; with none ticked the button clears what the filter shows, or all.
+  const clearLabel = s.clearTarget === 'selected'
+    ? t('Clear Logs')
+    : s.clearTarget === 'filtered' ? t('Clear Filtered Logs') : t('Clear ALL Logs');
+  const clearMessage = s.clearTarget === 'selected'
+    ? t('Are you sure you wish to delete the selected log entries?')
+    : s.clearTarget === 'filtered'
+      ? t('No rows are selected, so this will delete every log entry matching the current filter. Are you sure?')
+      : t('No rows are selected, so this will delete all log entries. Are you sure?');
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen?.();
@@ -227,6 +241,15 @@ export default function ClassicLogsPage() {
                     className={clsx(classicInput, 'w-48')}
                   />
                 </form>
+                {/* bootstrap-table's toolbar extension (`data-advanced-search`). */}
+                <ClassicButton
+                  tone="primary"
+                  onClick={() => setShowAdvanced(true)}
+                  aria-label={t('Advanced search')}
+                  title={t('Advanced search')}
+                >
+                  <Search size={14} aria-hidden />
+                </ClassicButton>
                 <ClassicButton
                   tone="primary"
                   onClick={s.toggleAutoRefresh}
@@ -283,16 +306,15 @@ export default function ClassicLogsPage() {
             <ClassicButton tone="primary" onClick={s.refetch} aria-label={t('Refresh')} title={t('Refresh')}>
               <RefreshCw size={14} className={clsx(isFetching && 'animate-spin')} aria-hidden />
             </ClassicButton>
-            {/* Legacy: disabled until rows are ticked; clears just those. */}
             {canEdit && (
               <ClassicButton
                 tone="danger"
                 onClick={s.askClear}
-                disabled={s.clearing || s.selectedIds.length === 0}
-                title={t('Clear Logs')}
+                disabled={s.clearing}
+                title={clearLabel}
               >
                 <Trash2 size={14} aria-hidden />
-                {t('Clear Logs')}
+                {clearLabel}
               </ClassicButton>
             )}
 
@@ -303,10 +325,27 @@ export default function ClassicLogsPage() {
                 id="log-component"
                 label={t('Component')}
                 options={allComponents.map((c) => ({ value: c, label: c }))}
-                value={componentFilter ? componentFilter.split(',') : []}
-                onChange={(next) => setSearch({ component: next.length ? next.join(',') : undefined, page: undefined })}
+                value={components}
+                onChange={setComponents}
                 placeholder={t('All')}
                 className="w-44"
+              />
+            </ClassicFilterField>
+
+            {/* Legacy #8230 (`logpanel.php:123`): a single select, All plus the monitors by name. */}
+            <ClassicFilterField label={t('Monitor')} htmlFor="log-monitor">
+              <ClassicChosen
+                mode="single"
+                id="log-monitor"
+                label={t('Monitor')}
+                options={[
+                  { value: '', label: t('All') },
+                  ...monitors.map((m) => ({ value: String(m.id), label: m.name })),
+                ]}
+                value={monitorFilter != null ? String(monitorFilter) : ''}
+                onChange={(v) => setMonitorFilter(v ? Number(v) : undefined)}
+                placeholder={t('All')}
+                className="w-40"
               />
             </ClassicFilterField>
 
@@ -423,12 +462,24 @@ export default function ClassicLogsPage() {
           <ConfirmDialog
             isOpen={s.confirmingClear}
             title={t('Clear Logs Confirmation')}
-            message={t('Are you sure you wish to delete the selected log entries?')}
-            confirmText={t('Clear Logs')}
+            message={clearMessage}
+            confirmText={clearLabel}
             isLoading={s.clearing}
             onConfirm={s.confirmClear}
             onClose={s.cancelClear}
           />
+
+          {showAdvanced && (
+            <AdvancedSearch
+              component={componentFilter}
+              level={levels.join(',')}
+              message={messageQuery}
+              onComponent={(v) => setComponents(v.split(',').map((c) => c.trim()).filter(Boolean))}
+              onLevel={(v) => setLevels(parseLevelCodes(v))}
+              onMessage={(v) => setSearch({ q: v.trim() || undefined, page: undefined })}
+              onClose={() => setShowAdvanced(false)}
+            />
+          )}
 
           <ClassicPager
             page={page}
@@ -464,7 +515,12 @@ function LogRow({
   const td = (c: ClassicLogColumn) => {
     switch (c) {
       case 'datetime': return <td key={c} className={clsx(cell, 'whitespace-nowrap')}>{formatLogTime(log.time_key)}</td>;
-      case 'component': return <td key={c} className={clsx(cell, 'whitespace-nowrap')}>{log.component}</td>;
+      case 'component':
+        return (
+          <td key={c} className={clsx(cell, 'whitespace-nowrap')}>
+            <LogComponent component={log.component} className={classicLink} />
+          </td>
+        );
       case 'server': return <td key={c} className={clsx(cell, 'whitespace-nowrap')}>{serverName ?? log.server_id ?? ''}</td>;
       case 'pid': return <td key={c} className={clsx(cell, 'whitespace-nowrap tabular-nums')}>{log.pid ?? ''}</td>;
       case 'level':
@@ -502,5 +558,72 @@ function LogRow({
       )}
       {columns.map(td)}
     </tr>
+  );
+}
+
+type AdvancedField = 'component' | 'level' | 'message';
+
+/**
+ * bootstrap-table's Advanced search (`data-advanced-search`, the toolbar
+ * extension legacy loads, `logpanel.php:180`): a modal with one text field
+ * per searchable column, applied on Enter or on leaving the field, and a
+ * Close button. zm-api filters Component, Level and Message; it has no PID,
+ * File or Line filter, so those fields are left out rather than ignored.
+ */
+function AdvancedSearch({
+  component, level, message, onComponent, onLevel, onMessage, onClose,
+}: {
+  component: string;
+  level: string;
+  message: string;
+  onComponent: (v: string) => void;
+  onLevel: (v: string) => void;
+  onMessage: (v: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<Record<AdvancedField, string>>({ component, level, message });
+  // What each field last applied, so leaving a field twice sends it once.
+  const applied = useRef<Record<AdvancedField, string>>({ component, level, message });
+  const apply: Record<AdvancedField, (v: string) => void> = {
+    component: onComponent, level: onLevel, message: onMessage,
+  };
+  const commit = (f: AdvancedField) => {
+    if (draft[f] === applied.current[f]) return;
+    applied.current[f] = draft[f];
+    apply[f](draft[f]);
+  };
+  const fields: Array<{ key: AdvancedField; label: string }> = [
+    { key: 'component', label: t('Component') },
+    { key: 'level', label: t('Level') },
+    { key: 'message', label: t('Message') },
+  ];
+  const close = () => {
+    fields.forEach((f) => commit(f.key));
+    onClose();
+  };
+  return (
+    <Modal isOpen onClose={close} title={t('Advanced search')}>
+      <div className="space-y-3">
+        {fields.map((f) => (
+          <div key={f.key} className="grid grid-cols-3 items-center gap-3">
+            <label htmlFor={`log-adv-${f.key}`} className="text-sm text-zinc-800">{f.label}</label>
+            <input
+              id={`log-adv-${f.key}`}
+              type="text"
+              value={draft[f.key]}
+              placeholder={f.label}
+              onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
+              onBlur={() => commit(f.key)}
+              onKeyDown={(e: KeyboardEvent) => { if (e.key === 'Enter') commit(f.key); }}
+              className={clsx(classicInput, 'col-span-2')}
+            />
+          </div>
+        ))}
+        <div className="flex justify-end pt-2 border-t border-[#dee2e6]">
+          <ClassicButton tone="primary" onClick={close}>{t('Close')}</ClassicButton>
+        </div>
+      </div>
+    </Modal>
   );
 }
