@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import {
@@ -24,6 +24,9 @@ import { usePerms } from '@/features/auth/usePerms';
 import { ZonesOverlay } from '@/features/events/ZonesOverlay';
 import { displayDimensions } from '@/features/monitors/orientation';
 import { MosaicView } from '@/features/montage/MosaicView';
+import { leafMonitors } from '@/features/montage/mosaic';
+import { MONTAGE_RATIOS, fitBoxStyle, ratioOptionLabel } from '@/features/montage/ratio';
+import { useMontageRatio } from '@/features/montage/useMontageRatio';
 import { SavedLayoutsMenu } from '@/features/montage/SavedLayoutsMenu';
 import { MonitorFilterBar } from '@/features/monitors/MonitorFilterBar';
 import { useMonitorFilter } from '@/features/monitors/useMonitorFilter';
@@ -95,6 +98,18 @@ export default function MontagePage() {
   useEffect(() => {
     setFilteredMonitors(filtered);
   }, [filtered, setFilteredMonitors]);
+
+  // Ratio: `auto` averages the cameras the wall actually shows.
+  const onScreen = useMemo(
+    () => leafMonitors(tree).flatMap((id) => {
+      const m = id == null ? undefined : monitorById.get(id);
+      return m && filteredIds.has(m.id) ? [m] : [];
+    }),
+    [tree, monitorById, filteredIds],
+  );
+  const ratios = useMontageRatio(onScreen);
+  const ratioLabel = (r: string): string =>
+    r === 'auto' ? t('Auto') : r === 'real' ? t('Real') : (ratioOptionLabel(r) ?? r);
 
   // Grid presets keep their 1×1 / 2×2 labels; only the named ones translate.
   const presetLabel = (p: MontagePreset): string => {
@@ -198,6 +213,23 @@ export default function MontagePage() {
   
               <ToolbarDisclosure label={t('Display')} icon={SlidersHorizontal} align="end">
                 <div className="space-y-3 min-w-[16rem]">
+                  <label
+                    className="flex flex-col gap-1 text-xs text-fg-dim"
+                    title={t('The shape of every tile; each tile can override it from its own controls')}
+                  >
+                    {t('Ratio')}
+                    <select
+                      aria-label={t('Ratio')}
+                      value={ratios.ratio}
+                      onChange={(e) => ratios.setRatio(e.target.value)}
+                      className={clsx(field, 'px-2 py-1 text-sm cursor-pointer')}
+                    >
+                      {MONTAGE_RATIOS.map((r) => (
+                        <option key={r} value={r}>{ratioLabel(r)}</option>
+                      ))}
+                    </select>
+                  </label>
+
                   <label className="flex flex-col gap-1 text-xs text-fg-dim">
                     {t('Monitor status position')}
                     <select
@@ -327,7 +359,20 @@ export default function MontagePage() {
                   // ends up portrait, fit otherwise.
                 />
               );
-              const framed = <TileFrame monitorId={m.id}>{cell}{zones}</TileFrame>;
+              // A WebSite monitor has no camera shape and, as in legacy, no Ratio.
+              const framed = isWebsiteMonitor(m) ? (
+                <TileFrame monitorId={m.id}>{cell}{zones}</TileFrame>
+              ) : (
+                <TileFrame
+                  monitorId={m.id}
+                  monitorName={m.name}
+                  aspectRatio={ratios.aspectFor(m)}
+                  ratio={ratios.ratioFor(m.id)}
+                  onRatioChange={(r) => ratios.setRatioFor(m.id, r)}
+                >
+                  {cell}{zones}
+                </TileFrame>
+              );
               if (statusPosition === 'hover') {
                 return (
                   <>
@@ -372,16 +417,49 @@ export default function MontagePage() {
 
 /**
  * The picture of one tile with legacy's per-tile buttons over it: zoom in
- * and out, full screen, watch page and (with Monitors Edit) the editor.
- * A component of its own because the zoom is per tile state.
+ * and out, full screen, watch page, (with Monitors Edit) the editor and the
+ * tile's Ratio. A component of its own because the zoom is per tile state.
+ *
+ * With a ratio the picture is the largest box of that shape the mosaic cell
+ * holds, centred in it; the cell itself, and so the layout tree, is
+ * unchanged.
  */
-function TileFrame({ monitorId, children }: { monitorId: number; children: ReactNode }) {
+function TileFrame({
+  monitorId, monitorName, aspectRatio, ratio, onRatioChange, children,
+}: {
+  monitorId: number;
+  monitorName?: string;
+  aspectRatio?: string;
+  ratio?: string;
+  onRatioChange?: (ratio: string) => void;
+  children: ReactNode;
+}) {
   const frameRef = useRef<HTMLDivElement>(null);
   const zoom = useTileZoom();
-  return (
-    <div ref={frameRef} className="group absolute inset-0 overflow-hidden" {...zoom.gestures}>
+  const box = fitBoxStyle(aspectRatio);
+  const frame = (
+    <div
+      ref={frameRef}
+      data-testid={`montage-tile-${monitorId}`}
+      className={clsx('group overflow-hidden', box ? 'relative shrink-0' : 'absolute inset-0')}
+      style={box}
+      {...zoom.gestures}
+    >
       <div className="absolute inset-0" style={zoom.style}>{children}</div>
-      <TileControls monitorId={monitorId} targetRef={frameRef} zoom={zoom} />
+      <TileControls
+        monitorId={monitorId}
+        targetRef={frameRef}
+        zoom={zoom}
+        ratio={ratio}
+        onRatioChange={onRatioChange}
+        monitorName={monitorName}
+      />
+    </div>
+  );
+  if (!box) return frame;
+  return (
+    <div className="absolute inset-0 flex items-center justify-center" style={{ containerType: 'size' }}>
+      {frame}
     </div>
   );
 }

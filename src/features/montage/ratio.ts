@@ -76,3 +76,19 @@ export function ratioOptionLabel(ratio: string): string | null {
   const value = ratioValue(ratio);
   return value == null ? null : `${ratio} (${value.toFixed(3)})`;
 }
+
+/**
+ * Style for a box of the given CSS `aspect-ratio` (`w / h`, as
+ * `aspectRatioFor` returns it) that is as large as fits its container. The
+ * container must set `container-type: size`; the box takes the full width
+ * unless that would make it taller than the container. Undefined when the
+ * shape cannot be read, so the caller lets the tile fill its cell.
+ */
+export function fitBoxStyle(
+  aspectRatio: string | undefined,
+): { aspectRatio: string; width: string } | undefined {
+  if (!aspectRatio) return undefined;
+  const [w, h] = aspectRatio.split('/').map((part) => Number(part.trim()));
+  if (!Number.isFinite(w) || !Number.isFinite(h) || !(w > 0) || !(h > 0)) return undefined;
+  return { aspectRatio, width: `min(100cqw, 100cqh * ${w / h})` };
+}

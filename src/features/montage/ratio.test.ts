@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  MONTAGE_RATIOS, aspectRatioFor, averageRatio, longSideRatio, ratioOptionLabel, ratioValue,
+  MONTAGE_RATIOS, aspectRatioFor, averageRatio, fitBoxStyle, longSideRatio, ratioOptionLabel, ratioValue,
 } from './ratio';
 
 describe('MONTAGE_RATIOS', () => {
@@ -86,5 +86,22 @@ describe('ratioOptionLabel', () => {
   it('leaves the computed choices to the caller', () => {
     expect(ratioOptionLabel('auto')).toBeNull();
     expect(ratioOptionLabel('real')).toBeNull();
+  });
+});
+
+describe('fitBoxStyle', () => {
+  it('sizes a box of that shape to the largest that fits its container', () => {
+    expect(fitBoxStyle('1 / 1')).toEqual({ aspectRatio: '1 / 1', width: 'min(100cqw, 100cqh * 1)' });
+    expect(fitBoxStyle('1920 / 1080')).toEqual({
+      aspectRatio: '1920 / 1080',
+      width: `min(100cqw, 100cqh * ${1920 / 1080})`,
+    });
+    expect(fitBoxStyle(`1 / ${16 / 9}`)?.width).toBe(`min(100cqw, 100cqh * ${9 / 16})`);
+  });
+
+  it('gives nothing when there is no shape to apply', () => {
+    expect(fitBoxStyle(undefined)).toBeUndefined();
+    expect(fitBoxStyle('wide')).toBeUndefined();
+    expect(fitBoxStyle('1 / 0')).toBeUndefined();
   });
 });
