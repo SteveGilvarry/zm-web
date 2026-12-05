@@ -53,6 +53,7 @@ export interface components {
             version?: string | null;
         };
         AiObjectClassResponse: {
+            aliases?: string | null;
             /** Format: int32 */
             class_index: number;
             class_name: string;
@@ -69,15 +70,30 @@ export interface components {
              *     "enable_alarms", ZoneMinder's `zmu -n` / `zmu -c`), "status"
              */
             action: string;
-            /** @description Short cause string (max 31 chars). Only used when action is "on". Default: "API" */
+            /**
+             * @description Short cause. Only used when action is "on". Default: "API".
+             *     Filtered as API v2 does, then cut to 31 bytes; up to 1024 bytes
+             *     may be sent.
+             */
             cause?: string | null;
             /**
              * Format: int32
              * @description Alarm score (1-100+). Only used when action is "on". Default: 100
              */
             score?: number | null;
-            /** @description Description text (max 255 chars). Only used when action is "on". */
+            /**
+             * @description Description text. Only used when action is "on". Filtered as the
+             *     cause is, then cut to 255 bytes; up to 4096 bytes may be sent.
+             */
             text?: string | null;
+        };
+        /**
+         * @description The answer to a request sent with `server_id=all`: one entry per server,
+         *     this server first, then the others by id. The HTTP status is 207 whenever
+         *     the request ran, even if every server failed; each entry says how it went.
+         */
+        AllServersResponse: {
+            servers: components["schemas"]["ServerResult"][];
         };
         /** @enum {string} */
         Analysing: "None" | "Always";
@@ -120,6 +136,24 @@ export interface components {
             InternalServerError: string;
         } | {
             ServiceUnavailableError: string;
+        } | {
+            /**
+             * @description Another server of a multi-server install did not answer a relayed
+             *     request, or answered it in a way that only a setup fault explains.
+             */
+            BadGatewayError: string;
+        } | {
+            /**
+             * @description The request is for another server's monitor and this server can't
+             *     relay it. The message names the server that can answer.
+             */
+            MisdirectedError: string;
+        } | {
+            /**
+             * @description A 503 for something that will be back shortly, with a Retry-After of
+             *     this many seconds.
+             */
+            RetryLaterError: Record<string, never>[];
         } | {
             InvalidInputError: string;
         } | {
@@ -171,6 +205,13 @@ export interface components {
         };
         /** @description Request to apply a system state. */
         ApplyStateRequest: {
+            /**
+             * @description Leave the database alone and only restart this server's daemons for
+             *     the monitors the state names. This is what a server sends the other
+             *     servers after it has applied the state, so the change is written once.
+             *     It is handled on this server and never passed on.
+             */
+            daemons_only?: boolean;
             /** @description Name of the state to apply */
             state_name: string;
         };
@@ -587,6 +628,12 @@ export interface components {
         };
         CreateAiObjectClassRequest: {
             /**
+             * @description Words cameras use for this class in ONVIF events, comma-separated
+             *     (`PeopleDetect,Human`). An ONVIF alarm naming one is tagged with the
+             *     class on monitors with `onvif_event_tags` on.
+             */
+            aliases?: string | null;
+            /**
              * Format: int32
              * @description Index this class occupies in the model's output vector.
              */
@@ -812,6 +859,28 @@ export interface components {
             turbo_tilt_speed?: number | null;
             type?: components["schemas"]["MonitorType"] | null;
         };
+        CreateCronJobRequest: {
+            /**
+             * @description Run as ZoneMinder's web user through a shell, verbatim. One line; a `%`
+             *     must be written `\%` (cron's escape). Must also pass
+             *     `ZM_ALLOWED_COMMANDS` when that is set.
+             */
+            command: string;
+            /** @description Defaults to true. */
+            enabled?: boolean | null;
+            /** @description Defaults to the command, cut to 64 characters, as ZoneMinder does. */
+            name?: string | null;
+            /**
+             * @description Five-field cron spec (`0 3 * * *`): `*`, lists, ranges and steps, no
+             *     names.
+             */
+            schedule: string;
+            /**
+             * Format: int32
+             * @description Run on this server only; omitted or `null`, on every server.
+             */
+            server_id?: number | null;
+        };
         CreateDeviceRequest: {
             key_string: string;
             name: string;
@@ -863,12 +932,6 @@ export interface components {
              */
             tag_id: number;
         };
-        /**
-         * @description Create a saved event filter. `name` and `query_json` are required; every
-         *     other column of the `Filters` table is optional and falls back to the
-         *     schema default when omitted (flags `0`, `execute_interval` `60`,
-         *     `email_format` `Individual`).
-         */
         CreateFilterRequest: {
             /** Format: int32 */
             auto_archive?: number | null;
@@ -889,6 +952,17 @@ export interface components {
             auto_move?: number | null;
             /** Format: int32 */
             auto_move_to?: number | null;
+            /**
+             * Format: int32
+             * @description Tag the events the filter matches with `auto_tag_id` (ZoneMinder
+             *     1.39.55; done by `zmfilter.pl`).
+             */
+            auto_tag?: number | null;
+            /**
+             * Format: int64
+             * @description The tag `auto_tag` applies; must exist when `auto_tag` is on.
+             */
+            auto_tag_id?: number | null;
             /** Format: int32 */
             auto_unarchive?: number | null;
             /** Format: int32 */
@@ -1020,6 +1094,12 @@ export interface components {
             /** @description Defaults to true. */
             enabled?: boolean | null;
             label?: string | null;
+            /**
+             * @description Five-field cron spec (`30 22 * * *`), required when `trigger_on` is
+             *     `Schedule` and ignored otherwise. Standard fields with `*`, lists,
+             *     ranges and steps; no names.
+             */
+            schedule?: string | null;
             /** Format: int32 */
             sequence?: number | null;
             /**
@@ -1171,6 +1251,13 @@ export interface components {
             function?: components["schemas"]["Function"] | null;
             /**
              * Format: int32
+             * @description Add `#backchannel=0` to the monitor's go2rtc RTSP sources (ZoneMinder
+             *     1.39.45, default on): some cameras, Dahua in particular, stop recording
+             *     or answering ONVIF while go2rtc holds the audio backchannel open.
+             */
+            go2rtc_disable_back_channel?: number | null;
+            /**
+             * Format: int32
              * @description Serve the monitor through go2rtc.
              */
             go2rtc_enabled?: number | null;
@@ -1238,6 +1325,12 @@ export interface components {
             onvif_alarm_text?: string | null;
             /** Format: int32 */
             onvif_event_listener?: number | null;
+            /**
+             * Format: int32
+             * @description Tag ONVIF alarms with the object class the camera says it detected,
+             *     matched through `AI_Object_Classes.aliases` (ZoneMinder 1.39.57).
+             */
+            onvif_event_tags?: number | null;
             onvif_events_path?: string | null;
             onvif_options?: string | null;
             onvif_password?: string | null;
@@ -1601,6 +1694,10 @@ export interface components {
              *     user's own.
              */
             role_id?: number | null;
+            /**
+             * @description The characters login accepts. Anything else could not sign in, and a
+             *     control character would end up in the log lines that name the user.
+             */
             username: string;
         };
         CreateZonePresetRequest: components["schemas"]["ZonePresetThresholds"] & {
@@ -1652,6 +1749,11 @@ export interface components {
              *     that send it still validate.
              */
             num_coords?: number;
+            /**
+             * @description The box drawn round the smallest object that should alarm, as
+             *     `x1,y1 x2,y2` in percent of the frame (like `coords`).
+             */
+            object_coords?: string | null;
             /** Format: int32 */
             overload_frames?: number | null;
             /** @description `Active`, `Inclusive`, `Exclusive`, `Preclusive`, `Inactive` or `Privacy`. */
@@ -1659,10 +1761,50 @@ export interface components {
             /** @description `Pixels` or `Percent`. */
             units: string;
         };
+        CronJobResponse: {
+            command: string;
+            enabled: boolean;
+            /** Format: int32 */
+            id: number;
+            name: string;
+            schedule: string;
+            /**
+             * Format: int32
+             * @description `null`: every server runs it.
+             */
+            server_id?: number | null;
+        };
+        /**
+         * @description A saved job and what became of the crontab: the row is saved whether or
+         *     not the crontab could be written, so a client can tell the operator.
+         */
+        CronJobSavedResponse: {
+            crontab: components["schemas"]["CrontabStatus"];
+            job: components["schemas"]["CronJobResponse"];
+        };
+        /**
+         * @description What [`rebuild`] did.
+         * @enum {string}
+         */
+        CrontabState: "installed" | "skipped" | "failed";
+        CrontabStatus: {
+            /** @description The lines in ZoneMinder's block, when installed. */
+            lines: string[];
+            /** @description Why it was skipped or failed. */
+            message?: string | null;
+            state: components["schemas"]["CrontabState"];
+        };
         /** @description Response for daemon control actions. */
         DaemonActionResponse: {
             /** @description Human-readable message */
             message: string;
+            /**
+             * @description What the other servers of a multi-server install did, when the action
+             *     reaches them too (applying a run state does). `success` and `message`
+             *     describe this server only. Absent on a single-server install and for
+             *     actions that stay on one server.
+             */
+            servers?: components["schemas"]["ServerResult"][] | null;
             /** @description Whether the action succeeded */
             success: boolean;
         };
@@ -2353,6 +2495,10 @@ export interface components {
             /** Format: int32 */
             auto_move_to: number;
             /** Format: int32 */
+            auto_tag: number;
+            /** Format: int64 */
+            auto_tag_id: number;
+            /** Format: int32 */
             auto_unarchive: number;
             /** Format: int32 */
             auto_upload: number;
@@ -2475,6 +2621,18 @@ export interface components {
             name: string;
             /** Format: int32 */
             parent_id?: number | null;
+        };
+        /** @description What tells this install from any other. */
+        IdentityResponse: {
+            /**
+             * @description A UUID that stays the same for the life of the install: across
+             *     restarts, upgrades, a change of address or port, and a move to a new
+             *     host with the same database. Every server of a multi-server install
+             *     reports the same one. Use it, not the address, to recognise a server
+             *     you have already set up.
+             * @example c3267bbb-2c95-5f29-8056-223ef670bd94
+             */
+            install_id: string;
         };
         /** @enum {string} */
         Importance: "Normal" | "Less" | "Not";
@@ -2891,6 +3049,8 @@ export interface components {
             label: string;
             /** Format: int32 */
             monitor_id: number;
+            /** @description The cron spec for `Schedule` actions; `null` for the others. */
+            schedule?: string | null;
             /** Format: int32 */
             sequence: number;
             /** Format: int32 */
@@ -2974,8 +3134,11 @@ export interface components {
             host?: string | null;
             /** Format: int32 */
             id: number;
-            /** Format: double */
-            max_fps?: number | null;
+            /**
+             * @description A decimal string such as `"5.000"`, as other decimals in the API.
+             * @example 5.000
+             */
+            max_fps?: string | null;
             method?: string | null;
             /** Format: int32 */
             model_id?: number | null;
@@ -3075,6 +3238,8 @@ export interface components {
             fps_report_interval: number;
             function: string;
             /** Format: int32 */
+            go2rtc_disable_back_channel: number;
+            /** Format: int32 */
             go2rtc_enabled: number;
             /** Format: int32 */
             height: number;
@@ -3142,6 +3307,8 @@ export interface components {
             onvif_alarm_text?: string | null;
             /** Format: int32 */
             onvif_event_listener: number;
+            /** Format: int32 */
+            onvif_event_tags: number;
             onvif_events_path: string;
             onvif_options: string;
             onvif_url: string;
@@ -3956,7 +4123,9 @@ export interface components {
         PtzAbsoluteRequest: {
             /**
              * Format: double
-             * @description Pan position
+             * @description Pan position. Through ZoneMinder's control daemon (a control with no
+             *     native implementation) absolute moves answer 400: no ZoneMinder
+             *     control module takes a position that way.
              */
             pan?: number | null;
             /**
@@ -4114,17 +4283,20 @@ export interface components {
         PtzRelativeRequest: {
             /**
              * Format: double
-             * @description Pan delta
+             * @description Pan delta, positive right. Through ZoneMinder's control daemon it is a
+             *     whole step in the control's pan step range, sent as `moveRel<Dir>`
+             *     with `panstep`; with native ONVIF, a normalized translation.
              */
             pan_delta?: number | null;
             /**
              * Format: double
-             * @description Tilt delta
+             * @description Tilt delta, positive up, in the same units as `pan_delta`.
              */
             tilt_delta?: number | null;
             /**
              * Format: double
-             * @description Zoom delta
+             * @description Zoom delta, positive in (tele). Through ZoneMinder's control daemon,
+             *     `zoomRelTele` / `zoomRelWide` with `step`, sent after any pan or tilt.
              */
             zoom_delta?: number | null;
         };
@@ -4197,7 +4369,24 @@ export interface components {
             resource_type: components["schemas"]["ResourceType"];
         };
         /** @enum {string} */
-        ResourceType: "User" | "File" | "Session" | "Message" | "Monitor" | "Config" | "EventTag" | "EventSummary" | "Event";
+        ResourceType: "User" | "File" | "Session" | "Message" | "Monitor" | "Config" | "EventTag" | "EventSummary" | "Event" | "CronJob" | "Server";
+        /**
+         * @description One row of a role's per-monitor or per-group permissions. `target_id`
+         *     is the monitor's or the group's id, as the route says.
+         */
+        RolePermissionResponse: {
+            /** Format: int32 */
+            id: number;
+            /**
+             * @description `Inherit`, `None`, `View` or `Edit`.
+             * @example View
+             */
+            permission: string;
+            /** Format: int32 */
+            role_id: number;
+            /** Format: int32 */
+            target_id: number;
+        };
         /**
          * @description A ZoneMinder 1.39 role. A user holding it (`role_id`) gets, per feature,
          *     the higher of their own level and the role's.
@@ -4320,9 +4509,18 @@ export interface components {
             count?: number | null;
         };
         ServerResponse: {
+            /**
+             * @description Where this server's zm-api is, as the server answering works it out:
+             *     its `cluster.peers` setting, else its own scheme and port on this
+             *     row's hostname. Absent when the row has no hostname. A client does not
+             *     need it: any server relays requests for another server's monitors.
+             */
+            api_url?: string | null;
             hostname?: string | null;
             /** Format: int32 */
             id: number;
+            /** @description Whether this is the server that answered. */
+            is_this_server?: boolean;
             /** Format: double */
             latitude?: number | null;
             /** Format: double */
@@ -4355,6 +4553,35 @@ export interface components {
             /** Format: int32 */
             zmtrigger: number;
         };
+        /**
+         * @description What one server of a multi-server install answered to a request that went
+         *     to several of them.
+         */
+        ServerResult: {
+            /** @description Why the request failed on this server. */
+            error?: string | null;
+            /** @description The server's name. */
+            name: string;
+            /** @description Whether the server answered with a success status. */
+            ok: boolean;
+            /**
+             * @description The JSON the server answered, as it would for the same request sent to
+             *     it alone.
+             */
+            result?: unknown;
+            /**
+             * Format: int32
+             * @description The server's `Servers.Id`. Null for the one server of an install whose
+             *     host has no server id.
+             */
+            server_id?: number | null;
+            /**
+             * Format: int32
+             * @description The HTTP status the server answered with, or the one this server
+             *     gives for not reaching it (502 no answer, 421 no address).
+             */
+            status: number;
+        };
         ServerStatResponse: {
             cpu_idle_percent?: string | null;
             cpu_load?: string | null;
@@ -4378,6 +4605,14 @@ export interface components {
         };
         ServiceStatusResponse: {
             status: string;
+        };
+        /** @description The permission to give a role on one monitor or group. */
+        SetRolePermissionRequest: {
+            /**
+             * @description `Inherit`, `None`, `View` or `Edit`.
+             * @example View
+             */
+            permission: string;
         };
         /** @description Query parameters for `GET /api/v3/events/{id}/similar`. */
         SimilarQueryParams: {
@@ -4556,6 +4791,41 @@ export interface components {
          * @enum {string}
          */
         StreamState: "streaming" | "connection_failed" | "capture_failed" | "auth_failed";
+        /**
+         * @description The optimiser's output: per-tube shifts plus the resulting length and any
+         *     tubes dropped because the frame cap was hit (never silently — logged).
+         */
+        SynopsisLayout: {
+            /** @description Track ids dropped (too crowded). Surfaced so callers can log/report. */
+            dropped: number[];
+            /**
+             * Format: int64
+             * @description Resulting synopsis length, microseconds.
+             */
+            length_us: number;
+            placements: components["schemas"]["TubePlacement"][];
+        };
+        /**
+         * @description Render lifecycle of a motion-synopsis row (zm-api-owned `event_synopsis`
+         *     table — not part of ZoneMinder's schema). Stored as a short portable string
+         *     column, so the migration needs no native DB `ENUM` type.
+         * @enum {string}
+         */
+        SynopsisStatus: "pending" | "generating" | "ready" | "failed";
+        /** @description What a `GET …/synopsis` poll reports to the client. */
+        SynopsisStatusView: {
+            /**
+             * Format: date-time
+             * @example 2026-07-02T12:34:56
+             */
+            expires_at?: string | null;
+            /** @description `pending` | `generating` | `ready` | `failed`. */
+            status: components["schemas"]["SynopsisStatus"];
+            /** Format: int32 */
+            tube_count: number;
+            /** @description Populated once `ready`: the mp4 endpoint to fetch. */
+            url?: string | null;
+        };
         /** @description Response containing system statistics. */
         SystemStatsResponse: {
             /**
@@ -4708,17 +4978,31 @@ export interface components {
          */
         TokenType: "access" | "refresh";
         /**
-         * @description When an action fires. zmc fires all but `Manual`, which a client runs
-         *     with `POST /monitors/{id}/actions/{action_id}/run`.
+         * @description When an action fires. zmc fires the event and alarm triggers; a client
+         *     runs `Manual` with `POST /monitors/{id}/actions/{action_id}/run`; cron runs
+         *     `Schedule` at `schedule` (ZoneMinder 1.39.42), from the web user's crontab.
          * @enum {string}
          */
-        TriggerOn: "EventStart" | "EventEnd" | "Alarm" | "AlarmEnd" | "Manual";
+        TriggerOn: "EventStart" | "EventEnd" | "Alarm" | "AlarmEnd" | "Manual" | "Schedule";
         TriggerX10Response: {
             activation?: string | null;
             alarm_input?: string | null;
             alarm_output?: string | null;
             /** Format: int32 */
             monitor_id: number;
+        };
+        /** @description Where one tube ends up on the synopsis timeline. */
+        TubePlacement: {
+            /** @description Interaction group this tube belongs to (members share a `start_shift_us`). */
+            group_id: number;
+            /**
+             * Format: int64
+             * @description Microseconds added to every original timestamp of the tube to move it onto
+             *     the synopsis timeline (can be negative — tubes usually shift earlier).
+             */
+            start_shift_us: number;
+            /** Format: int64 */
+            track_id: number;
         };
         /** @description Turbo speed configuration for pan/tilt */
         TurboSpeed: {
@@ -4748,6 +5032,8 @@ export interface components {
             version?: string | null;
         };
         UpdateAiObjectClassRequest: {
+            /** @description See [`CreateAiObjectClassRequest::aliases`]; `null` clears them. */
+            aliases?: string | null;
             /** Format: int32 */
             class_index?: number | null;
             class_name?: string | null;
@@ -4970,6 +5256,18 @@ export interface components {
             turbo_tilt_speed?: number | null;
             type?: components["schemas"]["MonitorType"] | null;
         };
+        /** @description Partial update: a field left out is unchanged. */
+        UpdateCronJobRequest: {
+            command?: string | null;
+            enabled?: boolean | null;
+            name?: string | null;
+            schedule?: string | null;
+            /**
+             * Format: int32
+             * @description `null` makes it run on every server.
+             */
+            server_id?: number | null;
+        };
         UpdateDeviceRequest: {
             key_string?: string | null;
             name?: string | null;
@@ -5010,6 +5308,17 @@ export interface components {
             auto_move?: number | null;
             /** Format: int32 */
             auto_move_to?: number | null;
+            /**
+             * Format: int32
+             * @description Tag the events the filter matches with `auto_tag_id` (ZoneMinder
+             *     1.39.55; done by `zmfilter.pl`).
+             */
+            auto_tag?: number | null;
+            /**
+             * Format: int64
+             * @description The tag `auto_tag` applies; must exist when `auto_tag` is on.
+             */
+            auto_tag_id?: number | null;
             /** Format: int32 */
             auto_unarchive?: number | null;
             /** Format: int32 */
@@ -5088,6 +5397,11 @@ export interface components {
             audio_file?: number | null;
             enabled?: boolean | null;
             label?: string | null;
+            /**
+             * @description See [`CreateMonitorActionRequest::schedule`]; required when the action
+             *     is, or becomes, `Schedule` and has none yet.
+             */
+            schedule?: string | null;
             /** Format: int32 */
             sequence?: number | null;
             /** Format: int32 */
@@ -5216,6 +5530,13 @@ export interface components {
             function?: components["schemas"]["Function"] | null;
             /**
              * Format: int32
+             * @description Add `#backchannel=0` to the monitor's go2rtc RTSP sources (ZoneMinder
+             *     1.39.45, default on): some cameras, Dahua in particular, stop recording
+             *     or answering ONVIF while go2rtc holds the audio backchannel open.
+             */
+            go2rtc_disable_back_channel?: number | null;
+            /**
+             * Format: int32
              * @description Serve the monitor through go2rtc.
              */
             go2rtc_enabled?: number | null;
@@ -5283,6 +5604,11 @@ export interface components {
             onvif_alarm_text?: string | null;
             /** Format: int32 */
             onvif_event_listener?: number | null;
+            /**
+             * Format: int32
+             * @description See [`CreateMonitorRequest::onvif_event_tags`].
+             */
+            onvif_event_tags?: number | null;
             onvif_events_path?: string | null;
             onvif_options?: string | null;
             onvif_password?: string | null;
@@ -5576,7 +5902,10 @@ export interface components {
             language?: string | null;
             max_bandwidth?: string | null;
             name?: string | null;
-            /** @description New password (re-hashed with bcrypt; never stored in plaintext). */
+            /**
+             * @description New password (re-hashed with bcrypt; never stored in plaintext).
+             *     Empty leaves the password as it is.
+             */
             password?: string | null;
             phone?: string | null;
             /**
@@ -5631,6 +5960,8 @@ export interface components {
             /** Format: int32 */
             min_pixel_threshold?: number | null;
             name?: string | null;
+            /** @description See [`CreateZoneRequest::object_coords`]; `null` clears it. */
+            object_coords?: string | null;
             /** Format: int32 */
             overload_frames?: number | null;
             /** @description Earlier name for `coords`, still accepted. */
@@ -5967,6 +6298,7 @@ export interface components {
             name: string;
             /** Format: int32 */
             num_coords: number;
+            object_coords?: string | null;
             /** Format: int32 */
             overload_frames: number;
             type: string;

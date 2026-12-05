@@ -19,7 +19,7 @@ export const PURGE_WHEN_FULL_ROW = {
   auto_archive: 0, auto_unarchive: 0, auto_video: 0, auto_upload: 0, auto_email: 0,
   email_to: '', email_subject: '', email_body: '', email_server: null, email_format: 'Individual',
   auto_message: 0, auto_execute: 0, auto_execute_cmd: '', auto_delete: 1,
-  auto_move: 0, auto_move_to: 0, auto_copy: 0, auto_copy_to: 0,
+  auto_move: 0, auto_move_to: 0, auto_copy: 0, auto_copy_to: 0, auto_tag: 0, auto_tag_id: 0,
   update_disk_space: 0, background: 1, concurrent: 0, lock_rows: 0,
 };
 
@@ -32,7 +32,7 @@ export const UPDATE_DISK_SPACE_ROW = {
   auto_archive: 0, auto_unarchive: 0, auto_video: 0, auto_upload: 0, auto_email: 0,
   email_to: '', email_subject: '', email_body: '', email_server: null, email_format: 'Individual',
   auto_message: 0, auto_execute: 0, auto_execute_cmd: '', auto_delete: 0,
-  auto_move: 0, auto_move_to: 0, auto_copy: 0, auto_copy_to: 0,
+  auto_move: 0, auto_move_to: 0, auto_copy: 0, auto_copy_to: 0, auto_tag: 0, auto_tag_id: 0,
   update_disk_space: 1, background: 1, concurrent: 0, lock_rows: 0,
   filter: {
     where: {

@@ -36,6 +36,10 @@ export interface FilterColumns {
   auto_move_to: number | null;
   auto_copy: number;
   auto_copy_to: number | null;
+  /** Tag matching events with `auto_tag_id` (ZoneMinder 1.39.55, run by `zmfilter.pl`). No editor yet; carried through on save. */
+  auto_tag: number;
+  /** The tag `auto_tag` applies; must exist when `auto_tag` is on. */
+  auto_tag_id: number;
   update_disk_space: number;
   background: number;
   concurrent: number;
@@ -77,6 +81,8 @@ export const FILTER_FLAG_DEFAULTS: FilterColumns = {
   auto_move_to: 0,
   auto_copy: 0,
   auto_copy_to: 0,
+  auto_tag: 0,
+  auto_tag_id: 0,
   update_disk_space: 0,
   background: 0,
   concurrent: 0,

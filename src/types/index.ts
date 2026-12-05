@@ -121,6 +121,8 @@ export interface Monitor {
   onvif_options: string;
   onvif_event_listener: number;
   onvif_alarm_text?: string | null;
+  /** 0 or 1 — tag ONVIF alarms with the object class the camera names (ZoneMinder 1.39.57). */
+  onvif_event_tags?: number;
   use_amcrest_api: number;
   device: string;
   channel: number;
@@ -232,6 +234,8 @@ export interface Monitor {
   stream_channel?: string;
   /** 0 or 1 — serve this monitor through go2rtc. */
   go2rtc_enabled?: number;
+  /** 0 or 1 — add `#backchannel=0` to the go2rtc RTSP sources (ZoneMinder 1.39.45, default on). */
+  go2rtc_disable_back_channel?: number;
   /** Legacy's preferred live player (`''` = Auto, `zms`, `go2rtc_webrtc`, `janus`…). Response-only. */
   default_player?: string | null;
   /** 0–100, how strongly the analysis image blends over the frame. */

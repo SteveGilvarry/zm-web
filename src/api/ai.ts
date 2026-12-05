@@ -53,6 +53,8 @@ export interface AiObjectClass {
   /** Index this class occupies in the model's output vector. */
   class_index: number;
   description?: string | null;
+  /** Comma-separated words cameras use for this class in ONVIF events. */
+  aliases?: string | null;
 }
 
 export interface CreateAiDatasetInput {

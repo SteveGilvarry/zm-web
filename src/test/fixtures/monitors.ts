@@ -151,6 +151,8 @@ export function makeMonitor(overrides: Partial<Monitor> = {}): Monitor {
     what_display: 'Nothing',
     stream_channel: '',
     go2rtc_enabled: 0,
+    go2rtc_disable_back_channel: 1,
+    onvif_event_tags: 0,
     analysis_image_opacity: 100,
     object_detection: 'None',
     object_detection_model: '',
