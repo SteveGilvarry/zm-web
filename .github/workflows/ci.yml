@@ -103,8 +103,8 @@ jobs:
       matrix:
         include:
           - { name: 'e2e (seeded)',        projects: '--project=chromium --project=mobile', install: 'chromium webkit', flaky: '' }
-          - { name: 'e2e (firefox)',       projects: '--project=firefox',                   install: 'firefox',         flaky: '--fail-on-flaky-tests' }
-          - { name: 'e2e (webkit)',        projects: '--project=webkit',                    install: 'webkit',          flaky: '--fail-on-flaky-tests' }
+          - { name: 'e2e (firefox)',       projects: '--project=firefox',                   install: 'chromium firefox', flaky: '--fail-on-flaky-tests' }
+          - { name: 'e2e (webkit)',        projects: '--project=webkit',                    install: 'chromium webkit',  flaky: '--fail-on-flaky-tests' }
           - { name: 'e2e (mobile-chrome)', projects: '--project=mobile-chrome',             install: 'chromium',        flaky: '--fail-on-flaky-tests' }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -139,6 +139,7 @@ jobs:
       # Playwright runs on WebKit. Installing only chromium failed all twelve
       # of its tests at launch — and did so invisibly until the job started
       # getting far enough to run them.
+      # The global setup warms the server with Chromium, so every job needs it.
       - run: npx playwright install --with-deps ${{ matrix.install }}
         working-directory: zm-web
 
