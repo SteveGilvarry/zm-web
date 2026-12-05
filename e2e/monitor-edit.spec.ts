@@ -177,8 +177,8 @@ test.describe('Monitor editor', () => {
     await table.getByRole('checkbox', { name: `Select ${a}`, exact: true }).check();
     await table.getByRole('checkbox', { name: `Select ${b}`, exact: true }).check();
     await page.getByRole('toolbar', { name: 'Selected monitors' }).getByRole('button', { name: 'Select', exact: true }).click();
-    await expect.poll(async () => (await table.locator('tbody tr td a[href^="/monitors/"]').allTextContents()).sort())
-      .toEqual([a, b].sort());
+    // Other cells link to the monitor too (source, zones), so read names only.
+    await expect.poll(async () => (await rowNames()).sort()).toEqual([a, b].sort());
 
     // Leave the table as a fresh browser finds it.
     await page.evaluate(() => { localStorage.removeItem('zm-monitors-table'); sessionStorage.clear(); });
