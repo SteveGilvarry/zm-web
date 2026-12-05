@@ -41,7 +41,7 @@ vi.mock('hls.js', () => {
   }
   const ctor = HlsCtor as unknown as Record<string, unknown>;
   ctor.isSupported = () => hlsState.supported;
-  ctor.Events = { ERROR: 'hlsError' };
+  ctor.Events = { ERROR: 'hlsError', MANIFEST_PARSED: 'hlsManifestParsed' };
   return { default: HlsCtor };
 });
 
@@ -57,6 +57,7 @@ const info = (over: Partial<EventVideoInfo> = {}): EventVideoInfo => ({
   height: 1080,
   duration_seconds: 30,
   file_size: 1_000_000,
+  in_progress: false,
   playable_direct: true,
   recommended_mode: 'direct',
   ...over,
@@ -64,10 +65,10 @@ const info = (over: Partial<EventVideoInfo> = {}): EventVideoInfo => ({
 
 const HLS_INFO = info({ video_codec: 'H265', playable_direct: false, recommended_mode: 'hls' });
 
-/** A <video> that survives jsdom: `load()` is a no-op we can assert on. */
+/** A <video> that survives jsdom: `load()` and `play()` are stubs we can assert on. */
 function makeVideo() {
   const video = document.createElement('video');
-  Object.assign(video, { load: vi.fn() });
+  Object.assign(video, { load: vi.fn(), play: vi.fn(() => Promise.resolve()) });
   return video;
 }
 
@@ -127,6 +128,86 @@ describe('useEventVideo — direct progressive playback', () => {
     rerender({ id: 43 });
     expect(video.getAttribute('src')).toContain('/events/43/');
     expect(video.load).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('useEventVideo — an event still recording', () => {
+  // What zm-api's /info says while EndDateTime is unset (event 45093 on the box).
+  const RECORDING = info({
+    video_codec: 'Unknown', width: 0, height: 0, duration_seconds: 0, file_size: 0,
+    in_progress: true, playable_direct: false, recommended_mode: 'event',
+  });
+
+  it('plays the growing playlist, not the mp4 that does not exist yet', () => {
+    const video = makeVideo();
+    const { result } = renderHook(() => useEventVideo(refTo(video), 42, RECORDING, 'auto', true));
+
+    expect(result.current.mode).toBe('hls');
+    expect(video.hasAttribute('src')).toBe(false);
+    expect(hlsState.instances).toHaveLength(1);
+    expect(hlsState.instances[0].loadSource).toHaveBeenCalledWith(
+      `/api/v3/events/42/stream/playlist.m3u8?token=${ENCODED}`,
+    );
+  });
+
+  it('takes the playlist whenever the mp4 is not directly playable', () => {
+    const video = makeVideo();
+    const { result } = renderHook(() => useEventVideo(refTo(video), 42, info({ playable_direct: false })));
+    expect(result.current.mode).toBe('hls');
+  });
+});
+
+describe('useEventVideo — starts playing once a source is attached (legacy autoplay)', () => {
+  it('plays the mp4 as soon as it is attached', () => {
+    const video = makeVideo();
+    renderHook(() => useEventVideo(refTo(video), 42, info()));
+    expect(video.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call play before /info has said what to attach', () => {
+    const video = makeVideo();
+    renderHook(() => useEventVideo(refTo(video), 42, undefined));
+    expect(video.play).not.toHaveBeenCalled();
+  });
+
+  it('plays the next event too when the id changes', () => {
+    const video = makeVideo();
+    const { rerender } = renderHook(
+      ({ id }: { id: number }) => useEventVideo(refTo(video), id, info()),
+      { initialProps: { id: 42 } },
+    );
+    rerender({ id: 43 });
+    expect(video.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for hls.js to parse the playlist before playing', () => {
+    const video = makeVideo();
+    renderHook(() => useEventVideo(refTo(video), 42, HLS_INFO));
+    expect(video.play).not.toHaveBeenCalled();
+    act(() => { hlsState.instances[0].fire('hlsManifestParsed', {}); });
+    expect(video.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays paused, with nothing unhandled, when the browser blocks autoplay', async () => {
+    const video = makeVideo();
+    const blocked = Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+    (video.play as ReturnType<typeof vi.fn>).mockReturnValue(blocked);
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      renderHook(() => useEventVideo(refTo(video), 42, info()));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(video.play).toHaveBeenCalled();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('copes with a play() that returns nothing (older engines, jsdom)', () => {
+    const video = makeVideo();
+    (video.play as ReturnType<typeof vi.fn>).mockReturnValue(undefined);
+    expect(() => renderHook(() => useEventVideo(refTo(video), 42, info()))).not.toThrow();
   });
 });
 

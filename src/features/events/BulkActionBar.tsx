@@ -94,10 +94,11 @@ export function BulkActionBar({ selectedIds, events = [], onClear, variant = 'mo
   };
 
   // Legacy View: open the first checked event with the checked ids as the
-  // Prev/Next scope and playback started (`Id =[] …` + `play=1`).
+  // Prev/Next scope (`Id =[] …`). The player starts on its own, as every
+  // event page does.
   const view = () => {
     const monitorId = useEventPlaybackStore.getState().navScope?.monitorId ?? null;
-    setNavScope({ monitorId, ids: orderedIds, autoplay: true });
+    setNavScope({ monitorId, ids: orderedIds });
     navigate({ to: '/events/$eventId', params: { eventId: String(orderedIds[0]) } });
   };
 

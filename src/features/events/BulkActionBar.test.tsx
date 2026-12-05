@@ -92,7 +92,7 @@ describe('BulkActionBar — view', () => {
     await user.click(screen.getByRole('button', { name: /^view$/i }));
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/events/$eventId', params: { eventId: '7' } });
     // Rows on the page first, in table order; anything checked elsewhere after.
-    expect(useEventPlaybackStore.getState().navScope).toEqual({ monitorId: 3, ids: [7, 42, 99], autoplay: true });
+    expect(useEventPlaybackStore.getState().navScope).toEqual({ monitorId: 3, ids: [7, 42, 99] });
     useEventPlaybackStore.setState({ navScope: null });
   });
 });

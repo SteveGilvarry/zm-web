@@ -101,7 +101,8 @@ function stub(options: StubOptions = {}) {
       { name: '4242-video.mp4', format: 'mp4', size_bytes: 1024, recorded: true },
     ])),
     http.get('/api/v3/events/:id/info', () => HttpResponse.json({
-      duration_seconds: 30, codec: 'h264', recommended_mode: recommendedMode,
+      duration_seconds: 30, video_codec: 'H264', recommended_mode: recommendedMode,
+      playable_direct: recommendedMode === 'direct', in_progress: false,
     })),
     http.get('/api/v3/events/:id', ({ params }) => (
       event
@@ -744,6 +745,55 @@ describe('ClassicEventDetailPage — replay modes', () => {
 
     await endPlayback();
     expect(await screen.findByTestId('event-replay-message')).toHaveTextContent('No more events');
+  });
+
+  it('starts playing when the event opens, as legacy\'s <video autoplay> does', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    stub();
+    await mountAndSettle();
+    await waitFor(() => expect(play).toHaveBeenCalled());
+    expect(document.querySelector('video')!.getAttribute('src')).toContain('/events/4242/stream/video.mp4');
+    play.mockRestore();
+  });
+
+  it.each(['gapless', 'all'] as const)('keeps playing on the next event in replay mode %s', async (mode) => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    useEventPlaybackStore.setState({ replayMode: mode });
+    // Back to back, so `all` has no gap to count down either.
+    stub({ neighbours: [{ ...EVENT, id: 4243, start_date_time: '2026-08-21T12:00:30Z' }] });
+    const view = await mountAndSettle();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next event' })).toBeEnabled());
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+
+    await endPlayback();
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({
+      params: { eventId: '4243' },
+    })));
+    // The router lands on the next event: same page, new id.
+    const { default: Page } = await import('./events.detail');
+    view.rerender(<Page eventId={4243} />);
+    await waitFor(() => expect(document.querySelector('video')!.getAttribute('src'))
+      .toContain('/events/4243/stream/video.mp4'));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    play.mockRestore();
+  });
+
+  it('attaches the next event\'s source even when its /info answers before the event', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    stub();
+    const view = await mountAndSettle();
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    // The player unmounts while 4243 loads; its /info lands first.
+    server.use(http.get('/api/v3/events/:id', async ({ params }) => {
+      await new Promise((r) => setTimeout(r, 50));
+      return HttpResponse.json({ ...EVENT, id: Number(params.id) });
+    }));
+    const { default: Page } = await import('./events.detail');
+    view.rerender(<Page eventId={4243} />);
+    await waitFor(() => expect(document.querySelector('video')!.getAttribute('src'))
+      .toContain('/events/4243/stream/video.mp4'));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    play.mockRestore();
   });
 
   it('leaves the player alone in replay mode None', async () => {

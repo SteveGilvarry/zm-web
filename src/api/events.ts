@@ -181,7 +181,8 @@ export async function getEventCountsByMonitor(hours: number = 24): Promise<Event
  * Playback metadata for an event. Probe this first, then branch playback on
  * `recommended_mode`: "direct" → progressive MP4 (`/stream/video.mp4`, Range
  * supported, plays everywhere); "hls" → HLS playlist (HEVC, Safari /
- * hardware-Chrome only).
+ * hardware-Chrome only); "event" → the same playlist while the event is
+ * still recording.
  */
 export interface EventVideoInfo {
   event_id: number;
@@ -191,9 +192,11 @@ export interface EventVideoInfo {
   height: number;
   duration_seconds: number;
   file_size: number;
-  /** True when the codec plays in any browser <video> (H.264). */
+  /** True while the event is still recording (no end time); its mp4 does not exist yet. */
+  in_progress: boolean;
+  /** True when the mp4 plays in any browser <video> (H.264, finished). */
   playable_direct: boolean;
-  /** "direct" | "hls" */
+  /** "direct" | "hls" | "event" (still recording: live HLS via the playlist) */
   recommended_mode: string;
 }
 
