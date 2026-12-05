@@ -77,17 +77,19 @@ describe('Sidebar — account sheet', () => {
     expect(screen.getByRole('button', { name: 'Account admin' })).toHaveTextContent('admin');
   });
 
-  it('opens from the avatar and lists the other logged-in sessions for a System viewer', async () => {
-    server.use(http.get('/api/v3/sessions', () => HttpResponse.json({
-      items: [{ id: 'a', access: Math.floor(Date.now() / 1000) - 30, data: 'remoteAddr|s:12:"192.168.0.10";username|s:3:"bob";user|a:1:{s:2:"Id";i:7;}' }],
-      total: 1, per_page: 100, current_page: 1, last_page: 1,
-    })));
+  it('opens from the avatar, makes no /sessions request and shows no logged-in list', async () => {
+    // zm-api removed /sessions (zm-api#198); the list waits on a replacement route.
+    const seen: string[] = [];
+    const onStart = ({ request }: { request: Request }) => { seen.push(new URL(request.url).pathname); };
+    server.events.on('request:start', onStart);
     renderWithProviders(<Sidebar />);
     await userEvent.click(screen.getByRole('button', { name: 'Account admin' }));
     const dialog = await screen.findByRole('dialog');
+    await new Promise((r) => setTimeout(r, 50));
+    server.events.removeListener('request:start', onStart);
     expect(within(dialog).getByText('Signed in as admin')).toBeInTheDocument();
-    expect(await within(dialog).findByRole('link', { name: 'bob' })).toHaveAttribute('href', '/settings/users');
-    expect(within(dialog).getByText('192.168.0.10')).toBeInTheDocument();
+    expect(seen.filter((p) => p.includes('/sessions'))).toEqual([]);
+    expect(within(dialog).queryByText('Other logged in users')).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 });

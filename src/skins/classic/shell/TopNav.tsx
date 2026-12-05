@@ -198,7 +198,6 @@ export function ClassicTopNav() {
         isOpen={logoutOpen}
         onClose={() => setLogoutOpen(false)}
         username={username}
-        canViewSystem={can('system', 'View')}
         onLogout={() => { void handleLogout(); }}
         onConfig={handleConfig}
       />

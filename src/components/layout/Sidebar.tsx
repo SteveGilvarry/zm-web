@@ -134,7 +134,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   const currentPath = router.location.pathname;
   const { clearAuth } = useAuthStore();
   const username = useCurrentUsername();
-  const { perms, can } = usePerms();
+  const { perms } = usePerms();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const logState = useLogState(canSeeNav(perms, '/logs'));
@@ -267,8 +267,8 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
             'bg-surface-2/50'
           )}
         >
-          {/* Opens the account sheet: who is signed in and, for System
-              viewers, the other logged-in sessions. */}
+          {/* Opens the account sheet: who is signed in, change password and
+              log out. */}
           <button
             type="button"
             onClick={() => setAccountOpen(true)}
@@ -320,7 +320,6 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
         isOpen={accountOpen}
         onClose={() => setAccountOpen(false)}
         username={username}
-        canViewSystem={can('system', 'View')}
         onChangePassword={() => { setAccountOpen(false); setPasswordOpen(true); }}
         onLogout={() => { setAccountOpen(false); void handleLogout(); }}
       />
