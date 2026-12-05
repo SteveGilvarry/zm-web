@@ -98,10 +98,18 @@ test.describe('Events list', () => {
         // Legacy saves `-7 days` and resolves it with strtotime at query time.
         // The seed's events are old, so -50 years matches them all and
         // -1 minute matches none; either way the request must go out.
+        // A late refetch of the previous term must not be read as this one's
+        // answer, so a response counts only when its value is far from every
+        // value already seen. The three terms are years, hours and minutes apart.
+        const seen: number[] = [];
+        const sentValue = (r: Response) =>
+          Date.parse((r.request().postDataJSON() as { where: { rules: Array<{ value: string }> } }).where.rules[0].value);
         const open = async (val: string) => {
           const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val }]);
           const pending = page.waitForResponse(
-            (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview') && r.request().method() === 'POST',
+            (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview')
+              && r.request().method() === 'POST'
+              && seen.every((ms) => Math.abs(sentValue(r) - ms) > 30 * 60_000),
             { timeout: 15_000 },
           );
           await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
@@ -109,6 +117,7 @@ test.describe('Events list', () => {
           const rule = (resp.request().postDataJSON() as { where: { rules: Array<{ value: string }> } })
             .where.rules[0];
           expect(rule.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+          seen.push(Date.parse(rule.value));
           return { total: await total(resp), sent: Date.parse(rule.value) };
         };
         expect((await open('-50 years')).total).toBe(SEED.events.count);
