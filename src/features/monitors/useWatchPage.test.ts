@@ -258,8 +258,11 @@ describe('useWatchPage', () => {
     stubMonitor();
     const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
     expect(result.current.editorOpen).toBe(false);
+    expect(result.current.editorOpenedHere).toBe(false);
     act(() => result.current.openEditor());
     expect(result.current.editorOpen).toBe(true);
+    // Opened from the page, so the editor's Back has the watch page to return to.
+    expect(result.current.editorOpenedHere).toBe(true);
     act(() => result.current.closeEditor());
     expect(result.current.editorOpen).toBe(false);
   });

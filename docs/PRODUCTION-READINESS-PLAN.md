@@ -647,6 +647,61 @@ Fixtures left on the box for the re-measure, removed when R2 exits: user 8, moni
 
 **Next:** `docs/superpowers/plans/2026-12-06-release-r2.md` builds to 87 per skin per area; `docs/superpowers/plans/2026-12-06-release-r3-test-hardening.md` adds the CI guards.
 
+### 2026-12-06: re-measure at 84f9926, then R2 waves 0 to 2
+
+**Re-measure (R2 Tasks 0.1 and 0.2).** The rows #75 to #79 fixed were scored again in Chrome beside the PHP UI, on the box serving `main` at 84f9926. Three fixtures (a WebSite monitor, a manual monitor action, a user with Events None) brought watch from 10 untestable rows to 5 of 78 (6.4 %), so no area is over the 10 % cap. Options LG3 is now blocked on zm-api#305, like console H8.
+
+| Area | Classic | Modern | Scored rows |
+|---|---|---|---|
+| Console | 81.1 (60) | 61.5 (45.5) | 74 |
+| Watch | 84.9 (53.5) | 80.2 (50.5) | 63 |
+| Events list + Filter + Timeline | 81.3 (80.5) | 89.9 (89) | 99 |
+| Event view + Frames + Stats | 90.8 (89) | 94.9 (93) | 98 |
+| Montage + Cycle + Review | 78.6 (60.5) | 79.9 (61.5) | 77 |
+| Monitor editor + Zones + Groups | 83.6 (173) | 93.7 (194) | 207 |
+| Options + admin | 76.4 (98.5) | 84.5 (109) | 129 |
+
+Row-weighted over 747 scored rows: classic 614.5 / 747 = 82.3; modern 642.5 / 747 = 86.0.
+
+Rows that did not reach the score Task 0.1 expected: watch 43 modern (no monitor list on the page), events F25 in both skins (fixed since by #87), console T4 classic (Clone stays enabled with two rows ticked).
+
+**Merged in R2 waves 0 to 2** (#81 to #92). Each row below was checked in a browser against the box by the agent that built it, beside the PHP UI where the legacy page could be opened. The scores after these merges are sums of those per-row checks. They are not an independent re-measure; that happens at R2 exit.
+
+- #81 (S4): the classic monitor filter bar reads Group; montage labels sit inline; Montage Review has one Monitor select.
+- #82 (S7): the Run State dialog opens on the active saved state in one flat list; Save takes only the New State box.
+- #83 (S6): each storage area's free space in the classic header, the modern console and Options, Storage.
+- #84 (0.3): `docs/MIGRATION.md`, 41 rows the PHP UI serves and 1.0 does not, each with its reason.
+- #85 (S5): the modern Filters popover has legacy's terms: Name and Source as regular expressions, runtime Status, groups with their descendants, a Monitor list narrowed by the other terms.
+- #86 (S3): classic selects that legacy draws with Chosen behave like Chosen (filter form, events list, Options, monitor editor).
+- #87: filter dates are read as wall clocks in the server's time zone and sent as real instants. zm-api compares real UTC since zm-api#16; zm-web had been sending the viewer's wall clock stamped `Z`, so `StartDateTime >= -2 hours` listed nothing east of UTC.
+- #88 (S1): classic draws edit controls disabled with legacy's reason for a user who can view but not edit.
+- #89 (MON-4): Ratio for all tiles and per tile on the modern montage.
+- #90 (MZ-1): Tag Events From ONVIF and Disable Go2RTC audio backchannel in both editors; Save creates a typed manufacturer and model, as legacy does.
+- #91 (CON-3): the modern Monitors page opens on a table with selection, sort, a column chooser, page sizes and search, all kept across a reload.
+- #92 (OPT-1): Scheduled Tasks at `/settings/cron` in both skins.
+
+| Area | Classic | Modern | Scored rows | Gained (classic / modern) |
+|---|---|---|---|---|
+| Console | 84.5 (62.5) | 72.3 (53.5) | 74 | +2.5 / +8 |
+| Watch | 85.7 (54) | 80.2 (50.5) | 63 | +0.5 / 0 |
+| Events list + Filter + Timeline | 84.8 (84) | 90.4 (89.5) | 99 | +3.5 / +0.5 |
+| Event view + Frames + Stats | 90.8 (89) | 94.9 (93) | 98 | 0 / 0 |
+| Montage + Cycle + Review | 80.5 (62) | 84.4 (65) | 77 | +1.5 / +3.5 |
+| Monitor editor + Zones + Groups | 85.5 (177) | 94.7 (196) | 207 | +4 / +2 |
+| Options + admin | 81.4 (105) | 87.2 (112.5) | 129 | +6.5 / +3.5 |
+
+Row-weighted over 747 scored rows: classic 633.5 / 747 = 84.8; modern 660 / 747 = 88.4. At 85 or above: classic 3 of 7 (watch, event view, monitor editor), modern 4 of 7 (events, event view, monitor editor, options).
+
+Found by the re-measure and not yet fixed (they go to the watch and montage tasks in waves 4 to 6):
+
+- The viewing timeout can never switch on: zm-web reads `ZM_WEB_VIEWING_TIMEOUT`, which does not exist. Legacy reads `ZM_WEB_H_VIEWING_TIMEOUT` and its M and L siblings by bandwidth.
+- WebSite monitors: montage tiles never reload; classic watch draws "Monitor is disabled" over the site; a `default-src 'self'` policy with no `frame-src` blocks the embedded page.
+- A user with Events None still sees ALL EVENTS on classic watch and an empty Recent Events card on modern.
+- The classic group filter descends one level; 1.39.59 walks the whole tree.
+- zm-api ignores `null` for `manufacturer_id` and `model_id` in a monitor PATCH, so a monitor cannot be set back to Unknown (no ticket yet).
+
+Fixtures added on the box, removed when R2 exits: monitor 77 `zz-r2-website`, monitor action 1 on monitor 72, user 9 `zz_r2_noevents`, manufacturer 26 and model 29 (linked to monitor 73).
+
 ## 13. Release plan for 1.0 (2026-12-05)
 
 Both skins gate 1.0. The design is `docs/superpowers/specs/2026-12-05-release-1.0-design.md`; it sets the phases, how the 85 is calculated, the browser matrix and the listed omissions. Where it disagrees with Sections 9 and 10 above, it wins.

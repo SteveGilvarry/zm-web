@@ -336,6 +336,11 @@ describe('ClassicMonitorEditor', () => {
     expect(screen.getByText('Host Name')).toBeInTheDocument();
   });
 
+  it('greys Back when the page says there is nowhere to go (legacy: no referrer)', () => {
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} backDisabled />);
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+  });
+
   it('Back goes back; Cancel leaves for wherever the page sends it (the console)', async () => {
     const onBack = vi.fn();
     const onClose = vi.fn();

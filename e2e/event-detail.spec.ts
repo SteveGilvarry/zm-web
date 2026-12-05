@@ -190,4 +190,24 @@ test.describe('Event frames', () => {
       await expect(emptyOrTable.first()).toBeVisible();
     });
   }
+
+  test('classic Back is disabled on a direct load and enabled after navigating in @route:events.detail', async ({
+    loggedInPage: page,
+  }) => {
+    // `page.goto` is a typed URL: no referrer, so legacy's event.js greys
+    // Back. The tab already has the fixture's landing page behind it, which
+    // is the history.length case that used to leave Back live.
+    await gotoSkin(page, `/events/${EVENT}`, 'classic');
+    const back = page.getByRole('button', { name: 'Back', exact: true });
+    await expect(back).toBeDisabled();
+
+    // An in-app move (Prev) puts an entry of ours behind the page.
+    await page.getByRole('button', { name: /^previous event$/i }).click();
+    await expect(page).not.toHaveURL(new RegExp(`/events/${EVENT}(\\?|$)`));
+    await expect(back).toBeEnabled();
+
+    // And Back returns to the event we came from, inside the app.
+    await back.click();
+    await expect(page).toHaveURL(new RegExp(`/events/${EVENT}(\\?|$)`));
+  });
 });

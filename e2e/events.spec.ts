@@ -101,35 +101,49 @@ test.describe('Events list', () => {
         // Legacy saves `-7 days` and resolves it with strtotime at query time.
         // The seed's events are old, so -50 years matches them all and
         // -1 minute matches none; either way the request must go out.
-        // A late refetch of the previous term must not be read as this one's
-        // answer, so a response counts only when its value is far from every
-        // value already seen. The three terms are years, hours and minutes apart.
-        const seen: number[] = [];
-        const sentValue = (r: Response) =>
-          Date.parse((r.request().postDataJSON() as { where: { rules: Array<{ value: string }> } }).where.rules[0].value);
-        const open = async (val: string) => {
+        // Each preview is read as it passes through a route, so its body is
+        // in hand before any later navigation. WebKit drops the body of a
+        // response once the page that asked for it has been navigated away.
+        const previews: Array<{ sent: number; raw: string; total: number }> = [];
+        await page.route(
+          (url) => url.pathname.endsWith('/api/v3/filters/preview'),
+          async (route) => {
+            try {
+              const response = await route.fetch();
+              const rule = (route.request().postDataJSON() as { where: { rules: Array<{ value: string }> } })
+                .where.rules[0];
+              const body = (await response.json()) as { total: number };
+              previews.push({ sent: Date.parse(rule.value), raw: rule.value, total: body.total });
+              await route.fulfill({ response });
+            } catch {
+              // The page moved on while this one was in flight; nothing to record.
+            }
+          },
+        );
+        // A preview counts for a term only when it went out after that term
+        // was opened and its value is near the instant the term names. The
+        // page can ask twice (before and after it learns the server's zone),
+        // and a calendar step resolves a day apart in the two zones, so
+        // "far from the previous value" was not enough to tell terms apart.
+        const open = async (val: string, expected: number, tolerance: number) => {
           const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val }]);
-          const pending = page.waitForResponse(
-            (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview')
-              && r.request().method() === 'POST'
-              && seen.every((ms) => Math.abs(sentValue(r) - ms) > 30 * 60_000),
-            { timeout: 15_000 },
-          );
+          const from = previews.length;
           await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
-          const resp = await pending;
-          const rule = (resp.request().postDataJSON() as { where: { rules: Array<{ value: string }> } })
-            .where.rules[0];
-          expect(rule.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-          seen.push(Date.parse(rule.value));
-          return { total: await total(resp), sent: Date.parse(rule.value) };
+          const mine = () =>
+            previews.slice(from).findLast((p) => Math.abs(p.sent - expected) <= tolerance);
+          await expect.poll(() => mine() !== undefined, { timeout: 15_000 }).toBe(true);
+          const hit = mine()!;
+          expect(hit.raw).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+          return hit;
         };
-        expect((await open('-50 years')).total).toBe(SEED.events.count);
+        const DAY = 86_400_000;
+        const fiftyYears = Date.now() - 50 * 365.25 * DAY;
+        expect((await open('-50 years', fiftyYears, 3 * DAY)).total).toBe(SEED.events.count);
         await expect(page.getByText(/this list cannot show them/i)).toHaveCount(0);
-        expect((await open('-1 minute')).total).toBe(0);
-        // The value sent is the real instant two hours ago, not a wall clock.
-        const before = Date.now();
-        const { sent } = await open('-2 hours');
-        expect(Math.abs(sent - (before - 2 * 3_600_000))).toBeLessThan(15_000);
+        expect((await open('-1 minute', Date.now() - 60_000, 30_000)).total).toBe(0);
+        // The value sent is the real instant two hours ago, not a wall clock
+        // (which this browser, at UTC+14, would put 14 hours away).
+        await open('-2 hours', Date.now() - 2 * 3_600_000, 30_000);
       });
     });
 
