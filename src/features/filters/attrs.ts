@@ -214,15 +214,26 @@ export function toRfc3339(val: string): string | null {
 const RELATIVE =
   /^([+-]?\s*\d+)\s*(second|sec|minute|min|hour|day|week|month|year)s?(\s+ago)?$/i;
 
+/** strtotime's calendar words, as days from today's local midnight. */
+const CALENDAR_DAYS: Record<string, number> = { today: 0, midnight: 0, yesterday: -1, tomorrow: 1 };
+
 /**
  * Resolve a datetime value to epoch ms. Absolute values go through
- * `toRfc3339`; `now` and `strtotime`-style offsets (`-1 day`, `2 hours ago`,
+ * `toRfc3339`; `now`, `today` / `midnight` / `yesterday` / `tomorrow`
+ * (local midnight) and `strtotime`-style offsets (`-1 day`, `2 hours ago`,
  * `+30 minutes`) resolve against `now`.
  */
 export function resolveDateValue(val: string, now: Date = new Date()): number | null {
   const v = val.trim();
   if (v === '') return null;
   if (/^now$/i.test(v)) return now.getTime();
+  const days = CALENDAR_DAYS[v.toLowerCase()];
+  if (days !== undefined) {
+    const d = new Date(now.getTime());
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + days);
+    return d.getTime();
+  }
   const abs = toRfc3339(v);
   if (abs) {
     const t = Date.parse(abs);
@@ -243,4 +254,22 @@ export function resolveDateValue(val: string, now: Date = new Date()): number | 
     case 'year':   d.setUTCFullYear(d.getUTCFullYear() + n); break;
   }
   return d.getTime();
+}
+
+/**
+ * A datetime term value as the preview endpoint wants it. Absolute values
+ * go through `toRfc3339`; relative ones (`-7 days`, `yesterday`) resolve
+ * against `now` into the viewer's wall clock, stamped `Z` like any other
+ * zoneless value. Legacy does the same with PHP's strtotime, at query time,
+ * so the saved filter keeps the relative text.
+ */
+export function toQueryDateTime(val: string, now: Date = new Date()): string | null {
+  const abs = toRfc3339(val);
+  if (abs) return abs;
+  const ms = resolveDateValue(val, now);
+  if (ms == null) return null;
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    + `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}Z`;
 }
