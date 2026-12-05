@@ -86,10 +86,13 @@ export const useMonitorFilterStore = create<MonitorFilterState>()(
       // Version 1: Status holds runtime states and Source is text. A tab
       // still holding the old config-state tokens or driver types drops them.
       version: 1,
-      migrate: (persisted, version) => {
-        const old = (persisted ?? {}) as Partial<MonitorFilterState>;
-        return version < 1 ? { ...old, status: [], source: '', name: '' } : old;
-      },
+      // Only called for a stored version other than 1, which is version 0.
+      migrate: (persisted) => ({
+        ...(persisted as Partial<MonitorFilterState>),
+        status: [],
+        source: '',
+        name: '',
+      }),
       partialize: (state) => ({
         groupIds: state.groupIds,
         name: state.name,
