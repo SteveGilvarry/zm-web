@@ -66,4 +66,9 @@ describe('cloneSeed', () => {
     expect(seed.groupsFrom).toBe(3);
     expect('id' in seed.values).toBe(false);
   });
+
+  it('empties the RTSP stream name, as legacy monitor.php does for dupId', () => {
+    const src = { ...MONITOR_CREATE_DEFAULTS, id: 3, name: 'Gate', rtsp_stream_name: 'gate', deleted: false } as unknown as Monitor;
+    expect(cloneSeed(src, existing).values.rtsp_stream_name).toBe('');
+  });
 });

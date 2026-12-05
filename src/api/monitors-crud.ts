@@ -1,5 +1,4 @@
 import { apiPost, apiPatch, apiDelete } from './client';
-import { getMonitor } from './monitors';
 import type { Monitor } from '@/types';
 
 /**
@@ -277,16 +276,6 @@ export async function createMonitor(input: MonitorCreateInput): Promise<Monitor>
  * from `function`.
  */
 export async function postMonitor(payload: MonitorCreatePayload): Promise<Monitor> {
-  return apiPost<MonitorCreatePayload, Monitor>('/monitors', payload);
-}
-
-/**
- * Clone an existing monitor. Fetches the full record, converts it to a
- * create payload, suffixes the name with "(clone)", and POSTs as new.
- */
-export async function cloneMonitor(sourceId: number, newName?: string): Promise<Monitor> {
-  const src = await getMonitor(sourceId);
-  const payload = toCreatePayload(src, { name: newName ?? `${src.name} (clone)` });
   return apiPost<MonitorCreatePayload, Monitor>('/monitors', payload);
 }
 

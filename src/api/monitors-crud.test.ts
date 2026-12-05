@@ -2,7 +2,7 @@ import { describe, expect, it, beforeAll, afterAll, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import {
-  createMonitor, cloneMonitor, deleteMonitor, toCreatePayload, MONITOR_CREATE_DEFAULTS,
+  createMonitor, deleteMonitor, toCreatePayload, MONITOR_CREATE_DEFAULTS,
 } from './monitors-crud';
 import { useAuthStore } from '@/stores/auth';
 import type { Monitor } from '@/types';
@@ -202,57 +202,25 @@ describe('toCreatePayload', () => {
   });
 });
 
-describe('cloneMonitor', () => {
-  it('GETs the source, POSTs a create payload with name suffixed "(clone)"', async () => {
-    let posted: Record<string, unknown> = {};
-    server.use(
-      http.get('/api/v3/monitors/5', () => HttpResponse.json(RAW_SOURCE)),
-      http.post('/api/v3/monitors', async ({ request }) => {
-        posted = await request.json() as Record<string, unknown>;
-        return HttpResponse.json({ id: 6 });
-      }),
-    );
-
-    await cloneMonitor(5);
-    expect(posted.name).toBe('Garage (clone)');
-    // id must NOT pass through to the clone — the backend assigns it; the
-    // clone goes to the end of the sequence.
+describe('toCreatePayload from a read monitor', () => {
+  it('copies the source into a create body the backend accepts', () => {
+    const posted = toCreatePayload(RAW_SOURCE as unknown as Monitor) as unknown as Record<string, unknown>;
+    // id must NOT pass through: the backend assigns it, and the copy goes
+    // to the end of the sequence.
     expect(posted).not.toHaveProperty('id');
     expect(posted.sequence).toBeNull();
     expect(posted.orientation).toBe('ROTATE_90');
     expect(posted.deleted).toBe(false);
-    // storage_id copies straight over — 0 is a legal "Default", not a sentinel
+    // storage_id copies straight over; 0 is a legal "Default", not a sentinel
     expect(posted.storage_id).toBe(0);
-    // the source's passwords were never readable, so the clone starts blank
+    // the source's passwords were never readable, so the copy starts blank
     expect(posted.pass).toBe('');
     expect(posted.onvif_password).toBe('');
   });
 
-  it('keeps the source storage_id when it names a row', async () => {
-    let posted: Record<string, unknown> = {};
-    server.use(
-      http.get('/api/v3/monitors/5', () => HttpResponse.json({ ...RAW_SOURCE, storage_id: 2 })),
-      http.post('/api/v3/monitors', async ({ request }) => {
-        posted = await request.json() as Record<string, unknown>;
-        return HttpResponse.json({ id: 6 });
-      }),
-    );
-    await cloneMonitor(5);
+  it('keeps the source storage_id when it names a row', () => {
+    const posted = toCreatePayload({ ...RAW_SOURCE, storage_id: 2 } as unknown as Monitor);
     expect(posted.storage_id).toBe(2);
-  });
-
-  it('honours an explicit newName argument', async () => {
-    let posted: Record<string, unknown> = {};
-    server.use(
-      http.get('/api/v3/monitors/5', () => HttpResponse.json({ id: 5, name: 'Garage' })),
-      http.post('/api/v3/monitors', async ({ request }) => {
-        posted = await request.json() as Record<string, unknown>;
-        return HttpResponse.json({ id: 6 });
-      }),
-    );
-
-    await cloneMonitor(5, 'Garage Copy');
-    expect(posted.name).toBe('Garage Copy');
   });
 });
 

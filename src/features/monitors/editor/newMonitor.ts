@@ -74,10 +74,17 @@ export function newMonitorSeed(
   return { values };
 }
 
-/** Clone: every setting and the groups of `source`, under a free `Clone of …` name. */
+/**
+ * Clone: every setting and the groups of `source`, under a free `Clone of …`
+ * name. Like legacy `monitor.php`, the RTSP stream name starts empty: it is
+ * how clients reach a monitor, so the copy must not claim the source's.
+ */
 export function cloneSeed(source: Monitor, existing: Named[]): MonitorEditorSeed {
   return {
-    values: toCreatePayload(source, { name: cloneName(source.name, existing.map((m) => m.name)) }),
+    values: toCreatePayload(source, {
+      name: cloneName(source.name, existing.map((m) => m.name)),
+      rtsp_stream_name: '',
+    }),
     clonedFrom: source.name,
     groupsFrom: source.id,
   };

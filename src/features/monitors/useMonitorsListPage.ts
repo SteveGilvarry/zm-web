@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getMonitors, getLiveSessions } from '@/api/monitors';
-import { cloneMonitor, deleteMonitor } from '@/api/monitors-crud';
+import { getMonitor, getMonitors, getLiveSessions } from '@/api/monitors';
+import { deleteMonitor } from '@/api/monitors-crud';
 import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/components/common/toastStore';
 import { useMonitorStatuses, type MonitorRuntime } from './useMonitorStatuses';
 import { useRouteSearch, searchFlag } from './useRouteSearch';
-import { newMonitorSeed } from './editor/newMonitor';
+import { cloneSeed, newMonitorSeed } from './editor/newMonitor';
 import type { MonitorEditorSeed } from './editor/useMonitorEditor';
 import type { Monitor } from '@/types';
 
@@ -43,16 +43,17 @@ export interface MonitorsListPageState {
   setSearchQuery: (q: string) => void;
   statusFilter: MonitorsStatusFilter;
   setStatusFilter: (f: MonitorsStatusFilter) => void;
-  /** What the Add editor starts from; null while it is closed. */
+  /** What the Add / Clone editor starts from; null while it is closed. */
   addSeed: MonitorEditorSeed | null;
   /** Opens the full editor on a new monitor (`Monitor-N`, the box's defaults). */
   openAdd: () => void;
   closeAdd: () => void;
   refetch: () => void;
+  /** Opens the editor on a copy of the monitor (legacy `dupId`); nothing is saved until Save. */
   clone: (id: number) => void;
   /** Confirms with the operator, then deletes. */
   requestDelete: (id: number, name: string) => void;
-  /** A clone or delete is in flight. */
+  /** A clone is loading or a delete is in flight. */
   busy: boolean;
 }
 
@@ -83,12 +84,14 @@ export function useMonitorsListPage(): MonitorsListPageState {
     if (openOnLoad && isAuthenticated) startAdd();
   }, [openOnLoad, isAuthenticated, startAdd]);
 
+  // Clone fetches the full source row and opens the editor with it, named
+  // against every monitor; nothing is written until Save (legacy `dupId`).
   const cloneMutation = useMutation({
-    mutationFn: (id: number) => cloneMonitor(id),
-    onSuccess: (created) => {
-      qc.invalidateQueries({ queryKey: ['monitors'] });
-      toast.success(t('Cloned as "{{name}}"', { name: created.name }));
+    mutationFn: async (id: number) => {
+      const [source, all] = await Promise.all([getMonitor(id), getMonitors({ page: 1, page_size: 1000 })]);
+      return cloneSeed(source, all.items);
     },
+    onSuccess: setAddSeed,
     onError: toast.apiError,
   });
   const deleteMutation = useMutation({

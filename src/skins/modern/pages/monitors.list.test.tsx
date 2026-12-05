@@ -243,7 +243,7 @@ describe('Monitors list — permissions', () => {
   it('still renders the clone and delete actions for a view-only grant', async () => {
     // Known gap: only the Add button is behind <RequirePerm>. The per-card
     // clone / delete buttons are not gated, so a View-level operator can
-    // still fire the mutation and get a 403 from the backend.
+    // still open the clone editor or fire the delete and get a 403 from the backend.
     await renderList('/monitors', { perms: { monitors: 'View' } });
     const card = await tile(1);
 
@@ -253,11 +253,15 @@ describe('Monitors list — permissions', () => {
 });
 
 describe('Monitors list — mutations', () => {
-  it('clones a monitor by POSTing a full copy with a new name', async () => {
-    let body: Record<string, unknown> | undefined;
+  it('Clone opens the editor prefilled from the source and saves nothing until Save', async () => {
+    // Legacy console.js `cloneMonitor` goes to `?view=monitor&dupId=N`: the
+    // editor, filled from the source, and no row until the operator saves.
+    db.monitors = db.monitors.map((m) => (m.id === 1 ? { ...m, rtsp_stream_name: 'frontdoor' } : m));
+    const posts: Record<string, unknown>[] = [];
     server.use(
       http.post('/api/v3/monitors', async ({ request }) => {
-        body = (await request.json()) as Record<string, unknown>;
+        const body = (await request.json()) as Record<string, unknown>;
+        posts.push(body);
         const created = makeMonitor({ ...(body as Partial<Monitor>), id: 3 });
         db.monitors.push(created);
         return HttpResponse.json(created, { status: 201 });
@@ -269,16 +273,24 @@ describe('Monitors list — mutations', () => {
 
     await user.click(within(card).getByRole('button', { name: 'Clone Front Door' }));
 
-    await waitFor(() => expect(body).toBeDefined());
-    expect(body!.name).toBe('Front Door (clone)');
-    expect(body!.deleted).toBe(false);
-    expect(body!.sequence).toBeNull();
-    // Copied from the source rather than reset to the factory defaults.
-    expect(body!.path).toBe('rtsp://camera.local:554/stream1');
-    expect(body!.storage_id).toBe(1);
-    expect(body!.orientation).toBe('ROTATE_0');
+    const dialog = await screen.findByRole('dialog', { name: 'Add monitor' });
+    expect(within(dialog).getByText('Configuration cloned from Monitor: Front Door')).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Clone of Front Door');
+    expect(posts).toEqual([]);
 
-    expect(await screen.findByText('Cloned as "Front Door (clone)"')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Create monitor/i }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({
+      name: 'Clone of Front Door',
+      deleted: false,
+      sequence: null,
+      // Copied from the source rather than reset to the factory defaults.
+      path: 'rtsp://camera.local:554/stream1',
+      storage_id: 1,
+      orientation: 'ROTATE_0',
+      // Legacy monitor.php empties the stream name so the copy does not claim the source's.
+      rtsp_stream_name: '',
+    });
   });
 
   it('confirms before deleting, then DELETEs the monitor', async () => {
@@ -322,12 +334,12 @@ describe('Monitors list — mutations', () => {
     expect(await tile(2)).toBeInTheDocument();
   });
 
-  it('clones from a list row too, and disables both actions while busy', async () => {
-    let body: Record<string, unknown> | undefined;
+  it('clones from a list row too, without POSTing', async () => {
+    let posted = false;
     server.use(
-      http.post('/api/v3/monitors', async ({ request }) => {
-        body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(makeMonitor({ ...(body as Partial<Monitor>), id: 3 }), { status: 201 });
+      http.post('/api/v3/monitors', () => {
+        posted = true;
+        return HttpResponse.json(makeMonitor({ id: 3 }), { status: 201 });
       }),
     );
     const user = userEvent.setup();
@@ -338,13 +350,9 @@ describe('Monitors list — mutations', () => {
     const row = await tile(2);
     await user.click(within(row).getByRole('button', { name: 'Clone Driveway' }));
 
-    await waitFor(() => expect(body).toBeDefined());
-    expect(body!.name).toBe('Driveway (clone)');
-    // Driveway is the rotated 2160×3840 camera; the clone keeps its geometry.
-    expect(body!.width).toBe(2160);
-    expect(body!.height).toBe(3840);
-    expect(body!.orientation).toBe('ROTATE_90');
-    expect(await screen.findByText('Cloned as "Driveway (clone)"')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Add monitor' });
+    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Clone of Driveway');
+    expect(posted).toBe(false);
   });
 
   it('deletes from a list row', async () => {
@@ -366,9 +374,9 @@ describe('Monitors list — mutations', () => {
     await waitFor(() => expect(deleted).toEqual(['1']));
   });
 
-  it('reports a failed clone instead of pretending it worked', async () => {
+  it('reports a source that cannot be read instead of opening an empty editor', async () => {
     server.use(
-      http.post('/api/v3/monitors', () =>
+      http.get('/api/v3/monitors/1', () =>
         HttpResponse.json({ error_message: 'storage full', code: 500 }, { status: 500 }),
       ),
     );
@@ -379,6 +387,7 @@ describe('Monitors list — mutations', () => {
     await user.click(within(card).getByRole('button', { name: 'Clone Front Door' }));
 
     expect(await screen.findByText(/storage full/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Add monitor' })).not.toBeInTheDocument();
   });
 });
 
