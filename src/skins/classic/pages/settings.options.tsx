@@ -15,6 +15,7 @@ import { skins, useSkin } from '@/skins/registry';
 import type { SkinId } from '@/skins/types';
 import { useUiStore } from '@/stores/ui';
 import { OptionsRail } from '../components/settings/OptionsRail';
+import { ClassicChosen } from '../components/Chosen';
 import { ClassicButton, ClassicTable, classicInput, classicTd, classicTh } from '../components/settings/primitives';
 import type { ZmConfig } from '@/types';
 
@@ -200,6 +201,19 @@ function ClassicOptionRow({
             disabled={locked}
             variant="legacy"
             inputClassName={clsx(classicInput, 'max-w-md disabled:bg-zinc-100 disabled:text-zinc-500')}
+            // `select.chosen` for every choice list (options.php:339-355).
+            renderSelect={(p) => (
+              <ClassicChosen
+                mode="single"
+                id={p.id}
+                label={shortName}
+                value={p.value}
+                onChange={(v) => p.onChange(v ?? '')}
+                options={p.options}
+                disabled={p.disabled}
+                className="w-full max-w-md"
+              />
+            )}
           />
         </div>
         {fileSet ? (
@@ -255,16 +269,16 @@ function ClassicThisSession() {
       <div className="grid grid-cols-1 md:grid-cols-[1fr_2fr] gap-x-4 gap-y-1 items-start">
         <label htmlFor="skin" className="md:text-end text-sm font-semibold text-zinc-800 md:pt-1">{t('Skin')}</label>
         <div className="space-y-0.5">
-          <select
+          {/* `select#skin.chosen` (options.php:72). */}
+          <ClassicChosen
+            mode="single"
             id="skin"
+            label={t('Skin')}
             value={skin}
-            onChange={(e) => setSkinDraft(e.target.value as SkinId)}
-            className={clsx(classicInput, 'max-w-md')}
-          >
-            {(Object.keys(skins) as SkinId[]).map((id) => (
-              <option key={id} value={id}>{id}</option>
-            ))}
-          </select>
+            onChange={(v) => { if (v) setSkinDraft(v as SkinId); }}
+            options={(Object.keys(skins) as SkinId[]).map((id) => ({ value: id, label: id }))}
+            className="w-full max-w-md"
+          />
           <span className="block text-xs text-zinc-600">{t('Change the skin for this session')}</span>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff } from 'lucide-react';
@@ -23,10 +23,25 @@ interface Props {
   variant?: 'modern' | 'legacy';
   /** Replaces the default (modern) input styling. */
   inputClassName?: string;
+  /**
+   * Draws a choice list in the skin's own widget (classic: a Chosen single
+   * select, as `options.php` uses). Without it the list is a `<select>`.
+   * Choices that legacy draws as radios stay radios.
+   */
+  renderSelect?: (props: ConfigSelectSlotProps) => ReactNode;
+}
+
+/** What {@link Props.renderSelect} is handed. */
+export interface ConfigSelectSlotProps {
+  id?: string;
+  value: string;
+  onChange: (next: string) => void;
+  options: PickerOption[];
+  disabled?: boolean;
 }
 
 export function TypedConfigInput({
-  config, value, onChange, onCommit, onCancel, autoFocus, id, disabled, variant = 'modern', inputClassName,
+  config, value, onChange, onCommit, onCancel, autoFocus, id, disabled, variant = 'modern', inputClassName, renderSelect,
 }: Props) {
   const { t } = useTranslation();
   const [revealed, setRevealed] = useState(false);
@@ -74,6 +89,7 @@ export function TypedConfigInput({
         </span>
       );
     }
+    if (renderSelect) return renderSelect({ id, value, onChange, options: choices, disabled });
     return (
       <select
         {...common}

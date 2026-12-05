@@ -16,7 +16,7 @@ const options = [
 ];
 const onChange = vi.fn();
 
-function mount(value: string[] = [], extra: Partial<Parameters<typeof ClassicChosen>[0]> = {}) {
+function mount(value: string[] = [], extra: { clearButton?: boolean } = {}) {
   return renderWithProviders(
     <ClassicChosen label="Capturing" options={options} value={value} onChange={onChange} placeholder="All" {...extra} />,
   );
