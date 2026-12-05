@@ -373,6 +373,8 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'checkbox', key: 'go2rtc_enabled', label: t('Go2RTC Live Stream') },
         { kind: 'checkbox', key: 'go2rtc_disable_back_channel', label: t('Disable Go2RTC audio backchannel'),
           visibleIf: (d) => Number(d.go2rtc_enabled) === 1, helpLink: true,
+          // monitor.js manageGo2RTCDisableBackChannel: only a camera has a back channel.
+          disabledIf: (d) => d.device_class !== 'Camera',
           help: t('Enabled by default to prevent compatibility issues with some cameras, particularly Dahua models. When live viewing through go2rtc is active, these issues may cause ONVIF events (such as motion or sound detection) to stop working and prevent ZoneMinder from recording events. Disable this option if your camera requires RTSP backchannel functionality, or if you need two-way audio (talkback) through go2rtc. If your camera works correctly with ONVIF events and recording while live viewing is active, you can also disable this option to retain the default backchannel behavior.'),
           note: t('Disable RTSP backchannel to prevent ONVIF event and recording issues with some cameras (particularly Dahua). Disable this option if two-way audio is required or your camera works correctly with backchannel enabled.') },
         { kind: 'checkbox', key: 'rtsp2_web_enabled', label: t('RTSP2Web Live Stream'),
@@ -473,7 +475,9 @@ export function buildClassicTabs(t: Translate): TabDef[] {
       fields: [
         { kind: 'checkbox', key: 'controllable', label: t('Controllable') },
         { kind: 'control-select', key: 'control_id', label: t('Control Type'),
-          link: { to: '/settings/ptz-controls', label: t('List') } },
+          link: { to: '/settings/ptz-controls', label: t('List') },
+          editLink: { to: '/settings/ptz-controls', label: t('Edit') },
+          linksRequire: { feature: 'control', level: 'Edit' } },
         { kind: 'text', key: 'control_device', label: t('Control Device') },
         { kind: 'text', key: 'control_address', label: t('Control Address'), placeholder: 'user:pass@ip' },
         { kind: 'checkbox', key: 'modect_during_ptz', label: t('Do motion detection during PTZ motion') },

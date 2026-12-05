@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  editLinkId,
   TABS, buildTabs, isFieldVisible, visibleFields, validateDraft, fieldErrorsFromDetails, tabForField,
   RESOLUTION_PRESETS, type FieldValue,
 } from './fields';
@@ -190,5 +191,13 @@ describe('catalogue shape', () => {
     // Wire values never pass through t.
     expect(seen).not.toContain('rtpRtsp');
     expect(seen).not.toContain('h264_vaapi');
+  });
+});
+
+describe('editLinkId', () => {
+  it('is the value when it names a record, else null', () => {
+    expect(editLinkId(5)).toBe(5);
+    expect(editLinkId('7')).toBe(7);
+    for (const v of [null, undefined, '', 0, '0', -1, 'x', 1.5]) expect(editLinkId(v as never)).toBeNull();
   });
 });

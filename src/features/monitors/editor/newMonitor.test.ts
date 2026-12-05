@@ -71,4 +71,9 @@ describe('cloneSeed', () => {
     const src = { ...MONITOR_CREATE_DEFAULTS, id: 3, name: 'Gate', rtsp_stream_name: 'gate', deleted: false } as unknown as Monitor;
     expect(cloneSeed(src, existing).values.rtsp_stream_name).toBe('');
   });
+
+  it('picks a new web colour, as legacy monitor.php does for dupId (random_colour)', () => {
+    const src = { ...MONITOR_CREATE_DEFAULTS, id: 3, name: 'Gate', web_colour: '#0edecc', deleted: false } as unknown as Monitor;
+    expect(cloneSeed(src, existing, { rand: () => 0.5 }).values.web_colour).toBe('#7fffff');
+  });
 });
