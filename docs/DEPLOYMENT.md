@@ -17,7 +17,7 @@ four things, and every option below provides all four:
 
 **Which one to pick.** Option D is where this is going and what a fresh install
 should end up with: `zm-api` serves `dist/` itself, so the whole UI is one
-binary plus one directory — no PHP, no Apache, no nginx. It landed in zm-api
+binary plus one directory: no PHP, no Apache, no nginx. It landed in zm-api
 `d61268d` and is what the dev box runs, but it has three known problems (listed
 under Option D). Until they are fixed, Option A (the container) is the
 supported path, and B/C exist for people who already run a web server.
@@ -170,7 +170,7 @@ zm-web on port 8080.
 | | |
 |---|---|
 | `zm_api` | the binary, `packaging/systemd/zm_api.service`, JWT keys generated on first run — all of this exists today (deb/rpm/arch via `scripts/package.sh`) |
-| `zm-web` | `dist/` into `/usr/share/zm-web/`, nothing else — does not exist yet |
+| `zm-web` | `dist/` into `/usr/share/zm-web/`, nothing else. Does not exist yet. |
 
 Install both, point `zm-api` at the ZoneMinder database, done. The web package
 is architecture-independent and has no runtime dependencies: it is a directory
