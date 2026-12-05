@@ -124,8 +124,8 @@ export default function ClassicFiltersPage() {
                     monitors={monitors}
                     storage={storage}
                     onChange={setDraftQuery}
-                    // Legacy's Tags and Group values are Chosen multi-selects (Filter.php:1211-1252, 1307).
-                    renderMultiSelect={(p) => <ClassicChosen {...p} className="min-w-[12em]" />}
+                    // Legacy's Tags and Group values are Chosen multi-selects (Filter.php:1211-1252, 1307), with no clear-all button on this form.
+                    renderMultiSelect={(p) => <ClassicChosen {...p} clearButton={false} className="min-w-[12em]" />}
                   />
                   <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-zinc-700">
                     {/* Sort by, direction and Skip Locked are `select.chosen` (filter.php:214-227). */}

@@ -228,6 +228,8 @@ describe('ClassicFiltersPage', () => {
     // No Tag only works as the whole value, so picking it drops the tags.
     await pickChosen(user, 'Value', 'No Tag');
     expect(chosenChips('Value')).toEqual(['No Tag']);
+    // The filter form's term boxes have no clear-all button, unlike the events filter bar.
+    expect(screen.queryByRole('button', { name: 'Clear value' })).toBeNull();
   });
 
   it('loads a chosen filter: terms into the builder, columns into the checkboxes', async () => {
