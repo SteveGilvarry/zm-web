@@ -132,6 +132,11 @@ export interface WatchPageState {
   /** Viewport is at least 1024px wide. */
   isWide: boolean;
   editorOpen: boolean;
+  /**
+   * The editor was opened from this page (not by a `?edit=true` load), so
+   * its Back has the watch page to return to whatever the history holds.
+   */
+  editorOpenedHere: boolean;
   openEditor: () => void;
   closeEditor: () => void;
   /** Legacy `?tab=`: the editor tab in the URL, and a setter that keeps it there. */
@@ -261,6 +266,7 @@ export function useWatchPage(monitorId: number): WatchPageState {
   const contentRef = useRef<HTMLDivElement | null>(null);
   // `?edit=true` (legacy `?view=monitor&mid=`) opens the editor on load.
   const [editorOpen, setEditorOpen] = useState(() => searchFlag(search, 'edit'));
+  const [editorOpenedHere, setEditorOpenedHere] = useState(false);
   const [viewMode, setViewModeState] = useState<WatchViewMode>('stream');
   const [stageDims, setStageDims] = useState<Pick<StageSize, 'width' | 'height'>>(DEFAULT_STAGE_SIZE);
   // `zmWatchScaleNew<mid>`: the Scale select is remembered per monitor.
@@ -695,7 +701,8 @@ export function useWatchPage(monitorId: number): WatchPageState {
     contentRef,
     isWide,
     editorOpen,
-    openEditor: () => setEditorOpen(true),
+    editorOpenedHere,
+    openEditor: () => { setEditorOpenedHere(true); setEditorOpen(true); },
     closeEditor: () => setEditorOpen(false),
     editorTab: searchString(search, 'tab'),
     setEditorTab: (tab) => {

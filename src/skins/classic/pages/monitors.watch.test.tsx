@@ -612,6 +612,23 @@ describe('ClassicMonitorWatchPage', () => {
     expect(screen.queryByTestId('monitor-editor')).toBeNull();
   });
 
+  it('greys the editor Back on a direct load of ?edit=true, as legacy greys it without a referrer', async () => {
+    stubOk();
+    routeSearch.value = { edit: true };
+    await mount();
+    const editor = await screen.findByTestId('monitor-editor');
+    expect(within(editor).getByRole('button', { name: 'Back' })).toBeDisabled();
+  });
+
+  it('keeps the editor Back live when the editor was opened from this page', async () => {
+    stubOk();
+    const user = userEvent.setup();
+    await mount();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const editor = await screen.findByTestId('monitor-editor');
+    expect(within(editor).getByRole('button', { name: 'Back' })).toBeEnabled();
+  });
+
   it('shows the filter bar open by default and folds it behind the flip icon', async () => {
     const user = userEvent.setup();
     stubOk();
