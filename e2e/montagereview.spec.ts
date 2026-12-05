@@ -91,13 +91,25 @@ test.describe('Montage Review', () => {
       const expectedStart = startBox ?? new URL(href ?? '', page.url()).searchParams.get('start') ?? '';
       expect(expectedStart).not.toBe('');
 
-      // The list's own query, bounded at the window start. The review page's
-      // track queries look back a day further, so they cannot match.
+      // The list's own query, bounded at the window start. With one monitor
+      // it is GET /events; with several it goes through POST /filters/preview.
+      // The review page's track queries look back a day further, so they
+      // cannot match.
+      const near = (v: unknown) =>
+        typeof v === 'string' && Math.abs(Date.parse(v) - Date.parse(expectedStart)) < 1000;
+      type Rule = { field?: string; value?: unknown; rules?: Rule[] };
+      const startRule = (r: Rule): boolean =>
+        (r.field === 'start_time' && near(r.value)) || (r.rules ?? []).some(startRule);
       const listed = page.waitForResponse((r) => {
         const u = new URL(r.url());
-        if (u.pathname !== '/api/v3/events' || r.request().method() !== 'GET') return false;
-        const from = Date.parse(u.searchParams.get('start_time') ?? '');
-        return Math.abs(from - Date.parse(expectedStart)) < 1000 && u.searchParams.get('page_size') !== '1';
+        const method = r.request().method();
+        if (u.pathname === '/api/v3/events' && method === 'GET') {
+          return near(u.searchParams.get('start_time')) && u.searchParams.get('page_size') !== '1';
+        }
+        if (u.pathname === '/api/v3/filters/preview' && method === 'POST') {
+          return startRule((r.request().postDataJSON() as { where: Rule }).where);
+        }
+        return false;
       }, { timeout: 20_000 });
       await control.click();
 
