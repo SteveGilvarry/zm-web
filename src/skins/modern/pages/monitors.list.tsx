@@ -5,11 +5,20 @@ import { ChevronDown, ChevronUp, Copy, Trash2 } from 'lucide-react';
 import { MonitorPreview } from '@/components/monitors/MonitorPreview';
 import { Checkbox } from '@/components/common/Checkbox';
 import { MonitorsListLayout } from '../layouts/MonitorsListLayout';
-import { formatFps, runtimeTone, type MonitorRuntime, type RuntimeTone } from '@/features/monitors/useMonitorStatuses';
+import {
+  formatBandwidthLegacy, formatFps, formatFpsLegacy, runtimeTone, type MonitorRuntime, type RuntimeTone,
+} from '@/features/monitors/useMonitorStatuses';
 import { consoleColumnLabel } from '@/features/console/consoleColumns';
+import {
+  functionLines, isOffline, periodStart, runtimeLine, sourceClass, type CountPeriod, type SourceClass,
+} from '@/features/console/consoleTable';
+import type { EventsScope } from '@/features/console/useClassicConsolePage';
 import { monitorSource } from '@/features/monitors/filterMonitors';
 import type { MonitorsListPageState } from '@/features/monitors/useMonitorsListPage';
-import type { MonitorsSortKey } from '@/features/monitors/monitorsTable';
+import {
+  MONITORS_COUNT_PERIODS, periodCell, type MonitorsColumnKey, type MonitorsSortKey, type PeriodCell,
+} from '@/features/monitors/monitorsTable';
+import { humanFilesize } from '@/lib/format';
 import type { Monitor as MonitorType } from '@/types';
 import { isOrientationRotated } from '@/types';
 
@@ -27,6 +36,16 @@ const RUNTIME_TEXT: Record<RuntimeTone, string> = {
   warn: 'text-warn',
   down: 'text-danger',
   unknown: 'text-fg-dim',
+};
+
+/**
+ * The Source cell's resolution line takes legacy's status class
+ * (console.js:210-232). Grey when all is well: colour is for trouble.
+ */
+const SOURCE_TEXT: Record<SourceClass, string> = {
+  info: 'text-fg-dim',
+  warn: 'text-warn',
+  error: 'text-danger',
 };
 
 /** Display label for the capturing wire value (the value itself stays raw). */
@@ -182,16 +201,18 @@ const OWN_CLICK = 'a, button, input, label, select';
  * Legacy's console table (console.php, console.js): one row per monitor,
  * a checkbox column for editors where a click anywhere else on the row
  * toggles the box too, headers that sort, and the columns the operator
- * chose. Event counts and the footer come with the next pass.
+ * chose. The cells say what legacy's say: Function lines with fps and
+ * bandwidth, the Source linked to the editor, the group line under the
+ * name, period counts linked to the events list, and a footer of totals.
  */
 function MonitorsTable({ state }: { state: MonitorsListPageState }) {
-  const { t, i18n } = useTranslation();
-  const capturingLabel = useCapturingLabel();
+  const { t } = useTranslation();
   const {
     rows, runtimeById, liveSessions, isVisible, sortKey, sortDir, toggleSort,
     canSelect, selectedIds, toggleSelected, toggleAllOnPage, clone, requestDelete, busy,
-    manufacturerName, modelName,
+    manufacturerName, modelName, summaryFor, groupPathsFor, reviewGroup, canViewEvents,
   } = state;
+  const countColumns = MONITORS_COUNT_PERIODS.filter(isVisible);
   const allOnPage = rows.length > 0 && rows.every((m) => selectedIds.has(m.id));
   const someOnPage = rows.some((m) => selectedIds.has(m.id));
 
@@ -245,6 +266,7 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
           {isVisible('model') && header('model')}
           {isVisible('function') && header('function')}
           {isVisible('source') && header('source')}
+          {countColumns.map((period) => header(period, 'end'))}
           {isVisible('zones') && header('zones', 'end')}
           {isVisible('sequence') && header('sequence', 'end')}
           <th scope="col" className="px-2 py-1.5"><span className="sr-only">{t('Actions')}</span></th>
@@ -314,6 +336,11 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
                       </span>
                     )}
                   </div>
+                  <GroupLines
+                    monitorId={monitor.id}
+                    paths={groupPathsFor(monitor.id)}
+                    onOpen={reviewGroup}
+                  />
                 </td>
               )}
               {isVisible('manufacturer') && (
@@ -323,26 +350,39 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
                 <td className="px-2 py-1 text-fg-muted">{modelName(monitor.model_id)}</td>
               )}
               {isVisible('function') && (
-                <td className="px-2 py-1">
-                  <div className={clsx('text-xs', isActive ? 'text-fg-muted' : 'text-fg-faint')}>
-                    {capturingLabel(monitor.capturing)}
-                  </div>
-                  <div className={clsx('text-xs font-mono tabular-nums', RUNTIME_TEXT[tone])}>
-                    {!isActive
-                      ? t('Inactive')
-                      : runtime
-                        ? `${runtime.status} · ${formatFps(runtime.captureFps, i18n.language)}`
-                        : t('Active')}
-                  </div>
+                <td className="px-2 py-1 text-xs">
+                  {functionLines(monitor, runtime).map((line) => (
+                    <div key={line} className={isOffline(runtime) ? 'text-fg-faint' : 'text-fg-muted'}>{line}</div>
+                  ))}
+                  {!isOffline(runtime) && runtime && (
+                    <div className={clsx('font-mono tabular-nums whitespace-nowrap', RUNTIME_TEXT[tone])}>
+                      {runtimeLine(monitor, runtime)}
+                    </div>
+                  )}
                 </td>
               )}
               {isVisible('source') && (
-                <td className="px-2 py-1 text-xs text-fg-muted max-w-56 truncate" title={monitor.path ?? undefined}>
-                  {monitorSource(monitor)}
-                </td>
+                <SourceCell monitor={monitor} runtime={runtime} canEdit={canSelect} />
               )}
+              {countColumns.map((period) => (
+                <CountCell
+                  key={period}
+                  period={period}
+                  cell={periodCell(summaryFor(monitor.id), period)}
+                  scope={{ monitor_id: monitor.id }}
+                  linked={canViewEvents}
+                />
+              ))}
               {isVisible('zones') && (
-                <td className="px-2 py-1 text-end font-mono tabular-nums text-xs text-fg-muted">{monitor.zone_count ?? 0}</td>
+                <td className="px-2 py-1 text-end font-mono tabular-nums text-xs">
+                  <Link
+                    to="/monitors/$monitorId/zones"
+                    params={{ monitorId: String(monitor.id) }}
+                    className="text-fg-muted hover:text-accent"
+                  >
+                    {monitor.zone_count ?? 0}
+                  </Link>
+                </td>
               )}
               {isVisible('sequence') && (
                 <td className="px-2 py-1 text-end font-mono tabular-nums text-xs text-fg-muted">{monitor.sequence ?? ''}</td>
@@ -366,7 +406,144 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
           );
         })}
       </tbody>
+      <MonitorsFooter state={state} countColumns={countColumns} />
     </table>
+  );
+}
+
+/**
+ * ajax/console.php:416-437: one line per group the monitor is in, parents
+ * first, each segment opening Montage Review on that group (legacy
+ * `?view=montagereview&GroupId=`). The route takes no group, so the link
+ * hands the group to the shared monitor filter Montage Review reads.
+ */
+function GroupLines({
+  monitorId, paths, onOpen,
+}: { monitorId: number; paths: ReturnType<MonitorsListPageState['groupPathsFor']>; onOpen: (id: number) => void }) {
+  if (paths.length === 0) return null;
+  return (
+    <div className="ps-3.5 text-xs text-fg-dim" data-testid={`monitor-groups-${monitorId}`}>
+      {paths.map((path) => (
+        <div key={path.map((g) => g.id).join('-')} className="truncate">
+          {path.map((group, i) => (
+            <span key={group.id}>
+              {i > 0 && ' > '}
+              <Link to="/montagereview" onClick={() => onOpen(group.id)} className="hover:text-accent hover:underline">
+                {group.name}
+              </Link>
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Legacy Source cell (console.js:300-310): the host or device, linked to the
+ * editor for Monitors editors, over the resolution in the row's status class.
+ */
+function SourceCell({
+  monitor, runtime, canEdit,
+}: { monitor: MonitorType; runtime: MonitorRuntime | undefined; canEdit: boolean }) {
+  const { t } = useTranslation();
+  const source = sourceClass(monitor, runtime);
+  const text = monitorSource(monitor) || t('({{count}})', { count: monitor.id });
+  return (
+    <td className="px-2 py-1 text-xs max-w-56" title={monitor.path ?? undefined}>
+      <div className="truncate">
+        {canEdit ? (
+          <Link
+            to="/monitors/$monitorId"
+            params={{ monitorId: String(monitor.id) }}
+            search={{ edit: true }}
+            className="text-fg-muted hover:text-accent"
+          >
+            {text}
+          </Link>
+        ) : <span className="text-fg-muted">{text}</span>}
+      </div>
+      <div className={clsx('font-mono tabular-nums', SOURCE_TEXT[source.cls])} title={source.reason || undefined}>
+        {monitor.width}x{monitor.height}
+      </div>
+    </td>
+  );
+}
+
+/** Events-list search for a period's count: its lower bound and the monitor term. */
+function countSearch(period: CountPeriod, scope: EventsScope) {
+  const search: EventsScope & { start?: string; archived?: boolean } = { ...scope };
+  const start = periodStart(period);
+  if (start) search.start = start;
+  if (period === 'archived') search.archived = true;
+  return search;
+}
+
+/**
+ * A period count over its size (console.js:314-327). The count links to the
+ * events list for that period and scope when the grant can view events; a
+ * period with no events reads 0 over 0.00B, as 1.39.59 prints it.
+ */
+function CountCell({
+  period, cell, scope, linked, foot,
+}: { period: CountPeriod; cell: PeriodCell; scope: EventsScope; linked: boolean; foot?: boolean }) {
+  return (
+    <td className={clsx('px-2 py-1 text-end font-mono tabular-nums text-xs whitespace-nowrap', foot && 'font-medium')}>
+      {linked ? (
+        <Link to="/events" search={countSearch(period, scope)} className="text-fg hover:text-accent">
+          {cell.count}
+        </Link>
+      ) : <span className="text-fg">{cell.count}</span>}
+      <div className="text-fg-dim">{humanFilesize(cell.disk)}</div>
+    </td>
+  );
+}
+
+/**
+ * Legacy's footer row (console.js:15-78): the monitor count, bandwidth and
+ * fps summed, and each period's total linked to the events list over the
+ * monitors the table is showing, every page of them.
+ */
+function MonitorsFooter({
+  state, countColumns,
+}: { state: MonitorsListPageState; countColumns: CountPeriod[] }) {
+  const { t } = useTranslation();
+  const {
+    isVisible, canSelect, matching, totals, runtimeTotals, hasRuntime, eventsScope, canViewEvents, zoneTotal,
+  } = state;
+  // Everything left of Function shares one cell for the count.
+  const lead: MonitorsColumnKey[] = ['id', 'thumbnail', 'name', 'manufacturer', 'model'];
+  const leadSpan = lead.filter(isVisible).length + (canSelect ? 1 : 0);
+  const cell = 'px-2 py-1.5';
+  return (
+    <tfoot className="sticky bottom-0 bg-surface text-xs border-t border-border-subtle">
+      <tr>
+        {leadSpan > 0 && (
+          <td colSpan={leadSpan} className={clsx(cell, 'text-fg-dim whitespace-nowrap')}>
+            {t('Total: {{count}}', { count: matching.length })}
+          </td>
+        )}
+        {isVisible('function') && (
+          <td className={clsx(cell, 'font-mono tabular-nums text-fg-muted whitespace-nowrap')} data-testid="monitors-runtime-totals">
+            {hasRuntime && (
+              <>
+                {formatBandwidthLegacy(runtimeTotals.bandwidth)}{' '}
+                {formatFpsLegacy(runtimeTotals.captureFps)} / {formatFpsLegacy(runtimeTotals.analysisFps)}
+              </>
+            )}
+          </td>
+        )}
+        {isVisible('source') && <td className={cell} />}
+        {countColumns.map((period) => (
+          <CountCell key={period} period={period} cell={totals[period]} scope={eventsScope} linked={canViewEvents} foot />
+        ))}
+        {isVisible('zones') && (
+          <td className={clsx(cell, 'text-end font-mono tabular-nums text-fg-muted')}>{zoneTotal}</td>
+        )}
+        {isVisible('sequence') && <td className={cell} />}
+        <td className={cell} />
+      </tr>
+    </tfoot>
   );
 }
 

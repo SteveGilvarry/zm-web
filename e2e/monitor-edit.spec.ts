@@ -177,10 +177,45 @@ test.describe('Monitor editor', () => {
     await table.getByRole('checkbox', { name: `Select ${a}`, exact: true }).check();
     await table.getByRole('checkbox', { name: `Select ${b}`, exact: true }).check();
     await page.getByRole('toolbar', { name: 'Selected monitors' }).getByRole('button', { name: 'Select', exact: true }).click();
-    await expect.poll(async () => (await table.locator('tbody tr td a[href^="/monitors/"]').allTextContents()).sort())
-      .toEqual([a, b].sort());
+    // Other cells link to the monitor too (source, zones), so read names only.
+    await expect.poll(async () => (await rowNames()).sort()).toEqual([a, b].sort());
 
     // Leave the table as a fresh browser finds it.
     await page.evaluate(() => { localStorage.removeItem('zm-monitors-table'); sessionStorage.clear(); });
   });
+
+  // Legacy's footer: each period total links to the events list over the
+  // monitors the table shows, and a row's count links with its monitor.
+  test('modern monitors table footer links to the visible monitors\' events @route:monitors.list', async ({
+    loggedInPage: page,
+  }) => {
+    const id = SEED.monitors.frontDoor;
+    const name = SEED.monitors.names[id];
+    const summaries = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v3/event-summaries');
+    await gotoSkin(page, '/monitors', 'modern');
+    await summaries;
+
+    const table = page.getByRole('table');
+    const row = table.locator(`tbody tr[data-monitor-id="${id}"]`);
+    await expect(row.getByRole('link', { name, exact: true })).toBeVisible({ timeout: 15_000 });
+    const foot = table.locator('tfoot');
+    await expect(foot.getByText(/^Total: \d+$/)).toBeVisible();
+
+    // Narrow to the one monitor; the footer then speaks for it alone.
+    await row.getByRole('checkbox', { name: `Select ${name}`, exact: true }).check();
+    await page.getByRole('toolbar', { name: 'Selected monitors' }).getByRole('button', { name: 'Select', exact: true }).click();
+    await expect(foot.getByText('Total: 1', { exact: true })).toBeVisible();
+
+    // Events is the first count column, in the row and in the footer alike.
+    const rowCount = (await row.locator('td a[href^="/events"]').first().textContent())?.trim();
+    const footLink = foot.locator('a[href^="/events"]').first();
+    await expect(footLink).toHaveText(rowCount ?? '');
+    await footLink.click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/events');
+    expect(new URL(page.url()).searchParams.get('monitor_id')).toBe(String(id));
+
+    // Leave the table and the filter as a fresh browser finds them.
+    await page.evaluate(() => { localStorage.removeItem('zm-monitors-table'); sessionStorage.clear(); });
+  });
 });
+

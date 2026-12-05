@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import type { Monitor } from '@/types';
+import type { EventSummary } from '@/api/eventSummaries';
+import type { CountPeriod } from '@/features/console/consoleTable';
 import type { ConsoleColumnKey } from '@/features/console/consoleColumns';
 import { monitorSource } from './filterMonitors';
 
@@ -11,8 +13,14 @@ import { monitorSource } from './filterMonitors';
  * `consoleColumnLabel`.
  */
 export const MONITORS_TABLE_COLUMNS = [
-  'id', 'thumbnail', 'name', 'manufacturer', 'model', 'function', 'source', 'zones', 'sequence',
+  'id', 'thumbnail', 'name', 'manufacturer', 'model', 'function', 'source',
+  'events', 'hour', 'day', 'week', 'month', 'archived', 'zones', 'sequence',
 ] as const satisfies readonly ConsoleColumnKey[];
+
+/** The six count columns in legacy order; `events` is legacy's Total. */
+export const MONITORS_COUNT_PERIODS = [
+  'events', 'hour', 'day', 'week', 'month', 'archived',
+] as const satisfies readonly CountPeriod[];
 
 export type MonitorsColumnKey = (typeof MONITORS_TABLE_COLUMNS)[number];
 export type MonitorsSortKey = Exclude<MonitorsColumnKey, 'thumbnail'>;
@@ -110,7 +118,44 @@ export const useMonitorsTableStore = create<MonitorsTableState>()(
 export interface MonitorsSortContext {
   manufacturerName?: (id: number | null | undefined) => string;
   modelName?: (id: number | null | undefined) => string;
+  /** The monitor's event rollups; without it every count reads 0. */
+  summary?: (id: number) => EventSummary;
 }
+
+export interface PeriodCell { count: number; disk: number }
+
+/** One period of a monitor's rollup: the event count and the bytes on disk. */
+export function periodCell(s: EventSummary, period: CountPeriod): PeriodCell {
+  switch (period) {
+    case 'events': return { count: s.total_events, disk: s.total_event_disk_space };
+    case 'hour': return { count: s.hour_events, disk: s.hour_event_disk_space };
+    case 'day': return { count: s.day_events, disk: s.day_event_disk_space };
+    case 'week': return { count: s.week_events, disk: s.week_event_disk_space };
+    case 'month': return { count: s.month_events, disk: s.month_event_disk_space };
+    case 'archived': return { count: s.archived_events, disk: s.archived_event_disk_space };
+  }
+}
+
+export type PeriodTotals = Record<CountPeriod, PeriodCell>;
+
+/** The footer's period totals over the given monitors (ajax/console.php `event_totals`). */
+export function periodTotals(ids: number[], summaryOf: (id: number) => EventSummary): PeriodTotals {
+  const totals = Object.fromEntries(
+    MONITORS_COUNT_PERIODS.map((p) => [p, { count: 0, disk: 0 }]),
+  ) as PeriodTotals;
+  for (const id of ids) {
+    const s = summaryOf(id);
+    for (const p of MONITORS_COUNT_PERIODS) {
+      const c = periodCell(s, p);
+      totals[p].count += c.count;
+      totals[p].disk += c.disk;
+    }
+  }
+  return totals;
+}
+
+const countOf = (m: Monitor, period: CountPeriod, ctx: MonitorsSortContext) =>
+  (ctx.summary ? periodCell(ctx.summary(m.id), period).count : 0);
 
 const byText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
 
@@ -123,6 +168,13 @@ function compareMonitors(a: Monitor, b: Monitor, key: MonitorsSortKey, ctx: Moni
     case 'model': return byText(ctx.modelName?.(a.model_id) ?? '', ctx.modelName?.(b.model_id) ?? '');
     case 'function': return byText(a.capturing ?? '', b.capturing ?? '');
     case 'source': return byText(monitorSource(a), monitorSource(b));
+    case 'events':
+    case 'hour':
+    case 'day':
+    case 'week':
+    case 'month':
+    case 'archived':
+      return countOf(a, key, ctx) - countOf(b, key, ctx);
     case 'zones': return (a.zone_count ?? 0) - (b.zone_count ?? 0);
     // Monitors without a sequence sort last, as on the classic console.
     case 'sequence':
