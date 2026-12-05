@@ -34,20 +34,20 @@ function mk(
 }
 
 const MONS: Monitor[] = [
-  mk(1, 'Front Door',  { capturing: 'Always',   analysing: 'Always', recording: 'OnMotion', type: 'Ffmpeg' }),
+  mk(1, 'Front Door',  { capturing: 'Always',   analysing: 'Always', recording: 'OnMotion', type: 'Ffmpeg', path: 'rtsp://192.0.2.10/live' }),
   mk(2, 'Driveway',    { capturing: 'Always',   analysing: 'None',   recording: 'None',     type: 'Libvlc' }),
-  mk(3, 'Garage',      { capturing: 'Ondemand', analysing: 'Always', recording: 'Always',   type: 'Ffmpeg' }),
+  mk(3, 'Garage',      { capturing: 'Ondemand', analysing: 'Always', recording: 'Always',   type: 'Ffmpeg', path: 'rtsp://192.0.2.30/live' }),
   mk(4, 'Back Yard',   { capturing: 'None',     analysing: 'None',   recording: 'None',     type: 'Local'  }),
 ];
 
 const EMPTY_SEL: MonitorFilterSelections = {
-  groupIds: [], capturing: [], analysing: [], recording: [], status: [], source: [], monitorIds: [],
+  groupIds: [], capturing: [], analysing: [], recording: [], status: [], monitorIds: [],
 };
 
-const NO_GROUPS = new Map<number, Set<number>>();
+const NO_GROUPS = { groupMembership: new Map<number, Set<number>>() };
 
 /* -------------------------------------------------------------------------- */
-/*  Pure filter logic                                                         */
+/*  Pure filter logic (the new terms are in filterMonitors.test.ts)           */
 /* -------------------------------------------------------------------------- */
 
 describe('filterMonitors — pure logic', () => {
@@ -56,84 +56,30 @@ describe('filterMonitors — pure logic', () => {
   });
 
   it('multi-select within a chip OR-combines (capturing: Always OR Ondemand)', () => {
-    const out = filterMonitors(
-      MONS,
-      { ...EMPTY_SEL, capturing: ['Always', 'Ondemand'] },
-      NO_GROUPS,
-    );
-    // Excludes monitor #4 which has capturing=None.
+    const out = filterMonitors(MONS, { ...EMPTY_SEL, capturing: ['Always', 'Ondemand'] }, NO_GROUPS);
     expect(out.map((m) => m.id)).toEqual([1, 2, 3]);
   });
 
-  it('different chips AND-combine (Capturing: Always AND Source: Ffmpeg)', () => {
+  it('different chips AND-combine (Capturing: Always AND Analysing: Always)', () => {
     const out = filterMonitors(
-      MONS,
-      { ...EMPTY_SEL, capturing: ['Always'], source: ['Ffmpeg'] },
-      NO_GROUPS,
+      MONS, { ...EMPTY_SEL, capturing: ['Always'], analysing: ['Always'] }, NO_GROUPS,
     );
-    // Only #1: Front Door (Always + Ffmpeg). #3 is Ondemand, #2 is Libvlc.
     expect(out.map((m) => m.id)).toEqual([1]);
   });
 
-  it('status=active filters out capturing=None monitors', () => {
-    const out = filterMonitors(
-      MONS,
-      { ...EMPTY_SEL, status: ['active'] },
-      NO_GROUPS,
-    );
-    expect(out.map((m) => m.id)).toEqual([1, 2, 3]);
-  });
-
-  it('status=disabled keeps only capturing=None monitors', () => {
-    const out = filterMonitors(
-      MONS,
-      { ...EMPTY_SEL, status: ['disabled'] },
-      NO_GROUPS,
-    );
-    expect(out.map((m) => m.id)).toEqual([4]);
-  });
-
-  it('shows soft-deleted monitors only with the Deleted token once a status is picked', () => {
-    const gone = mk(9, 'Old Gate', { deleted: 1 });
-    const pool = [...MONS, gone];
-    // No status picked: the pool is passed through (the hook decides what is in it).
-    expect(filterMonitors(pool, EMPTY_SEL, NO_GROUPS).map((m) => m.id)).toEqual([1, 2, 3, 4, 9]);
-    // Active alone: deleted rows drop.
-    expect(filterMonitors(pool, { ...EMPTY_SEL, status: ['active'] }, NO_GROUPS).map((m) => m.id)).toEqual([1, 2, 3]);
-    // Deleted alone: only the deleted rows (legacy's `… OR Deleted=true` with an empty status list).
-    expect(filterMonitors(pool, { ...EMPTY_SEL, status: ['deleted'] }, NO_GROUPS).map((m) => m.id)).toEqual([9]);
-    // Deleted with Active: live active monitors plus the deleted ones.
-    expect(filterMonitors(pool, { ...EMPTY_SEL, status: ['active', 'deleted'] }, NO_GROUPS).map((m) => m.id)).toEqual([1, 2, 3, 9]);
-    // Other chips still apply to deleted rows.
-    expect(filterMonitors(pool, { ...EMPTY_SEL, status: ['deleted'], source: ['Local'] }, NO_GROUPS)).toEqual([]);
-  });
-
   it('groupIds narrows to the union of selected groups', () => {
-    const groups = new Map<number, Set<number>>([
+    const groupMembership = new Map<number, Set<number>>([
       [10, new Set([1, 2])],
       [20, new Set([3])],
     ]);
-    const out = filterMonitors(
-      MONS,
-      { ...EMPTY_SEL, groupIds: [10] },
-      groups,
-    );
-    expect(out.map((m) => m.id)).toEqual([1, 2]);
-
-    const both = filterMonitors(
-      MONS,
-      { ...EMPTY_SEL, groupIds: [10, 20] },
-      groups,
-    );
-    expect(both.map((m) => m.id)).toEqual([1, 2, 3]);
+    expect(filterMonitors(MONS, { ...EMPTY_SEL, groupIds: [10] }, { groupMembership }).map((m) => m.id))
+      .toEqual([1, 2]);
+    expect(filterMonitors(MONS, { ...EMPTY_SEL, groupIds: [10, 20] }, { groupMembership }).map((m) => m.id))
+      .toEqual([1, 2, 3]);
   });
 
   it('monitorIds gate restricts to exact ids', () => {
-    const out = filterMonitors(
-      MONS,
-      { ...EMPTY_SEL, monitorIds: [2, 4] },
-      NO_GROUPS,
-    );
+    const out = filterMonitors(MONS, { ...EMPTY_SEL, monitorIds: [2, 4] }, NO_GROUPS);
     expect(out.map((m) => m.id)).toEqual([2, 4]);
   });
 });
@@ -158,18 +104,20 @@ describe('MonitorFilterBar — component', () => {
     server.use(
       http.get('/api/v3/groups', () => HttpResponse.json({
         items: [
-          { id: 10, name: 'Outdoor' },
-          { id: 20, name: 'Indoor'  },
+          { id: 10, name: 'Outdoor', parent_id: null },
+          { id: 20, name: 'Indoor', parent_id: null },
+          { id: 30, name: 'Gate', parent_id: 10 },
         ],
-        total: 2, per_page: 200, current_page: 1, last_page: 1,
+        total: 3, per_page: 200, current_page: 1, last_page: 1,
       })),
       http.get('/api/v3/groups-monitors', () => HttpResponse.json({
         items: [
           { id: 1, group_id: 10, monitor_id: 1 },
           { id: 2, group_id: 10, monitor_id: 2 },
           { id: 3, group_id: 20, monitor_id: 3 },
+          { id: 4, group_id: 30, monitor_id: 4 },
         ],
-        total: 3, per_page: 1000, current_page: 1, last_page: 1,
+        total: 4, per_page: 1000, current_page: 1, last_page: 1,
       })),
     );
   });
@@ -182,17 +130,82 @@ describe('MonitorFilterBar — component', () => {
     expect(screen.queryByRole('button', { name: /groups filter/i })).not.toBeInTheDocument();
   });
 
-  it('renders all seven chip groups', async () => {
+  it("renders legacy's eight terms in legacy's order", async () => {
     renderWithProviders(
       <MonitorFilterBar monitors={MONS} onChange={() => {}} />,
     );
-    expect(screen.getByRole('button', { name: 'Groups All groups' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Capturing Any' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Analysing Any' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Recording Any' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Status Any' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Source Any' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Monitor Any' })).toBeInTheDocument();
+    const bar = screen.getByRole('group', { name: 'Monitor filter bar' });
+    // Each term, chip or text field, opens with its label in a span.
+    const terms = [...bar.querySelectorAll('button[aria-haspopup], label')]
+      .map((el) => el.querySelector('span')!.textContent);
+    expect(terms).toEqual([
+      'Groups', 'Name', 'Capturing', 'Analysing', 'Recording', 'Status', 'Source', 'Monitor',
+    ]);
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAttribute('placeholder', 'text or regular expression');
+    expect(screen.getByRole('textbox', { name: 'Source' })).toHaveAttribute('placeholder', 'text or regular expression');
+  });
+
+  it('Name reads a regular expression: ^Drive keeps only Driveway', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn<(m: Monitor[]) => void>();
+    renderWithProviders(<MonitorFilterBar monitors={MONS} onChange={onChange} />);
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), '^Drive');
+    await waitFor(() => {
+      expect((onChange.mock.calls.at(-1)![0] as Monitor[]).map((m) => m.id)).toEqual([2]);
+    });
+    expect(useMonitorFilterStore.getState().name).toBe('^Drive');
+    expect(screen.getByRole('button', { name: /reset all filters/i })).toBeInTheDocument();
+  });
+
+  it('Status lists the runtime states and filters on /monitor-status', async () => {
+    server.use(
+      http.get('/api/v3/monitor-status', () => HttpResponse.json({
+        items: [
+          { monitor_id: 1, status: 'Connected', capture_fps: '10', analysis_fps: '0', capture_bandwidth: 0, updated_on: '' },
+          { monitor_id: 2, status: 'Running', capture_fps: '0', analysis_fps: '0', capture_bandwidth: 0, updated_on: '' },
+          { monitor_id: 3, status: 'Connected', capture_fps: '10', analysis_fps: '0', capture_bandwidth: 0, updated_on: '' },
+        ],
+        total: 3, per_page: 1000, current_page: 1, last_page: 1,
+      })),
+    );
+    const user = userEvent.setup();
+    const onChange = vi.fn<(m: Monitor[]) => void>();
+    renderWithProviders(<MonitorFilterBar monitors={MONS} onChange={onChange} />);
+
+    await user.click(screen.getByRole('button', { name: 'Status Any' }));
+    const list = await screen.findByRole('listbox', { name: /status options/i });
+    expect(within(list).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')))
+      .toEqual(['Unknown', 'Not Running', 'Not Capturing', 'Capturing', 'Deleted']);
+
+    await user.click(within(list).getByLabelText('Not Capturing'));
+    await waitFor(() => {
+      expect((onChange.mock.calls.at(-1)![0] as Monitor[]).map((m) => m.id)).toEqual([2]);
+    });
+    expect(useMonitorFilterStore.getState().status).toEqual(['Running']);
+  });
+
+  it('places the list fixed under its button, so a scrolling host panel cannot clip it', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MonitorFilterBar monitors={MONS} onChange={() => {}} />);
+    const button = screen.getByRole('button', { name: 'Capturing Any' });
+    button.getBoundingClientRect = () => ({
+      top: 100, bottom: 124, left: 300, right: 380, width: 80, height: 24, x: 300, y: 100, toJSON: () => ({}),
+    });
+    await user.click(button);
+    const list = await screen.findByRole('listbox', { name: /capturing options/i });
+    expect(list).toHaveClass('fixed');
+    expect(list.style.top).toBe('128px');
+    expect(list.style.insetInlineStart).toBe('300px');
+  });
+
+  it('the Monitor list holds only monitors passing the other terms', async () => {
+    useMonitorFilterStore.getState().setCapturing(['None']);
+    const user = userEvent.setup();
+    renderWithProviders(<MonitorFilterBar monitors={MONS} onChange={() => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Monitor Any' }));
+    const list = await screen.findByRole('listbox', { name: /monitor options/i });
+    expect(within(list).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')))
+      .toEqual(['Back Yard']);
   });
 
   it('selecting a Capturing option narrows the filtered set', async () => {
@@ -267,7 +280,7 @@ describe('MonitorFilterBar — component', () => {
     });
   });
 
-  it('different chips AND-combine (Capturing AND Source)', async () => {
+  it('different terms AND-combine (Capturing AND Source text)', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn<(m: Monitor[]) => void>();
     renderWithProviders(
@@ -284,16 +297,11 @@ describe('MonitorFilterBar — component', () => {
     // Click outside to close before opening Source.
     await user.click(document.body);
 
-    // Source: Ffmpeg
-    await user.click(screen.getByRole('button', { name: 'Source Any' }));
-    await user.click(
-      within(await screen.findByRole('listbox', { name: /source options/i }))
-        .getByLabelText('Ffmpeg'),
-    );
+    // Source: text over the path. Monitor #3 matches too, but is Ondemand.
+    await user.type(screen.getByRole('textbox', { name: 'Source' }), '192.0.2');
 
     await waitFor(() => {
       const last = onChange.mock.calls.at(-1)![0] as Monitor[];
-      // Only monitor #1 (Front Door: Always + Ffmpeg).
       expect(last.map((m) => m.id)).toEqual([1]);
     });
   });
@@ -360,12 +368,16 @@ describe('MonitorFilterBar — component', () => {
 
     await user.click(screen.getByRole('button', { name: 'Groups All groups' }));
     const list = await screen.findByRole('listbox', { name: /groups options/i });
-    // "Outdoor" has monitors 1 + 2.
+    // Tree order: the child sits indented under its parent.
+    expect(within(list).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')))
+      .toEqual(['Indoor', 'Outdoor', 'Gate']);
+    expect(within(list).getByLabelText('Gate').closest('li')).toHaveClass('ms-3');
+    // "Outdoor" has monitors 1 + 2, and its child group "Gate" has 4.
     await user.click(within(list).getByLabelText('Outdoor'));
 
     await waitFor(() => {
       const last = onChange.mock.calls.at(-1)![0] as Monitor[];
-      expect(last.map((m) => m.id).sort()).toEqual([1, 2]);
+      expect(last.map((m) => m.id).sort()).toEqual([1, 2, 4]);
     });
   });
 

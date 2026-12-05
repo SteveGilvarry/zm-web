@@ -9,7 +9,7 @@ import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { useMonitorFilterRowStore } from '@/stores/monitorFilterRow';
 import { getAllMonitors } from '@/api/monitors';
 import { isDeleted, type Monitor } from '@/types';
-import { filterMonitors } from './filterMonitors';
+import { filterMonitors, matchesText, monitorSource } from './filterMonitors';
 import { useMonitorStatuses, type MonitorRuntime } from './useMonitorStatuses';
 
 /**
@@ -68,32 +68,8 @@ export const CAPTURING_OPTIONS = ['None', 'Ondemand', 'Always'] as const;
 export const ANALYSING_OPTIONS = ['None', 'Always'] as const;
 export const RECORDING_OPTIONS = ['None', 'OnMotion', 'Always'] as const;
 
-/** "text or regular expression": a bad regex degrades to a substring match. */
-export function matchesText(pattern: string, value: string | null | undefined): boolean {
-  if (!pattern) return true;
-  const v = value ?? '';
-  try {
-    return new RegExp(pattern, 'i').test(v);
-  } catch {
-    return v.toLowerCase().includes(pattern.toLowerCase());
-  }
-}
-
-/**
- * Legacy "Source" column text: host for network cameras, device for local
- * ones. Ffmpeg monitors usually carry the whole URL in `path` and no host,
- * so the hostname is lifted out of it (legacy does the same in `Monitor.php`).
- */
-export function monitorSource(m: Pick<Monitor, 'host' | 'device' | 'path' | 'type'>): string {
-  if (m.type === 'Local') return m.device ?? '';
-  if (m.host) return m.host;
-  if (!m.path) return '';
-  try {
-    return new URL(m.path).hostname || m.path;
-  } catch {
-    return m.path;
-  }
-}
+// Shared with the modern filter; re-exported for the classic pages.
+export { matchesText, monitorSource };
 
 /** Apply the three hook-local fields (the store fields go through `filterMonitors`). */
 export function applyLocalFilters(
@@ -299,9 +275,8 @@ export function useMonitorFilterRow(
       analysing: store.analysing,
       recording: store.recording,
       status: [],
-      source: [],
       monitorIds: [],
-    }, membership);
+    }, { groupMembership: membership });
     return applyLocalFilters(viaStore, { name, source, status, serverId, storageId }, runtime);
   }, [pool, store.groupIds, groups, store.capturing, store.analysing, store.recording, membership,
     name, source, status, serverId, storageId, runtime]);

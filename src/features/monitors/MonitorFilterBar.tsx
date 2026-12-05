@@ -5,7 +5,8 @@ import { ChevronDown, Filter, X } from 'lucide-react';
 import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import type { Monitor } from '@/types';
 import { useMonitorFilter } from './useMonitorFilter';
-import { DELETED_TOKEN } from './filterMonitors';
+import { RUNTIME_STATUS_TOKENS } from './filterMonitors';
+import { groupDropdownOptions } from './useMonitorFilterRow';
 
 /* -------------------------------------------------------------------------- */
 /*  Enum option sets                                                          */
@@ -19,19 +20,12 @@ const CAPTURING_OPTS = ['None', 'Ondemand', 'Always'] as const;
 const ANALYSING_OPTS = ['None', 'Always'] as const;
 const RECORDING_OPTS = ['None', 'OnMotion', 'Always'] as const;
 
-// Monitor.type values come from the legacy ZM source-camera-driver list.
-// Anything else (newer backend additions) shows up as a freeform string.
-const SOURCE_OPTS = ['Local', 'Remote', 'File', 'Ffmpeg', 'cURL', 'WebSite', 'VNC'] as const;
+// Legacy's Status select is the runtime state from `/monitor-status`, plus
+// `Deleted` for soft-deleted monitors, which are fetched only while it is
+// picked (`GET /monitors?include_deleted`).
+const STATUS_OPTS = RUNTIME_STATUS_TOKENS;
 
-// "Status" in legacy ZM is a derived boolean: capturing != None ⇒ Active.
-// `Deleted` is legacy's pseudo-status for soft-deleted monitors, which are
-// fetched only while it is picked (`GET /monitors?include_deleted`).
-const STATUS_OPTS = ['active', 'disabled', DELETED_TOKEN] as const;
-
-/**
- * Display labels for the enum wire values above. Mode values get translated;
- * source-driver names (Ffmpeg, cURL, …) are product names and stay as-is.
- */
+/** Display labels for the enum wire values above. */
 function useEnumLabel(): (value: string) => string {
   const { t } = useTranslation();
   const labels: Record<string, string> = {
@@ -39,12 +33,12 @@ function useEnumLabel(): (value: string) => string {
     Ondemand: t('Ondemand'),
     Always: t('Always'),
     OnMotion: t('OnMotion'),
-    Local: t('Local'),
-    Remote: t('Remote'),
-    File: t('File'),
-    active: t('Active'),
-    disabled: t('Disabled'),
-    deleted: t('Deleted'),
+    // Legacy's StatusRunning / StatusConnected read "Not Capturing" / "Capturing".
+    Unknown: t('Unknown'),
+    NotRunning: t('Not Running'),
+    Running: t('Not Capturing'),
+    Connected: t('Capturing'),
+    Deleted: t('Deleted'),
   };
   return (value) => labels[value] ?? value;
 }
@@ -64,9 +58,10 @@ export interface MonitorFilterBarProps {
 
 /**
  * Shared multi-select filter bar mounted on Console, Montage, and Montage
- * Review. Mirrors legacy ZM's `_monitor_filters.php` — chips for Group /
- * Capturing / Analysing / Recording / Status / Source / Monitor, each a
- * checkbox dropdown.
+ * Review. Mirrors legacy ZM's `_monitor_filters.php`: Group, Name, Capturing,
+ * Analysing, Recording, Status, Source and Monitor. Name and Source are text
+ * fields (regular expression or substring); the rest are checkbox dropdowns.
+ * The Monitor dropdown lists only monitors passing the other terms.
  *
  * Selections persist in `useMonitorFilterStore` (sessionStorage) so the
  * three pages share state without an explicit prop drill.
@@ -75,9 +70,10 @@ export function MonitorFilterBar({ monitors, onChange, className }: MonitorFilte
   const { t } = useTranslation();
   const enumLabel = useEnumLabel();
 
-  const { filtered, activeCount, groups } = useMonitorFilter(monitors);
+  const { filtered, monitorOptions, activeCount, groups } = useMonitorFilter(monitors);
 
   const groupIds   = useMonitorFilterStore((s) => s.groupIds);
+  const name       = useMonitorFilterStore((s) => s.name);
   const capturing  = useMonitorFilterStore((s) => s.capturing);
   const analysing  = useMonitorFilterStore((s) => s.analysing);
   const recording  = useMonitorFilterStore((s) => s.recording);
@@ -86,6 +82,7 @@ export function MonitorFilterBar({ monitors, onChange, className }: MonitorFilte
   const monitorIds = useMonitorFilterStore((s) => s.monitorIds);
 
   const setGroupIds   = useMonitorFilterStore((s) => s.setGroupIds);
+  const setName       = useMonitorFilterStore((s) => s.setName);
   const setCapturing  = useMonitorFilterStore((s) => s.setCapturing);
   const setAnalysing  = useMonitorFilterStore((s) => s.setAnalysing);
   const setRecording  = useMonitorFilterStore((s) => s.setRecording);
@@ -117,10 +114,14 @@ export function MonitorFilterBar({ monitors, onChange, className }: MonitorFilte
       <Chip
         label={t('Groups')}
         emptyLabel={t('All groups')}
-        options={groups.map((g) => ({ value: String(g.id), label: g.name }))}
+        options={groupDropdownOptions(groups).map((g) => ({
+          value: String(g.id), label: g.name, depth: g.depth,
+        }))}
         selected={groupIds.map(String)}
         onChange={(vals) => setGroupIds(vals.map(Number))}
       />
+
+      <TextTerm label={t('Name')} value={name} onChange={setName} />
 
       <Chip
         label={t('Capturing')}
@@ -154,18 +155,12 @@ export function MonitorFilterBar({ monitors, onChange, className }: MonitorFilte
         onChange={setStatus}
       />
 
-      <Chip
-        label={t('Source')}
-        emptyLabel={t('Any')}
-        options={SOURCE_OPTS.map((v) => ({ value: v, label: enumLabel(v) }))}
-        selected={source}
-        onChange={setSource}
-      />
+      <TextTerm label={t('Source')} value={source} onChange={setSource} />
 
       <Chip
         label={t('Monitor')}
         emptyLabel={t('Any')}
-        options={monitors.map((m) => ({ value: String(m.id), label: m.name }))}
+        options={monitorOptions.map((m) => ({ value: String(m.id), label: m.name }))}
         selected={monitorIds.map(String)}
         onChange={(vals) => setMonitorIds(vals.map(Number))}
       />
@@ -186,13 +181,51 @@ export function MonitorFilterBar({ monitors, onChange, className }: MonitorFilte
 }
 
 /* -------------------------------------------------------------------------- */
+/*  TextTerm: a text or regular-expression field shaped like a chip           */
+/* -------------------------------------------------------------------------- */
+
+interface TextTermProps {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+}
+
+function TextTerm({ label, value, onChange }: TextTermProps) {
+  const { t } = useTranslation();
+  return (
+    <label
+      className={clsx(
+        'flex items-center gap-1.5 ps-2.5 pe-1 py-0.5 text-xs rounded border transition-colors',
+        value
+          ? 'border-accent/30 bg-accent/12 text-accent'
+          : 'border-border-subtle bg-surface text-fg-muted hover:border-border',
+      )}
+    >
+      <span className="font-medium">{label}</span>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={t('text or regular expression')}
+        spellCheck={false}
+        className="w-40 bg-transparent px-1 py-0.5 text-xs text-fg placeholder:text-fg-dim placeholder:italic focus:outline-none"
+      />
+    </label>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Chip — a single multi-select dropdown                                     */
 /* -------------------------------------------------------------------------- */
 
 export interface ChipOption {
   value: string;
   label: string;
+  /** Tree depth; a child group is indented under its parent. */
+  depth?: number;
 }
+
+const DEPTH_INDENT = ['', 'ms-3', 'ms-6', 'ms-9'];
 
 export interface ChipProps {
   label: string;
@@ -207,6 +240,29 @@ export function Chip({ label, emptyLabel, options, selected, onChange }: ChipPro
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // The list is placed `fixed` under its button, so a host panel with its
+  // own overflow (the console's Filters panel, a toolbar disclosure) cannot
+  // clip it. Placed on open, then again on any scroll or resize.
+  const [place, setPlace] = useState<{ top: number; start: number } | null>(null);
+  const measure = () => {
+    const button = buttonRef.current;
+    if (!button) return;
+    const r = button.getBoundingClientRect();
+    const rtl = getComputedStyle(button).direction === 'rtl';
+    setPlace({ top: r.bottom + 4, start: rtl ? window.innerWidth - r.right : r.left });
+  };
+  const remeasure = useEffectEvent(measure);
+  useEffect(() => {
+    if (!open) return;
+    const onMove = () => remeasure();
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);
+    return () => {
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
+    };
+  }, [open]);
 
   // Close on outside click.
   useEffect(() => {
@@ -245,8 +301,12 @@ export function Chip({ label, emptyLabel, options, selected, onChange }: ChipPro
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) measure();
+          setOpen(!open);
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
         // No aria-label: the name is the content (label, then the summary or
@@ -282,7 +342,8 @@ export function Chip({ label, emptyLabel, options, selected, onChange }: ChipPro
           role="listbox"
           aria-label={t('{{label}} options', { label })}
           aria-multiselectable="true"
-          className="absolute start-0 top-full mt-1 z-40 w-56 max-h-80 overflow-y-auto rounded border border-border bg-surface shadow-elevated p-1"
+          className="fixed z-50 w-56 max-h-80 overflow-y-auto rounded border border-border bg-surface shadow-elevated p-1"
+          style={place ? { top: place.top, insetInlineStart: place.start } : undefined}
         >
           {options.length === 0 ? (
             <div className="px-3 py-2 text-xs italic text-fg-dim">
@@ -293,7 +354,10 @@ export function Chip({ label, emptyLabel, options, selected, onChange }: ChipPro
               {options.map((opt) => {
                 const checked = selected.includes(opt.value);
                 return (
-                  <li key={opt.value}>
+                  <li
+                    key={opt.value}
+                    className={DEPTH_INDENT[Math.min(opt.depth ?? 0, DEPTH_INDENT.length - 1)] || undefined}
+                  >
                     <label
                       className={clsx(
                         'flex items-center gap-2 px-2 py-1 rounded cursor-pointer text-xs',
