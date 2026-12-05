@@ -1,4 +1,4 @@
-import { test, expect, login, ANONYMOUS } from './fixtures';
+import { test, expect, login, ANONYMOUS, gotoSkin, seededOnly } from './fixtures';
 
 /**
  * The session lifecycle, driven through the real form. These specs start
@@ -74,5 +74,39 @@ test.describe('authentication', () => {
     expect((await resp).ok()).toBe(false);
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByText(/login failed|invalid|unauthor/i).first()).toBeVisible();
+  });
+});
+
+test.describe('view-only account in classic', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  test('viewer sees edit controls disabled in classic @route:console @route:events.list', async ({
+    viewerPage: page,
+  }) => {
+    // Legacy draws the verbs for a user who can view but not edit, disabled
+    // with a reason in the title (console.php:184-215, events.js:342-358).
+    await gotoSkin(page, '/', 'classic');
+    const add = page.getByRole('button', { name: 'Add', exact: true });
+    await expect(add).toBeVisible({ timeout: 20_000 });
+    await expect(add).toBeDisabled();
+
+    const eventsLoaded = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/api/v3/events' && r.ok(),
+      { timeout: 40_000 },
+    );
+    await gotoSkin(page, '/events', 'classic');
+    await eventsLoaded;
+    // The seeded events are older than the default one-hour window.
+    await page.getByTestId('default-hour-hint').getByRole('button', { name: /clear/i }).click();
+    const firstRow = page.getByRole('checkbox', { name: /^Select event \d+$/ }).first();
+    await expect(firstRow).toBeVisible({ timeout: 20_000 });
+    await firstRow.check();
+
+    const bar = page.getByRole('region', { name: 'Bulk event actions' });
+    await expect(bar.getByRole('button', { name: 'View', exact: true })).toBeEnabled();
+    const del = bar.getByRole('button', { name: 'Delete', exact: true });
+    await expect(del).toBeVisible();
+    await expect(del).toBeDisabled();
+    await expect(del).toHaveAttribute('title', /disabled because cannot edit Events/);
   });
 });

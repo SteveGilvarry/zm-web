@@ -160,10 +160,18 @@ test.describe('Failure paths — not permitted', () => {
       await gotoSkin(page, `/monitors/${SEED.monitors.frontDoor}`, skin);
       await expect(page.getByTestId('watch-runtime')).toBeVisible({ timeout: 20_000 });
 
-      // Monitors: View means look, don't touch — no editor, no forced alarm.
+      // Monitors: View means look, don't touch: no editor, no forced alarm.
+      // Classic follows legacy (watch.js:981-986) and draws Force Alarm
+      // disabled with a reason; modern hides it.
       await expect(page.getByRole('button', { name: /edit configuration|^edit monitor$/i }))
         .toHaveCount(0);
-      await expect(page.getByRole('button', { name: /^force alarm$/i })).toHaveCount(0);
+      const force = page.getByRole('button', { name: /^force alarm$/i });
+      if (skin === 'classic') {
+        await expect(force).toBeDisabled();
+        await expect(force).toHaveAttribute('title', /disabled because cannot edit Monitors$/);
+      } else {
+        await expect(force).toHaveCount(0);
+      }
     });
   }
 });
