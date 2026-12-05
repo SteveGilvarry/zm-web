@@ -179,6 +179,9 @@ export function summarizeCapabilities(c: Control): string {
   else if (c.can_tilt) tags.push(t('Tilt'));
   if (c.can_zoom) tags.push(t('Zoom'));
   if (c.can_focus) tags.push(t('Focus'));
+  // Legacy's list has Iris and White Bal. columns after Focus.
+  if (c.can_iris) tags.push(t('Iris'));
+  if (c.can_white) tags.push(t('White Bal.'));
   // Light and audio (ZoneMinder 1.39, zm-api#177).
   if (c.can_light) tags.push(t('Light'));
   if (c.can_indicator_light) tags.push(t('Indicator light'));

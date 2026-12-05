@@ -15,6 +15,8 @@ import {
   Layers,
   Save,
   CalendarClock,
+  Move,
+  ShieldCheck,
 } from 'lucide-react';
 
 import { AppShell } from '@/skins/AppShell';
@@ -190,6 +192,20 @@ export default function SettingsOptionsPage() {
                     <span className="flex items-center gap-2 truncate">
                       <CalendarClock size={13} className="flex-shrink-0" aria-hidden />
                       {t('Scheduled Tasks')}
+                    </span>
+                  </Link>
+                  {/* Legacy's Control and Privacy tabs are pages of their own; link them here so
+                      each is one click from Settings. */}
+                  <Link to="/settings/ptz-controls" className={railItem(false)}>
+                    <span className="flex items-center gap-2 truncate">
+                      <Move size={13} className="flex-shrink-0" aria-hidden />
+                      {t('Control profiles')}
+                    </span>
+                  </Link>
+                  <Link to="/settings/privacy" className={railItem(false)}>
+                    <span className="flex items-center gap-2 truncate">
+                      <ShieldCheck size={13} className="flex-shrink-0" aria-hidden />
+                      {t('Privacy')}
                     </span>
                   </Link>
                 </div>
