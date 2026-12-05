@@ -4,7 +4,7 @@ import {
 } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 
 export interface ChosenOption {
   value: string;
@@ -12,19 +12,53 @@ export interface ChosenOption {
   disabled?: boolean;
 }
 
-interface ClassicChosenProps {
+interface ChosenCommonProps {
   id?: string;
   /** Accessible name of the picker; also names the clear button. */
   label: string;
   options: ChosenOption[];
-  value: string[];
-  onChange: (next: string[]) => void;
   /** Shown in the empty box; legacy's `data-placeholder`, usually "All". */
   placeholder?: string;
   /** Width and the like; the box itself is `inline-block`. */
   className?: string;
+}
+
+interface ChosenMultipleProps extends ChosenCommonProps {
+  mode?: 'multiple';
+  value: string[];
+  onChange: (next: string[]) => void;
   /** Legacy's `.btn-term-remove-all` (×) in the top-right corner. */
   clearButton?: boolean;
+}
+
+interface ChosenSingleProps extends ChosenCommonProps {
+  mode: 'single';
+  value: string | null;
+  onChange: (next: string | null) => void;
+  /**
+   * Chosen's `allow_single_deselect`: an × that clears the choice. Legacy
+   * sets the option everywhere, but Chosen only draws the × when the
+   * select's first option has empty text, so most callers leave it off.
+   */
+  allowDeselect?: boolean;
+  disabled?: boolean;
+  /** Title on the closed box, as legacy puts one on some selects. */
+  title?: string;
+  /**
+   * Chosen's `disable_search_threshold`: with this many options or fewer
+   * the drop has no search field. ZM sets 10 (`skin.js` `applyChosen`).
+   */
+  searchThreshold?: number;
+}
+
+export type ClassicChosenProps = ChosenMultipleProps | ChosenSingleProps;
+
+/**
+ * Legacy's Chosen select. `mode="single"` is Chosen on a plain `<select>`;
+ * the default is the multi-select.
+ */
+export function ClassicChosen(props: ClassicChosenProps) {
+  return props.mode === 'single' ? <ChosenSingle {...props} /> : <ChosenMultiple {...props} />;
 }
 
 /**
@@ -37,9 +71,9 @@ interface ClassicChosenProps {
  * drop closes after a pick, Backspace on an empty search removes the last
  * chip, Escape closes.
  */
-export function ClassicChosen({
+function ChosenMultiple({
   id, label, options, value, onChange, placeholder, className, clearButton = true,
-}: ClassicChosenProps) {
+}: ChosenMultipleProps) {
   const { t } = useTranslation();
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;
@@ -250,6 +284,220 @@ export function ClassicChosen({
             );
           })}
         </ul>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Chosen's single mode (`.chosen-container-single`): a box showing the
+ * chosen option's text with the arrow at the end, and a drop holding a
+ * search field (only above `searchThreshold` options) over the results.
+ * The drop opens with the chosen option highlighted; a pick, Escape or a
+ * click outside closes it and puts focus back on the box. The box is a
+ * `<button>` so a `<label htmlFor>` names it, as legacy's labels do.
+ */
+function ChosenSingle({
+  id, label, options, value, onChange, placeholder, className,
+  allowDeselect = false, disabled = false, title, searchThreshold = 10,
+}: ChosenSingleProps) {
+  const { t } = useTranslation();
+  const autoId = useId();
+  const listId = `${autoId}-list`;
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [highlight, setHighlight] = useState(0);
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const searchable = options.length > searchThreshold;
+  const chosen = value == null ? undefined : options.find((o) => o.value === value);
+  const results = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return options.filter((o) => !q || o.label.toLowerCase().includes(q));
+  }, [options, search]);
+  const pickable = results.filter((o) => !o.disabled);
+  const highlighted = pickable[highlight];
+
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    setSearch('');
+    if (refocus) triggerRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) close(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (open && searchable) searchRef.current?.focus();
+  }, [open, searchable]);
+
+  const show = () => {
+    if (disabled) return;
+    const at = options.filter((o) => !o.disabled).findIndex((o) => o.value === value);
+    setHighlight(Math.max(at, 0));
+    setOpen(true);
+  };
+
+  const pick = (v: string) => {
+    if (v !== value) onChange(v);
+    close(true);
+  };
+
+  // Shared by the box (no search field) and the search field.
+  const onListKey = (e: KeyboardEvent<HTMLElement>) => {
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault();
+        if (!open) show();
+        else setHighlight((h) => Math.min(h + 1, Math.max(pickable.length - 1, 0)));
+        return;
+      case 'ArrowUp':
+        e.preventDefault();
+        if (!open) show();
+        else setHighlight((h) => Math.max(h - 1, 0));
+        return;
+      case 'Enter':
+      case ' ':
+        // A space is text in the search field.
+        if (e.key === ' ' && e.currentTarget !== triggerRef.current) return;
+        e.preventDefault();
+        if (!open) show();
+        else if (highlighted) pick(highlighted.value);
+        return;
+      case 'Escape':
+        if (open) {
+          e.preventDefault();
+          close(true);
+        }
+        return;
+      case 'Tab':
+        if (open) close(false);
+        return;
+      default:
+        return;
+    }
+  };
+
+  const optionId = (o: ChosenOption) => `${autoId}-opt-${options.indexOf(o)}`;
+  const activeId = open && highlighted ? optionId(highlighted) : undefined;
+  const showDeselect = allowDeselect && value != null && value !== '' && !disabled;
+
+  return (
+    <span
+      ref={rootRef}
+      className={clsx('relative inline-block min-w-[8em] text-start align-middle text-[13px]', className)}
+    >
+      {/* `.chosen-single`: the closed box. */}
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        role="combobox"
+        aria-label={label}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={searchable ? undefined : activeId}
+        disabled={disabled}
+        title={title}
+        onClick={() => (open ? close(true) : show())}
+        onKeyDown={onListKey}
+        className={clsx(
+          'relative block h-[25px] w-full overflow-hidden whitespace-nowrap rounded-[4px] border border-[#c8c8c8] ps-2 text-start leading-[24px] text-[#444]',
+          'bg-white bg-[linear-gradient(#fff_20%,#f6f6f6_50%,#eee_52%,#f4f4f4_100%)] shadow-[0_1px_1px_rgba(0,0,0,0.1)]',
+          open && 'rounded-b-none shadow-[0_0_5px_rgba(0,0,0,0.3)]',
+          disabled ? 'cursor-default opacity-50' : 'cursor-pointer',
+        )}
+      >
+        <span className={clsx('block truncate', showDeselect ? 'me-[38px]' : 'me-[26px]', !chosen && 'text-[#999]')}>
+          {chosen ? chosen.label.trim() : (placeholder ?? t('Select an Option'))}
+        </span>
+        {/* `div b`: the arrow. */}
+        <span aria-hidden className="absolute end-0 top-0 flex h-full w-[18px] items-center justify-center">
+          <ChevronDown size={12} strokeWidth={2.5} className={clsx('text-[#444]', open && 'rotate-180')} />
+        </span>
+      </button>
+      {showDeselect && (
+        <button
+          type="button"
+          onClick={() => { onChange(null); triggerRef.current?.focus(); }}
+          aria-label={t('Clear {{label}}', { label: label.toLocaleLowerCase() })}
+          className="absolute end-[18px] top-[6px] inline-flex h-3 w-3 items-center justify-center text-[#666] hover:text-[#111]"
+        >
+          <X size={10} strokeWidth={3} aria-hidden />
+        </button>
+      )}
+      {/* `.chosen-drop`. */}
+      {open && (
+        <span className="absolute start-0 top-full z-[1010] -mt-px block w-full rounded-b-[4px] border border-t-0 border-[#aaa] bg-white shadow-[0_4px_5px_rgba(0,0,0,0.15)]">
+          {searchable && (
+            <span className="block px-1 py-[3px]">
+              <input
+                ref={searchRef}
+                type="text"
+                aria-label={t('Search {{label}}', { label: label.toLocaleLowerCase() })}
+                aria-controls={listId}
+                aria-activedescendant={activeId}
+                aria-autocomplete="list"
+                autoComplete="off"
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setHighlight(0); }}
+                onKeyDown={onListKey}
+                onBlur={(e) => {
+                  if (!rootRef.current?.contains(e.relatedTarget as Node | null)) close(false);
+                }}
+                className="my-px block w-full border border-[#aaa] px-[5px] py-1 text-[13px] text-zinc-900"
+              />
+            </span>
+          )}
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label={label}
+            className="m-0 me-1 mb-1 max-h-60 list-none overflow-y-auto ps-1 text-[#444]"
+          >
+            {results.length === 0 && (
+              <li className="bg-[#f4f4f4] px-1.5 py-[5px] leading-[15px] text-[#777]">
+                {t('No results match "{{search}}"', { search })}
+              </li>
+            )}
+            {results.map((o) => {
+              const isSelected = o.value === value;
+              const isHighlighted = highlighted?.value === o.value;
+              return (
+                <li
+                  key={o.value}
+                  id={optionId(o)}
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-disabled={o.disabled || undefined}
+                  data-value={o.value}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => {
+                    const i = pickable.findIndex((p) => p.value === o.value);
+                    if (i >= 0) setHighlight(i);
+                  }}
+                  onClick={() => { if (!o.disabled) pick(o.value); }}
+                  className={clsx(
+                    'min-h-[25px] whitespace-pre px-1.5 py-[5px] leading-[15px]',
+                    isHighlighted && 'bg-[#3875d7] bg-[linear-gradient(#3875d7_20%,#2a62bc_90%)] text-white',
+                    o.disabled ? 'cursor-default text-[#ccc]' : 'cursor-pointer',
+                  )}
+                >
+                  {o.label}
+                </li>
+              );
+            })}
+          </ul>
+        </span>
       )}
     </span>
   );
