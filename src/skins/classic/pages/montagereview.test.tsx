@@ -406,6 +406,32 @@ describe('ClassicMontageReviewPage', () => {
     expect(screen.getByRole('group', { name: 'Monitor filter bar' })).toBeInTheDocument();
   });
 
+  it('the opened filter row adds no second Monitor select', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    await screen.findByTitle('1 Cam 1');
+
+    await user.click(screen.getByRole('button', { name: 'Monitor Filters' }));
+    const bar = screen.getByRole('group', { name: 'Monitor filter bar' });
+    expect(within(bar).getByRole('textbox', { name: 'Source' })).toBeInTheDocument();
+    expect(within(bar).queryByRole('combobox', { name: 'Monitor' })).toBeNull();
+    expect(screen.getAllByRole('combobox', { name: 'Monitor' })).toHaveLength(1);
+  });
+
+  it('the Monitor term offers only the monitors the filter row lets through', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    await screen.findByTitle('1 Cam 1');
+
+    await user.click(screen.getByRole('button', { name: 'Monitor Filters' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Cam 2');
+    await user.click(screen.getByRole('combobox', { name: 'Monitor' }));
+    const options = within(screen.getByRole('listbox', { name: 'Monitor' })).getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['2 Cam 2']);
+  });
+
   it('the timeline toggle sits in the button row and is remembered', async () => {
     const user = userEvent.setup();
     stub();
@@ -494,7 +520,7 @@ describe('ClassicMontageReviewPage', () => {
 
     await screen.findByTitle('1 Cam 1');
     await user.click(screen.getByRole('button', { name: 'Monitor Filters' }));
-    await pickChosen(user, 'GroupId', 'Outside');
+    await pickChosen(user, 'Group', 'Outside');
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'nothing-matches-this');
 
     expect(await screen.findByText('Select one or more monitors to review.')).toBeInTheDocument();

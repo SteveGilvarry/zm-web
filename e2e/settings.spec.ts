@@ -244,6 +244,28 @@ test.describe('Settings — run state', () => {
       // Definition is "id:Capturing:Analysing:Recording" per monitor.
       await expect(page.getByText(String(SEED.monitors.frontDoor)).first()).toBeVisible();
     });
+
+    // Legacy `ajax/modals/state.php`: one flat select, the supervisor verbs
+    // first, then every saved state by name, with the active state chosen.
+    // Opened and cancelled only; nothing is applied.
+    test(`${skin}: run state dialog preselects the active state @route:settings.state`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, '/settings/state', skin);
+      // The page's own states list has loaded before the header is used.
+      await expect(page.getByRole('row', { name: /e2e-Night/ })).toBeVisible();
+      await page.getByRole('button', { name: /Change run state$/ }).click();
+
+      const dialog = page.getByRole('dialog', { name: 'Run State' });
+      const select = dialog.getByRole('combobox');
+      await expect(select).toHaveValue('default');
+      await expect(select.locator('optgroup')).toHaveCount(0);
+      await expect(select.getByRole('option', { name: 'e2e-Night', exact: true })).toBeAttached();
+      await expect(select.getByRole('option', { name: 'default', exact: true })).toBeAttached();
+
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(dialog).toBeHidden();
+    });
   }
 });
 

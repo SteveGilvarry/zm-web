@@ -69,7 +69,7 @@ test.describe('Console', () => {
       await page.keyboard.press('Escape');
     },
     classic: async (page: Page) => {
-      await page.getByRole('combobox', { name: 'GroupId', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Group', exact: true }).click();
       await page.getByRole('option', { name: 'e2e-Front', exact: true }).click();
     },
   } satisfies Record<Skin, (page: Page) => Promise<void>>;

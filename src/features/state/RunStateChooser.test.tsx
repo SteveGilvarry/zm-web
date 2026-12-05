@@ -151,20 +151,29 @@ describe('useRunStateChooser', () => {
 });
 
 describe('RunStateChooser — the modal', () => {
-  it('while running offers Stop (chosen) and Restart plus every saved state', async () => {
+  it('while running offers one flat list, Stop, Restart, then the saved states, with the active state chosen', async () => {
     stubStates();
     renderChooser({ running: true });
 
     const select = screen.getByLabelText('Change State');
-    await waitFor(() => expect(within(select).getByRole('option', { name: 'Night' })).toBeInTheDocument());
-
+    // Legacy `ajax/modals/state.php:26-39`: Stop and Restart, then every saved
+    // state by name, in one select. The active state carries `selected` after
+    // Stop does, so the browser shows the active state.
+    await waitFor(() => expect(select).toHaveValue('default'));
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Stop', 'Restart', 'default', 'Night',
+    ]);
+    expect(select.querySelector('optgroup')).toBeNull();
     expect(within(select).queryByRole('option', { name: 'Start' })).toBeNull();
-    expect(within(select).getByRole('option', { name: 'Stop' })).toBeInTheDocument();
-    expect(within(select).getByRole('option', { name: 'Restart' })).toBeInTheDocument();
-    expect(select).toHaveValue('stop');
-    // The active row is marked.
-    expect(within(select).getByRole('option', { name: 'default (active)' })).toBeInTheDocument();
     expect(within(select).queryByRole('option', { name: 'Choose…' })).toBeNull();
+  });
+
+  it('chooses Stop while running when no saved state is active', async () => {
+    stubStates(STATES.map((s) => ({ ...s, is_active: 0 })));
+    renderChooser({ running: true });
+    const select = screen.getByLabelText('Change State');
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Night' })).toBeInTheDocument());
+    expect(select).toHaveValue('stop');
   });
 
   it('while stopped offers only Start, chosen', async () => {
@@ -176,14 +185,23 @@ describe('RunStateChooser — the modal', () => {
     expect(within(select).queryByRole('option', { name: 'Restart' })).toBeNull();
   });
 
-  it('with the status unknown offers all three and asks for a choice', async () => {
+  it('with the status unknown offers all three and still chooses the active state', async () => {
     stubStates();
     renderChooser({ running: null });
     const select = screen.getByLabelText('Change State');
-    await waitFor(() => expect(within(select).getByRole('option', { name: 'Night' })).toBeInTheDocument());
-    for (const verb of ['Start', 'Stop', 'Restart', 'Choose…']) {
+    await waitFor(() => expect(select).toHaveValue('default'));
+    for (const verb of ['Start', 'Stop', 'Restart']) {
       expect(within(select).getByRole('option', { name: verb })).toBeInTheDocument();
     }
+    expect(within(select).queryByRole('option', { name: 'Choose…' })).toBeNull();
+  });
+
+  it('with the status unknown and no active state, asks for a choice', async () => {
+    stubStates(STATES.map((s) => ({ ...s, is_active: 0 })));
+    renderChooser({ running: null });
+    const select = screen.getByLabelText('Change State');
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Night' })).toBeInTheDocument());
+    expect(within(select).getByRole('option', { name: 'Choose…' })).toBeInTheDocument();
     expect(select).toHaveValue('');
   });
 
@@ -393,18 +411,16 @@ describe('RunStateChooser — save a state', () => {
     ]));
   });
 
-  it('falls back to the selected state name when the box is empty', async () => {
+  it('keeps Save disabled with a saved state chosen and the box empty, as legacy does', async () => {
     const user = userEvent.setup();
     stubStates();
     renderChooser();
 
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Night' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('Change State')).toHaveValue('default'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     await user.selectOptions(screen.getByLabelText('Change State'), 'Night');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(requests).toEqual([
-      { method: 'PATCH', url: '/api/v3/states/2', body: { definition: DEFINITION } },
-    ]));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(requests).toHaveLength(0);
   });
 
   it('never turns a daemon verb into a state name', async () => {
@@ -472,8 +488,8 @@ describe('RunStateChooser — delete a state', () => {
     await waitFor(() => expect(requests).toEqual([
       { method: 'DELETE', url: '/api/v3/states/2', body: null },
     ]));
-    // Deleting is not applying: the modal stays open, back on its default.
-    await waitFor(() => expect(screen.getByLabelText('Change State')).toHaveValue('stop'));
+    // Deleting is not applying: the modal stays open, back on the active state.
+    await waitFor(() => expect(screen.getByLabelText('Change State')).toHaveValue('default'));
     expect(onClose).not.toHaveBeenCalled();
   });
 

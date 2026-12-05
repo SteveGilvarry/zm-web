@@ -76,10 +76,10 @@ export function useRunStateChooser(open: boolean) {
     onSettled: () => setConfirming(null),
   });
 
-  // Legacy takes the New State box when it has text, otherwise the selected
-  // state name (`includes/actions/state.php:40`). A daemon verb is not a
-  // state name, so it never becomes one here.
-  const saveName = newName.trim() || (isDaemonAction(choice) ? '' : choice.trim());
+  // Legacy's Save posts only the New State box and stays disabled while the
+  // box is empty (`skins/classic/js/skin.js:1135-1153`). The selected entry,
+  // which is the active state on open, is never saved over from here.
+  const saveName = newName.trim();
 
   const saveMutation = useMutation({
     mutationFn: async () => {
