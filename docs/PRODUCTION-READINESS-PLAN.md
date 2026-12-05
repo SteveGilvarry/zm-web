@@ -25,6 +25,8 @@ Estimated effort to a production 1.0 (both skins, full parity on everything the 
 
 ## 3. Scorecard
 
+> **Measured in a browser 2026-12-06** against ZoneMinder 1.39.59: classic fidelity **81.4**, modern functional parity **85.2**, row-weighted over 740 scored rows. Only event view clears 85 in both skins (§12). These are the current figures; the October ones below were partly code-verified.
+>
 > **Re-measured 2026-10-18** against ZoneMinder 1.39.41 with a per-row rubric: classic fidelity **66**, modern functional parity **74** over 671 rows (§12 has the per-area table). The table below is the 2026-08-21 measurement, kept for the "biggest problem" column.
 
 Parity = functional parity with the legacy page (either skin). Fidelity = how close the classic skin looks to the legacy page. Tests = route-level unit / e2e. _Scores are from the 2026-08-21 review; after waves 1–4 every classic page has its own legacy layout and the P0/P1 rows in Section 4 marked ✅ are closed — a fresh measurement is the next review's job._
@@ -279,12 +281,12 @@ Still open, with what each one blocks (re-checked against the tracker 2026-09-18
 | # | Ticket | Blocks | Pri |
 |---|---|---|---|
 | [30](https://github.com/SteveGilvarry/zm-api/issues/30) | bulk event export (zip/tar bundles, merged download) | Events/Event/Montage Review "Export" and "Download Video" | P2 |
-| [31](https://github.com/SteveGilvarry/zm-api/issues/31) | filter execute; preview relative dates + `monitor_name`; background start/stop; compiled SQL | Filters "Execute", background lifecycle, Debug | P2 |
+| [31](https://github.com/SteveGilvarry/zm-api/issues/31) | filter execute; preview relative dates + `monitor_name`; background start/stop; compiled SQL | Filters "Execute", background lifecycle, Debug. **Closed as not planned**: these rows are blocked for good and ship as listed omissions. | P2 |
 | [34](https://github.com/SteveGilvarry/zm-api/issues/34) | media-scoped tokens | removing the session JWT from `<img>`/download URLs | P2 |
 | [36](https://github.com/SteveGilvarry/zm-api/issues/36) | audit rollup / hourly histogram | MissingFiles + ZeroSize; the "event was not found at <path>" warning | P3 |
 | [136](https://github.com/SteveGilvarry/zm-api/issues/136) | `GET /events`: free-text `q`, No Tag / Any Tag, sort on archived/emailed/tags/disk_space, result totals | events list search box, Tags sentinels, four inert sort headers, true footer totals | P1 |
 | [137](https://github.com/SteveGilvarry/zm-api/issues/137) | `GET /monitors?include_deleted` | Status filter "Deleted", `(deleted)` console rows | P2 |
-| [138](https://github.com/SteveGilvarry/zm-api/issues/138) | live session controls: max fps, scale/quality, viewing fps, analysis overlay, pause | Watch Rate/quality selects, Show Analysis, Pause, viewing fps; Montage rate/quality | P2 |
+| [138](https://github.com/SteveGilvarry/zm-api/issues/138) | live session controls: max fps, scale/quality, viewing fps, analysis overlay, pause | Watch Rate/quality selects, Show Analysis, Pause, viewing fps; Montage rate/quality. **Closed as not planned**: blocked for good, listed omissions. | P2 |
 | [139](https://github.com/SteveGilvarry/zm-api/issues/139) | alarm enable/disable analysis; shared-memory alarm state on monitor status | Watch Enable/Disable Alarms, `State:` Idle/Alarm/Alert, Force→Cancel | P1 |
 | [140](https://github.com/SteveGilvarry/zm-api/issues/140) | `EventResponse.path` | event Stats Path row, `?view=files` | P3 |
 | [141](https://github.com/SteveGilvarry/zm-api/issues/141) | `GET /stats?event_id&frame_id` | Stats page, Frames "+" expansion | P2 |
@@ -293,6 +295,19 @@ Still open, with what each one blocks (re-checked against the tracker 2026-09-18
 | [144](https://github.com/SteveGilvarry/zm-api/issues/144) | encoder templates + menu items | the two remaining Options tabs; nav order/labels | P3 |
 | [145](https://github.com/SteveGilvarry/zm-api/issues/145) | per-storage used/total bytes | stat strip per-area %, Storage tab "NN% used of total" | P3 |
 | [146](https://github.com/SteveGilvarry/zm-api/issues/146) | PTZ gain/white/auto-scan advertised without commands | the Gain/White rockers | P3 |
+
+Filed 2026-12-05 and 2026-12-06 on `ZoneMinder/zm-api` during the browser measurement and the box upgrade, all open on 2026-12-06:
+
+| # | Ticket | Blocks | Pri |
+|---|---|---|---|
+| [304](https://github.com/ZoneMinder/zm-api/issues/304) | media tokens | F-23: the session JWT still rides in `<img>`, download and WebSocket URLs (#34 closed with HLS and RTSP links only) | P2 |
+| [305](https://github.com/ZoneMinder/zm-api/issues/305) | a logged-in users route, replacing `/sessions` | Logout modal "Other logged in users" (console H8, options LG3) | P3 |
+| [306](https://github.com/ZoneMinder/zm-api/issues/306) | window filters drop the in-progress event | Montage Review and timeline windows; zm-web merges the open event client-side meanwhile (#78) | P2 |
+| [311](https://github.com/ZoneMinder/zm-api/issues/311) | static files go through the rate limiter | Option D (zm-api serving zm-web): one page load spends the request budget; the general limiter must be relaxed until it is fixed | P1 |
+| [312](https://github.com/ZoneMinder/zm-api/issues/312) | migration `zm_1_39_26` fails on MySQL 8 | running zm-api's migrations against a MySQL 8 database | P1 |
+| [313](https://github.com/ZoneMinder/zm-api/issues/313) | `config.js` cached for a year; CSP has no `worker-src` | Option D: a browser keeps a stale `config.js` after a runtime config change; without `worker-src` the CSP falls back to `script-src` for workers (effect on hls.js unverified) | P2 |
+| [318](https://github.com/ZoneMinder/zm-api/issues/318) | `DELETE /monitors/{id}` deletes the row instead of marking it deleted | classic's delete confirm says it only marks the monitor (console T7); the Status filter's "Deleted" has nothing to list | P2 |
+| [319](https://github.com/ZoneMinder/zm-api/issues/319) | `zmc` started for monitors with Capturing None | every monitor save (no parity row; a capture daemon runs that legacy would not start) | P2 |
 
 **Declined upstream (#37):** host shutdown/reboot from the API — legacy's Options → Shutdown stays out.
 
@@ -319,7 +334,7 @@ Counts: 7 on box, 3 need a box upgrade, 2 closed without it.
 
 The three upgrade rows need zm-api master at or after `b28d42c` (merge of PR #268, 2026-10-30), which also carries #266 and #267. Current master (`eb670ad`, 2026-12-05) also drops `/discovery/*` from its committed spec: those routes are now behind the `onvif-discovery` cargo feature, and zm-web's ONVIF dialog uses them, so the box build needs that feature on.
 
-Open after #173: `end_time` filters on `EndDateTime`, so a window query leaves out the event that is still recording. On the box, monitor 4 with `start_time=2026-12-04T08:00:00Z&end_time=2026-12-06T08:00:00Z` returns event 45006 as the newest and skips 45008, which started at 08:00:56Z and has no end. The #173 thread asked for overlap semantics (`StartDateTime <= end AND (EndDateTime >= start OR EndDateTime IS NULL)`); that has no ticket yet.
+Open after #173: `end_time` filters on `EndDateTime`, so a window query leaves out the event that is still recording. On the box, monitor 4 with `start_time=2026-12-04T08:00:00Z&end_time=2026-12-06T08:00:00Z` returns event 45006 as the newest and skips 45008, which started at 08:00:56Z and has no end. The #173 thread asked for overlap semantics (`StartDateTime <= end AND (EndDateTime >= start OR EndDateTime IS NULL)`); that is now [zm-api#306](https://github.com/ZoneMinder/zm-api/issues/306) (filed 2026-12-06, open).
 
 ## 8. Test strategy
 
@@ -592,16 +607,56 @@ Fixed the same day from the reports' findings: the timeline's scope with several
 
 **Remaining classic gaps worth a browser first:** the events filter form (Chosen single selects, blank first `Id =` term, `StorageDiskSpace`), the event page toolbar (one icon row, legacy's order), the classic PTZ panel's styling and preset modal, picture-click PTZ moves, Montage Review's doubled Monitor select and shared cookies, the full Linked Monitors expression builder, the Control tab's Edit button, legacy's per-user tag recency, Reset in the Menu tab (#197), the role editor's permission tables (#196), the alarm sound (#194), Generate Video until #191/#195.
 
+### 2026-12-06: browser measurement at def7571
+
+R1's measurement (`docs/superpowers/plans/2026-12-05-release-r0-r1.md`, Tasks 3 to 10). Every row was opened in Chrome beside the PHP UI, in both skins, with the rubric unchanged (`legacy-requirements/review-2026-12-06/`, local). The box ran ZoneMinder 1.39.59, the new fidelity reference, and zm-api master 2bf3a04, which also served zm-web on port 8080 (Option D, `docs/DEPLOYMENT.md`). These scores replace the 2026-10-20 code-verified ones.
+
+| Area | Classic | Modern | Scored rows | Note |
+|---|---|---|---|---|
+| Console | 81.1 (60) | 60.8 (45) | 74 | |
+| Watch | 83.6 (48.5) | 79.3 (46) | 58 | 10 of 78 rows untestable (12.8 %), over the 10 % cap, so the area fails whatever its score |
+| Events list + Filter + Timeline | 80.8 (80) | 89.4 (88.5) | 99 | |
+| Event view + Frames + Stats | 87.8 (86) | 91.8 (90) | 98 | |
+| Montage + Cycle + Review | 75.7 (56) | 77.7 (57.5) | 74 | |
+| Monitor editor + Zones + Groups | 83.6 (173) | 93.7 (194) | 207 | |
+| Options + admin | 76.2 (99) | 84.2 (109.5) | 130 | the report prints 76 and 84 |
+
+Points (Σ) in brackets. Row-weighted over 740 scored rows: classic (60 + 48.5 + 80 + 86 + 56 + 173 + 99) / 740 = 602.5 / 740 = 81.4; modern (45 + 46 + 88.5 + 90 + 57.5 + 194 + 109.5) / 740 = 630.5 / 740 = 85.2.
+
+The code-verified figures were optimistic. Every classic area had been above 85 on 2026-10-20; in a browser only event view is. Classic options fell from 88 to 76.2 and montage from 88.9 to 75.7.
+
+Merged on 2026-12-06. #69 to #74 are in the measured build; #75 to #79 merged after it and are not yet re-scored (R2 Task 0.1):
+
+- #69: the skin script that runs before first paint ships as a hashed file, so the CSP needs no inline script.
+- #70: OpenAPI snapshot from the box, 220 paths (`src/test/openapi/openapi.json`).
+- #71: watch plays the alarm sound on a new alarm (zm-api#194).
+- #72: Options → Menu Reset (zm-api#197).
+- #73: a preset's frame rate is sent as a number.
+- #74: the role editor's per-group and per-monitor permission tables (zm-api#196).
+- #75: an in-page monitor switch on watch starts the new stream; the cycle sidebar stays open; a non-capturing monitor joins the rotation; the modern cycle counter counts the cycle list.
+- #76: List Matches on a filter resolves relative dates.
+- #77: in-progress events play over HLS; every event autoplays on open; Replay All and Gapless keep playing.
+- #78: Montage Review shows events that overlap the window; Cycle and Montage skip non-capturing and deleted monitors; Review gives every non-WebSite monitor a cell.
+- #79: modern Clone opens the editor and saves nothing until Create; Clone clears the RTSP stream name in both skins.
+
+Not a gap: "apply the last tag, then play the next event" matches legacy, whose `tagAndNext` applies the first available tag.
+
+Filed during the measurement and the box upgrade: zm-api #304, #305, #306, #311, #312, #313, #318 and #319 (§7). zm-api #230 (a node serves only its own monitors) was fixed on 2026-12-05.
+
+Fixtures left on the box for the re-measure, removed when R2 exits: user 8, monitors 71 to 75, role 1, filter 35, report 3, groups 13 and 14, zones 17 to 19 and 22, and the file `Event-45085-r1-s1.mp4`.
+
+**Next:** `docs/superpowers/plans/2026-12-06-release-r2.md` builds to 87 per skin per area; `docs/superpowers/plans/2026-12-06-release-r3-test-hardening.md` adds the CI guards.
+
 ## 13. Release plan for 1.0 (2026-12-05)
 
 Both skins gate 1.0. The design is `docs/superpowers/specs/2026-12-05-release-1.0-design.md`; it sets the phases, how the 85 is calculated, the browser matrix and the listed omissions. Where it disagrees with Sections 9 and 10 above, it wins.
 
 | Phase | Contents | Exit | Status |
 |---|---|---|---|
-| **R0** Catch up | Level with upstream; API snapshot re-taken from zmdev; closed zm-api tickets checked against the box and consumed; PR queue cleared | CI green, snapshot matches the box | Planned: `docs/superpowers/plans/2026-12-05-release-r0-r1.md` |
-| **R1** Browser measurement | All 671 rows scored in a browser beside the PHP UI, both skins; Firefox and WebKit pass per page; real-device checklist | No row `verified: code`; ranked gap list with estimates | Planned, same file |
-| **R2** Build to the measured gaps | Modern console, watch, montage and review; classic by rank | Every area at 85 or more in both skins on browser-verified rows | Planned after R1 |
-| **R3** Test hardening | Five-project browser matrix required in CI; flow coverage manifest; changed-UI check; visual baselines; axe baseline at zero; nightly live run and spec diff | All of those are CI failures, not conventions | Matrix planned with R0; the rest after R1 |
+| **R0** Catch up | Level with upstream; API snapshot re-taken from zmdev; closed zm-api tickets checked against the box and consumed; PR queue cleared | CI green, snapshot matches the box | Done 2026-12-06: upstream levelled, `/sessions` use removed (#60), browser matrix (#61), snapshot re-taken (#70), closed tickets consumed (#64, #71, #72, #74). Plan: `docs/superpowers/plans/2026-12-05-release-r0-r1.md` |
+| **R1** Browser measurement | All 671 rows scored in a browser beside the PHP UI, both skins; Firefox and WebKit pass per page; real-device checklist | No row `verified: code`; ranked gap list with estimates | Measured 2026-12-06 in Chrome (§12). Not done: the Firefox and WebKit per-page pass, the device checklist, fixture cleanup (Task 11) |
+| **R2** Build to the measured gaps | Modern console, watch, montage and review; classic by rank | Every area at 85 or more in both skins on browser-verified rows | Planned: `docs/superpowers/plans/2026-12-06-release-r2.md` |
+| **R3** Test hardening | Five-project browser matrix required in CI; flow coverage manifest; changed-UI check; visual baselines; axe baseline at zero; nightly live run and spec diff | All of those are CI failures, not conventions | Matrix shipped (#61); `e2e (firefox)`, `e2e (webkit)` and `e2e (mobile-chrome)` not yet required, promotion about 2026-12-12. The rest planned: `docs/superpowers/plans/2026-12-06-release-r3-test-hardening.md` |
 | **R4** Release preparation | Migration notes, deployment docs followed on a clean machine, CHANGELOG, Section 10 walked with evidence | Section 10 all green | Not planned yet |
 | **R5** Release candidate | `v1.0.0-rc.1` as zmdev's only UI; device pass on each rc | At least 14 days, the last 7 with no P0 or P1; then `v1.0.0` | Not planned yet |
 
