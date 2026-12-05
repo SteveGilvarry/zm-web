@@ -3,7 +3,7 @@ import { clsx } from 'clsx';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  AlertCircle, AlertTriangle, Bell, ExternalLink, Filter, FilterX, GalleryHorizontal, Maximize, Maximize2,
+  AlertCircle, AlertTriangle, Bell, ExternalLink, Filter, FilterX, GalleryHorizontal, Layers, Maximize, Maximize2,
   Minimize2, Minus, Move, Pause, Pencil, Play, Plus, RefreshCw, SkipBack, SkipForward, Square,
   Volume2, VolumeX,
 } from 'lucide-react';
@@ -18,11 +18,14 @@ import { usePerms } from '@/features/auth/usePerms';
 import { ClassicEventsTable } from '@/features/events/ClassicEventsTable';
 import { ColumnChooser } from '@/features/events/ColumnChooser';
 import { usePinchZoom } from '@/features/events/usePinchZoom';
+import { ZonesOverlay } from '@/features/events/ZonesOverlay';
+import { zoneViewDimensions } from '@/features/zones/useZonesPage';
 import { ClassicMonitorEditor } from '@/skins/classic/components/monitor/ClassicMonitorEditor';
 import { stageVideoClass, stageVideoStyle } from '@/features/monitors/orientation';
 import { useMonitorEvents } from '@/features/monitors/useMonitorEvents';
 import { useAvailableHeight } from '@/features/monitors/useStageFit';
 import { useWatchPage } from '@/features/monitors/useWatchPage';
+import { useWatchArrowKeys } from '@/features/monitors/useWatchArrowKeys';
 import { SCALE_VALUES } from '@/features/monitors/watchStage';
 import { useMonitorFilterRow } from '@/features/monitors/useMonitorFilterRow';
 import { useWatchCycle, watchCycleMonitors } from '@/features/cycle/useWatchCycle';
@@ -91,6 +94,9 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
   const toggleCycle = useUiStore((s) => s.toggleClassicCycleSidebar);
   const ptzShow = useWatchPrefsStore((s) => s.ptzShow);
   const togglePtzShow = useWatchPrefsStore((s) => s.togglePtzShow);
+  // `zmWatchShowZones`: hidden until the operator asks for them.
+  const showZones = useWatchPrefsStore((s) => s.showZones);
+  const toggleShowZones = useWatchPrefsStore((s) => s.toggleShowZones);
   const stageRef = useRef<HTMLDivElement | null>(null);
   // Digital zoom on the received picture (legacy panzoom); the camera is not
   // moved. Double-click on the stream fullscreens it (skin.js
@@ -110,7 +116,8 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
   const {
     monitor, monitorLoading, runtime, alarm, liveAlarm, monitorActions, ptzState, protocol, stage, contentRef,
   } = page;
-  const canViewEvents = can('events', 'View');
+  const { canViewEvents } = page;
+  const canViewSystem = can('system', 'View');
   const events = useMonitorEvents(monitorId, page.isAuthenticated && !!monitor && canViewEvents);
   const filter = useMonitorFilterRow(page.siblings);
   // Legacy rotates over the monitors the filter bar left, capturing ones
@@ -121,6 +128,9 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
     playing: page.isStreaming && !page.isPaused,
     failed: page.activeStream.state === 'failed',
   });
+  // Left and Right walk the same list the cycle does; not while the editor
+  // covers the page.
+  useWatchArrowKeys(monitorId, cycleMonitors, !page.editorOpen);
   // Legacy `<title>`: `ZM - <Name> - Feed`.
   useSiteTitle(monitor ? `${monitor.name} - ${t('Feed')}` : t('Watch'));
 
@@ -208,6 +218,18 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
           onRefresh={page.refresh}
           end={
             <>
+              {/* watch.php `#toggleZonesButton`: System viewers only. */}
+              {canViewSystem && (
+                <ClassicIconButton
+                  aria-label={showZones ? t('Hide Zones') : t('Show Zones')}
+                  title={showZones ? t('Hide Zones') : t('Show Zones')}
+                  aria-pressed={showZones}
+                  onClick={toggleShowZones}
+                  className={showZones ? undefined : GREY_SQUARE}
+                >
+                  <Layers size={15} aria-hidden />
+                </ClassicIconButton>
+              )}
               <ClassicIconButton
                 aria-label={t('Toggle cycle sidebar')}
                 aria-pressed={showCycle}
@@ -380,6 +402,14 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
                     muted={page.isMuted}
                     playsInline
                   />
+                  {/* Inside the zoom box, so the zones follow the picture. */}
+                  {canViewSystem && showZones && !page.isWebSite && (
+                    <ZonesOverlay
+                      monitorId={monitor.id}
+                      monitorWidth={zoneViewDimensions(monitor).width}
+                      monitorHeight={zoneViewDimensions(monitor).height}
+                    />
+                  )}
                 </div>
                 {/* `#button_zoom<mid>`: shown over the picture on hover or
                     after a click, as `managePanZoomButton` shows it. */}
@@ -425,7 +455,8 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
                     <ClassicButton tone="primary" onClick={page.retry}>{t('Retry')}</ClassicButton>
                   </div>
                 )}
-                {!isActive && !isConnecting && !isEnabled && (
+                {/* A WebSite monitor captures nothing; legacy shows the site. */}
+                {!isActive && !isConnecting && !isEnabled && !page.isWebSite && (
                   <p className="absolute inset-0 flex items-center justify-center text-zinc-400 text-sm">{t('Monitor is disabled')}</p>
                 )}
               </div>
@@ -477,13 +508,16 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
                 icon={page.isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
                 onClick={page.toggleFullscreen}
               />
-              <Link
-                to="/events"
-                search={{ monitor_id: monitor.id, sort: 'start_time', dir: 'asc' }}
-                className={classicButtonClass('default')}
-              >
-                {t('All Events')}
-              </Link>
+              {/* watch.php:501 `canView('Events')`. */}
+              {canViewEvents && (
+                <Link
+                  to="/events"
+                  search={{ monitor_id: monitor.id, sort: 'start_time', dir: 'asc' }}
+                  className={classicButtonClass('default')}
+                >
+                  {t('All Events')}
+                </Link>
+              )}
               {/* `#volumeControls<mid>`: greyed until the stream has audio. */}
               <span className={clsx('inline-flex items-center gap-1', !hasAudio && 'opacity-50')}>
                 <input

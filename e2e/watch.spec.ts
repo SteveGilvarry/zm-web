@@ -133,6 +133,50 @@ test.describe('Watch', () => {
       expect(await started, 'the new monitor must be started').toMatchObject({ enable_hls: true });
     });
 
+    // Legacy watch.js:1202-1217 (#8195).
+    test(`${skin}: ArrowRight moves to the next monitor and starts its stream @route:monitors.watch`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, `/monitors/${MON}`, skin);
+      // Pin HLS and wait for this monitor's start, as the in-place switch
+      // test does, so the key press lands after the auto-start.
+      const first = liveStart(page, MON, 'enable_hls');
+      await UI[skin].selectHls(page);
+      await first;
+      // Classic's player is a <select>, which keeps arrows for itself.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+      const started = page.waitForRequest((r) => {
+        if (r.method() !== 'POST') return false;
+        const m = new URL(r.url()).pathname.match(/^\/api\/v3\/live\/(\d+)\/start$/);
+        if (!m || Number(m[1]) === MON) return false;
+        try {
+          return r.postDataJSON()?.enable_hls === true;
+        } catch {
+          return false;
+        }
+      }, { timeout: 20_000 });
+      await page.keyboard.press('ArrowRight');
+      const req = await started;
+      const target = Number(new URL(req.url()).pathname.split('/')[4]);
+      expect(SEED.monitors.all).toContain(target);
+      await expect(page).toHaveURL(new RegExp(`/monitors/${target}(\\?|$)`));
+    });
+
+    // Legacy watch.php:289-293 (#8199): System viewers can draw the zones.
+    test(`${skin}: Show Zones draws the monitor's zones over the stage @route:monitors.watch`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, `/monitors/${MON}`, skin);
+      // Modern's zone panel may already hold the zones, so no request wait:
+      // the polygon on the stage is what matters.
+      await page.getByRole('button', { name: 'Show Zones' }).click();
+      const overlay = page.getByTestId('watch-stage').getByTestId('zones-overlay');
+      await expect(overlay.locator('polygon')).toHaveCount(1);
+      await page.getByRole('button', { name: 'Hide Zones' }).click();
+      await expect(overlay).toHaveCount(0);
+    });
+
     test(`${skin}: Force Alarm sends the legacy alarm action @route:monitors.watch`, async ({
       loggedInPage: page,
     }) => {

@@ -28,8 +28,10 @@ import {
   Pencil,
   Camera,
   Image as ImageIcon,
-  Search, ChevronLeft, Plus, Minus, Repeat} from 'lucide-react';
+  Search, ChevronLeft, Plus, Minus, Repeat, Layers} from 'lucide-react';
 import { useWatchCycle } from '@/features/cycle/useWatchCycle';
+import { useWatchArrowKeys } from '@/features/monitors/useWatchArrowKeys';
+import { ZonesOverlay } from '@/features/events/ZonesOverlay';
 import { usePerms } from '@/features/auth/usePerms';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import { Modal } from '@/components/common/Modal';
@@ -119,6 +121,12 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
   );
   const ptzShow = useWatchPrefsStore((s) => s.ptzShow);
   const togglePtzShow = useWatchPrefsStore((s) => s.togglePtzShow);
+  // `zmWatchShowZones`: zones over the picture, for System viewers.
+  const showZones = useWatchPrefsStore((s) => s.showZones);
+  const toggleShowZones = useWatchPrefsStore((s) => s.toggleShowZones);
+  const canViewSystem = can('system', 'View');
+  // Left and Right step through the same list as the prev/next links.
+  useWatchArrowKeys(monitorId, cycleMonitors, !editorOpen);
   // Display labels for the capture/analysis/recording wire values. The
   // values themselves are sent to the API untranslated.
   const modeLabel = (mode: string): string => {
@@ -213,6 +221,14 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
           muted={isMuted}
           playsInline
         />
+        {/* Inside the zoom box, so the zones follow the picture. */}
+        {canViewSystem && showZones && !page.isWebSite && (
+          <ZonesOverlay
+            monitorId={monitor.id}
+            monitorWidth={zoneViewDimensions(monitor).width}
+            monitorHeight={zoneViewDimensions(monitor).height}
+          />
+        )}
       </div>
 
       {page.isWebSite && (
@@ -617,7 +633,8 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
     </Panel>
   );
 
-  const eventsPanel = page.isWebSite ? null : (
+  // Legacy shows the events table only with `canView('Events')`.
+  const eventsPanel = page.isWebSite || !page.canViewEvents ? null : (
     <Panel
       title={t('Recent Events')}
       icon={<Video size={16} />}
@@ -792,6 +809,18 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
           )}
 
           <div className="ms-auto flex items-center gap-2 shrink-0">
+            {canViewSystem && !page.isWebSite && (
+              <button
+                type="button"
+                onClick={toggleShowZones}
+                aria-pressed={showZones}
+                aria-label={showZones ? t('Hide Zones') : t('Show Zones')}
+                title={showZones ? t('Hide Zones') : t('Show Zones')}
+                className={clsx(toolBtn, showZones && 'text-accent')}
+              >
+                <Layers size={16} aria-hidden />
+              </button>
+            )}
             {ptzAvailable && (
               <button
                 type="button"
