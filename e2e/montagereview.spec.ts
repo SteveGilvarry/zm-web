@@ -37,25 +37,25 @@ test.describe('Montage Review', () => {
     }) => {
       await gotoSkin(page, '/montagereview', skin);
 
-      // The page's own 1 h load may still be answering when the click lands,
-      // so wait for the request that carries a day, not for the next one.
-      const windowMs = (url: string) => {
-        const q = new URL(url).searchParams;
-        return Date.parse(q.get('end_time') ?? '') - Date.parse(q.get('start_time') ?? '');
-      };
+      // The request carries no end bound and looks back a day before the
+      // window start, so events that run into the window are found (legacy's
+      // MAX_EVENT_DAYS). The 1 h window therefore asks from about 25 h ago
+      // and the 24 h window from about 48 h ago. The page's own 1 h load may
+      // still be answering when the click lands, so wait for the wide one.
+      const reach = (url: string) => Date.now() - Date.parse(new URL(url).searchParams.get('start_time') ?? '');
+      const DAY = 24 * 60 * 60 * 1000;
       const pending = page.waitForResponse(
         (r) => /\/api\/v3\/events(\?|$)/.test(r.url()) && r.request().method() === 'GET'
-          && windowMs(r.url()) > 20 * 60 * 60 * 1000,
+          && reach(r.url()) > 1.8 * DAY,
         { timeout: 20_000 },
       );
       await page.getByRole('button', { name: RANGE_24H[skin] }).click();
-      const params = new URL((await pending).url()).searchParams;
+      const url = (await pending).url();
 
-      const from = Date.parse(params.get('start_time') ?? '');
-      const to = Date.parse(params.get('end_time') ?? String(Date.now()));
-      expect(Number.isFinite(from), 'a start bound must be sent').toBe(true);
-      // Allow slop for the clock; the point is "about a day", not "an hour".
-      expect(to - from).toBeGreaterThan(20 * 60 * 60 * 1000);
+      // Allow slop for the clock; the point is "a day plus the look-back".
+      expect(reach(url)).toBeGreaterThan(1.8 * DAY);
+      expect(reach(url)).toBeLessThan(2.2 * DAY);
+      expect(new URL(url).searchParams.has('end_time'), 'no end bound, or in-progress events are dropped').toBe(false);
     });
 
     test(`${skin}: a monitor's audit link lands here pre-scoped @route:montagereview`, async ({
