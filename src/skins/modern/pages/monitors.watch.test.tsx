@@ -1013,3 +1013,61 @@ describe('modern Watch page — live alarm, alarms toggle, actions, light', () =
   });
 });
 
+
+describe('modern Watch page — arrow keys and zones (#8195, #8199)', () => {
+  it('moves to the next and previous monitor on ArrowRight and ArrowLeft, not from a select', async () => {
+    const { router } = renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    const nextHref = (await screen.findByRole('link', { name: 'Next monitor' })).getAttribute('href');
+    const prevHref = screen.getByRole('link', { name: 'Previous monitor' }).getAttribute('href');
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Scale' }), { key: 'ArrowRight' });
+    expect(router.state.location.pathname).toBe('/monitors/1');
+
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    await waitFor(() => expect(router.state.location.pathname).toBe(nextHref));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Previous monitor' })).toHaveAttribute('href', '/monitors/1'));
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/monitors/1'));
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    await waitFor(() => expect(router.state.location.pathname).toBe(prevHref));
+  });
+
+  it('draws the zones over the stage from the Show Zones button, remembered', async () => {
+    const user = userEvent.setup();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    const stage = screen.getByTestId('watch-stage');
+    expect(within(stage).queryByTestId('zones-overlay')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Show Zones' }));
+    expect(await within(stage).findByTestId('zones-overlay')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide Zones' })).toHaveAttribute('title', 'Hide Zones');
+    expect(useWatchPrefsStore.getState().showZones).toBe(true);
+
+    cleanup();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    expect(await within(screen.getByTestId('watch-stage')).findByTestId('zones-overlay')).toBeInTheDocument();
+  });
+
+  it('offers no zones button without system:View', async () => {
+    renderRoute('/monitors/1', { perms: { system: 'None' } });
+    await findWatch('Front Door');
+    expect(screen.queryByRole('button', { name: /Zones$/ })).toBeNull();
+  });
+
+  it('shows no events panel and asks for no events without events:View', async () => {
+    const eventCalls: string[] = [];
+    server.use(http.get('/api/v3/events', ({ request }) => {
+      eventCalls.push(request.url);
+      return HttpResponse.json({ items: [], total: 0, per_page: 5, current_page: 1, last_page: 1 });
+    }));
+    renderRoute('/monitors/1', { perms: { events: 'None' } });
+    await findWatch('Front Door');
+    await screen.findByRole('heading', { name: 'Connection' });
+    expect(screen.queryByRole('heading', { name: 'Recent Events' })).toBeNull();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(eventCalls).toEqual([]);
+  });
+});
