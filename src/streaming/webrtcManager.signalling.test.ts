@@ -423,6 +423,33 @@ describe('webrtcManager — server-reported problems', () => {
     expect(transports.sockets).toHaveLength(0);
     expect(webrtcManager.getSnapshot(MID).state).toBe('idle');
   });
+
+  // Switching the watch page to HLS calls stopHard. A WebRTC retry that
+  // fires after that would race the HLS start, so none may.
+  it('stopHard cancels a pending retry: no further POST /start', async () => {
+    startLiveStream.mockRejectedValue(new Error('503'));
+    webrtcManager.acquire(MID);
+    await settle();
+    expect(startLiveStream).toHaveBeenCalledTimes(1);
+
+    webrtcManager.stopHard(MID);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(startLiveStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('a /start that fails after stopHard schedules no retry', async () => {
+    let reject!: (e: unknown) => void;
+    startLiveStream.mockImplementationOnce(() => new Promise((_, rej) => { reject = rej; }));
+    webrtcManager.acquire(MID);
+    await settle();
+
+    webrtcManager.stopHard(MID);
+    reject(new Error('503'));
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(startLiveStream).toHaveBeenCalledTimes(1);
+    expect(webrtcManager.getSnapshot(MID).state).toBe('idle');
+  });
 });
 
 describe('webrtcManager — connection state transitions', () => {
