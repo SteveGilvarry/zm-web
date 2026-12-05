@@ -495,6 +495,18 @@ describe('ClassicMonitorWatchPage', () => {
     await waitFor(() => expect(deletedEvents).toEqual(['900', '901']));
   });
 
+  it('keeps the Delete column for an events:View user, its trash icons disabled with a reason', async () => {
+    useAuthStore.setState({ user: VIEWER });
+    stubOk({ events: [EVENT] });
+    await mount();
+
+    expect(await screen.findByRole('link', { name: '900' })).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toContain('Delete');
+    const trash = screen.getByRole('button', { name: 'Delete event 900' });
+    expect(trash).toBeDisabled();
+    expect(trash).toHaveAttribute('title', 'Delete: disabled because cannot edit Events');
+  });
+
   it('lets the events table drop columns, remembered, and exports what is visible', async () => {
     const created: Blob[] = [];
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: (b: Blob) => { created.push(b); return 'blob:x'; } });
@@ -547,14 +559,18 @@ describe('ClassicMonitorWatchPage', () => {
     expect(await screen.findByText('No matching records found')).toBeInTheDocument();
   });
 
-  it('hides the edit verbs from a monitors:View user', async () => {
+  it('draws Force Alarm disabled with a reason for a monitors:View user', async () => {
     useAuthStore.setState({ user: VIEWER });
     stubOk();
     await mount();
 
     await ready();
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Force Alarm' })).toBeNull();
+    // watch.js:981-986: legacy keeps Edit enabled and appends the reason to
+    // the alarm buttons' titles.
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+    const force = screen.getByRole('button', { name: 'Force Alarm' });
+    expect(force).toBeDisabled();
+    expect(force.getAttribute('title')).toMatch(/: disabled because cannot edit Monitors$/);
     expect(screen.queryByRole('button', { name: 'Edit monitor' })).toBeNull();
   });
 

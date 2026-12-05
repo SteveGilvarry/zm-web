@@ -23,6 +23,7 @@ import { monitorSource } from '@/features/monitors/useMonitorFilterRow';
 import { formatBandwidthLegacy, formatFpsLegacy } from '@/features/monitors/useMonitorStatuses';
 import { humanFilesize } from '@/lib/format';
 import { usePerms } from '@/features/auth/usePerms';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { useUiStore } from '@/stores/ui';
 import { isDeleted } from '@/types';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
@@ -62,6 +63,7 @@ export default function ClassicConsolePage() {
     rows, allRows, total, totals, runtimeTotals, hasRuntime, names, columns, selectedIds,
     showId, showThumbs, showServer, showStorage, canEdit, sortMode,
   } = page;
+  const viewOnly = (label: string) => (canEdit ? undefined : cannotEditReason(t, label, t('Monitors')));
   const visible = (k: ConsoleColumnKey): boolean => {
     if (k === 'id' && !showId) return false;
     if (k === 'thumbnail' && !showThumbs) return false;
@@ -168,25 +170,26 @@ export default function ClassicConsolePage() {
           )}
           <RequirePerm feature="monitors" level="Edit">
             <ScanNetworkButton onEditFirst={page.openAddWith} />
-            {/* Legacy shows the button to any Monitors editor but disables it
-                without Create (console.php:196). */}
-            <ClassicButton
-              tone="primary"
-              icon={<Plus size={14} />}
-              onClick={page.openAdd}
-              disabled={!can('monitors', 'Create')}
-              title={can('monitors', 'Create') ? t('Add Monitor') : t('Your user is not allowed to add a new monitor')}
-            >
-              {t('Add')}
-            </ClassicButton>
-            <ClassicButton icon={<Copy size={14} />} disabled={!hasSelection || page.busy} onClick={page.cloneSelected}>{t('Clone')}</ClassicButton>
-            <ClassicButton icon={<Pencil size={14} />} disabled={!hasSelection} onClick={page.editSelected}>{t('Edit')}</ClassicButton>
-            <ClassicButton icon={<Trash2 size={14} />} disabled={!hasSelection || page.busy} onClick={page.deleteSelected}>{t('Delete')}</ClassicButton>
-            <ClassicButton icon={<ListChecks size={14} />} disabled={!hasSelection} onClick={page.narrowToSelected} title={t('Show only the selected monitors')}>{t('Select')}</ClassicButton>
-            <ClassicButton tone={sortMode ? 'primary' : 'default'} icon={<ArrowDownUp size={14} />} aria-pressed={sortMode} onClick={page.toggleSortMode} title={t('Drag rows to change the sequence')}>
-              {t('Sort')}
-            </ClassicButton>
           </RequirePerm>
+          {/* console.php:184-215: the verb group renders for everyone. Add is
+              disabled without Monitors Create; the others are disabled until
+              a row is ticked, which a view-only user cannot do. Sort stays. */}
+          <ClassicButton
+            tone="primary"
+            icon={<Plus size={14} />}
+            onClick={page.openAdd}
+            title={t('Add Monitor')}
+            disabledReason={can('monitors', 'Create') ? undefined : t('Your user is not allowed to add a new monitor')}
+          >
+            {t('Add')}
+          </ClassicButton>
+          <ClassicButton icon={<Copy size={14} />} disabled={!hasSelection || page.busy} disabledReason={viewOnly(t('Clone'))} onClick={page.cloneSelected}>{t('Clone')}</ClassicButton>
+          <ClassicButton icon={<Pencil size={14} />} disabled={!hasSelection} disabledReason={viewOnly(t('Edit'))} onClick={page.editSelected}>{t('Edit')}</ClassicButton>
+          <ClassicButton icon={<Trash2 size={14} />} disabled={!hasSelection || page.busy} disabledReason={viewOnly(t('Delete'))} onClick={page.deleteSelected}>{t('Delete')}</ClassicButton>
+          <ClassicButton icon={<ListChecks size={14} />} disabled={!hasSelection} disabledReason={viewOnly(t('Select'))} onClick={page.narrowToSelected} title={t('Show only the selected monitors')}>{t('Select')}</ClassicButton>
+          <ClassicButton tone={sortMode ? 'primary' : 'default'} icon={<ArrowDownUp size={14} />} aria-pressed={sortMode} onClick={page.toggleSortMode} title={t('Drag rows to change the sequence')}>
+            {t('Sort')}
+          </ClassicButton>
           <button
             type="button"
             onClick={() => setShowFilters(!showFilters)}

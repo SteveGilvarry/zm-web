@@ -123,6 +123,7 @@
   "{{label}}, sorted ascending": "{{label}}, sorted ascending",
   "{{label}}, sorted descending": "{{label}}, sorted descending",
   "{{label}}: {{level}}": "{{label}}: {{level}}",
+  "{{label}}: disabled because cannot edit {{feature}}": "{{label}}: disabled because cannot edit {{feature}}",
   "{{m}}m": "{{m}}m",
   "{{matched}} of the last {{window}} match (client preview)": "{{matched}} of the last {{window}} match (client preview)",
   "{{n}} Wide": "{{n}} Wide",

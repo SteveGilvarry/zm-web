@@ -214,7 +214,7 @@ export default function ClassicEventsListPage() {
           </div>
 
           <div className="pt-4">
-            <BulkActionBar variant="classic" selectedIds={s.selectedIds} events={s.events} onClear={s.clearSelection} monitorName={(id) => s.monitorLookup[id] ?? String(id)} />
+            <BulkActionBar variant="classic" withoutEdit="disable" selectedIds={s.selectedIds} events={s.events} onClear={s.clearSelection} monitorName={(id) => s.monitorLookup[id] ?? String(id)} />
           </div>
         </div>
 

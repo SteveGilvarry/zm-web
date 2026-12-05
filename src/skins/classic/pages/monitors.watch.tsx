@@ -12,6 +12,7 @@ import { QueryState } from '@/components/common/QueryState';
 import type { PagePropsMap } from '@/skins/types';
 import type { StreamProtocol } from '@/types';
 import { RequirePerm } from '@/features/auth/RequirePerm';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { usePerms } from '@/features/auth/usePerms';
 import { ClassicEventsTable } from '@/features/events/ClassicEventsTable';
 import { ColumnChooser } from '@/features/events/ColumnChooser';
@@ -239,11 +240,11 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
           }
         >
           <div className="flex items-center gap-1">
-            <RequirePerm feature="monitors" level="Edit">
-              <ClassicIconButton aria-label={t('Edit')} onClick={page.openEditor} className={GREY_SQUARE}>
-                <Pencil size={15} aria-hidden />
-              </ClassicIconButton>
-            </RequirePerm>
+            {/* watch.php keeps Edit enabled for everyone; the editor is
+                where a view-only user is stopped. */}
+            <ClassicIconButton aria-label={t('Edit')} onClick={page.openEditor} className={GREY_SQUARE}>
+              <Pencil size={15} aria-hidden />
+            </ClassicIconButton>
             {/* `#enableAlmBtn`: shown to everyone, usable with Monitors edit
                 once the status has arrived; greyed while alarms are off. */}
             <ClassicIconButton
@@ -257,19 +258,20 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
             >
               <Bell size={15} aria-hidden />
             </ClassicIconButton>
-            <RequirePerm feature="monitors" level="Edit">
-              {/* One button that flips with the alarm, no confirmation —
-                  watch.js `forceAlarm` / `cancelAlarm`. */}
-              <ClassicIconButton
-                aria-label={alarm.forced ? t('Cancel Forced Alarm') : t('Force Alarm')}
-                onClick={alarm.forced ? alarm.cancel : alarm.force}
-                disabled={!isEnabled || alarm.isPending || !alarm.available}
-                aria-pressed={alarm.forced}
-                className={RED_SQUARE}
-              >
-                <AlertCircle size={15} aria-hidden />
-              </ClassicIconButton>
-            </RequirePerm>
+            {/* One button that flips with the alarm, no confirmation —
+                watch.js `forceAlarm` / `cancelAlarm`. Shown to everyone;
+                without Monitors edit it is disabled with legacy's suffix
+                (watch.js:984). */}
+            <ClassicIconButton
+              aria-label={alarm.forced ? t('Cancel Forced Alarm') : t('Force Alarm')}
+              title={canEditMonitors ? undefined : cannotEditReason(t, t('Force Alarm'), t('Monitors'))}
+              onClick={alarm.forced ? alarm.cancel : alarm.force}
+              disabled={!canEditMonitors || !isEnabled || alarm.isPending || !alarm.available}
+              aria-pressed={alarm.forced}
+              className={RED_SQUARE}
+            >
+              <AlertCircle size={15} aria-hidden />
+            </ClassicIconButton>
           </div>
         </ClassicHeader>
 
@@ -561,7 +563,8 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
                 columns={events.columns}
                 selectedIds={events.selectedIds}
                 onToggleSelected={events.toggleSelected}
-                onDeleteRow={can('events', 'Edit') ? events.deleteOne : undefined}
+                onDeleteRow={events.deleteOne}
+                deleteDisabledReason={can('events', 'Edit') ? undefined : cannotEditReason(t, t('Delete'), t('Events'))}
                 token={events.accessToken}
                 showThumbs={events.showThumbs}
                 thumbsAtEnd

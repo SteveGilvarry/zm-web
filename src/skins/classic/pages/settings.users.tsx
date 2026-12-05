@@ -6,6 +6,7 @@ import { AppShell } from '@/skins/AppShell';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { QueryState } from '@/components/common/QueryState';
 import { RequirePerm } from '@/features/auth/RequirePerm';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { useUsersPage } from '@/features/users/useUsersPage';
 import { useOptionsTabs } from '@/features/settings/useOptionsTabs';
@@ -29,6 +30,8 @@ export default function ClassicSettingsUsersPage() {
   useSiteTitle(t('Users'));
 
   if (!u.isAuthenticated) return null;
+
+  const viewOnly = (label: string) => (u.canEdit ? undefined : cannotEditReason(t, label, t('System')));
 
   // Legacy `_options_users.php` column order.
   const permCols = ['stream', 'events', 'control', 'monitors', 'groups', 'snapshots', 'system', 'devices'] as const;
@@ -55,16 +58,16 @@ export default function ClassicSettingsUsersPage() {
                     </>
                   }
                 >
-                  <RequirePerm feature="system" level="Edit">
-                    <ClassicButton tone="primary" onClick={u.openCreate}>{t('Add New User')}</ClassicButton>
-                    <ClassicButton
-                      tone="danger"
-                      disabled={u.selectedUsers.length === 0}
-                      onClick={() => u.requestDelete(u.selectedUsers)}
-                    >
-                      {t('Delete')}
-                    </ClassicButton>
-                  </RequirePerm>
+                  {/* _options_users.php:12-13: shown to everyone, disabled without System edit. */}
+                  <ClassicButton tone="primary" onClick={u.openCreate} disabledReason={viewOnly(t('Add New User'))}>{t('Add New User')}</ClassicButton>
+                  <ClassicButton
+                    tone="danger"
+                    disabled={u.selectedUsers.length === 0}
+                    disabledReason={viewOnly(t('Delete'))}
+                    onClick={() => u.requestDelete(u.selectedUsers)}
+                  >
+                    {t('Delete')}
+                  </ClassicButton>
                 </ClassicToolbar>
 
                 <QueryState
