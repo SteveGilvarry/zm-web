@@ -185,18 +185,20 @@ export default function ClassicMontageReviewPage() {
         {panelOpen && (
           <div id="review-panel" className="flex flex-col gap-2">
           {monitorFiltersOpen && (
-            <ClassicFilterRow state={filter} tone="dark" />
+            <ClassicFilterRow state={filter} tone="dark" withoutMonitor />
           )}
           {/* Legacy's event terms, in its order: the Monitor select spliced in
               first, then Archive Status, Date Time >= and <=, Tags, Notes
-              (`montagereview.php:318-327`, `simple_widget`). */}
+              (`montagereview.php:382-406`, `simple_widget`). The filter row
+              above leaves its own Monitor out, so this is the only one, and it
+              offers only the monitors that row lets through. */}
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm">
             <Term label={t('Monitor')} op="">
               <MultiSelect
                 label={t('Monitor')}
-                placeholder={t('All Monitors')}
+                placeholder={t('All')}
                 value={filter.valuesMulti.monitorId}
-                options={page.allMonitors.map((m) => ({ value: String(m.id), label: `${m.id} ${m.name}` }))}
+                options={filter.monitorOptions.map((m) => ({ value: String(m.id), label: `${m.id} ${m.name}` }))}
                 onChange={(next) => filter.setMulti('monitorId', next)}
               />
             </Term>

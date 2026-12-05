@@ -93,7 +93,7 @@ describe('ClassicFilterRow', () => {
     const group = screen.getByRole('group', { name: 'Monitor filter bar' });
     expect(within(group).getAllByRole('combobox')).toHaveLength(6);
     expect(within(group).getAllByRole('textbox')).toHaveLength(2);
-    for (const label of ['GroupId', 'Capturing', 'Analysing', 'Recording', 'Status', 'Monitor']) {
+    for (const label of ['Group', 'Capturing', 'Analysing', 'Recording', 'Status', 'Monitor']) {
       expect(picker(label)).toBeInTheDocument();
     }
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeInTheDocument();
@@ -102,14 +102,14 @@ describe('ClassicFilterRow', () => {
 
   it('shows "All" in every empty picker, as legacy\'s Chosen placeholder does', () => {
     mount();
-    for (const label of ['GroupId', 'Capturing', 'Status', 'Monitor']) {
+    for (const label of ['Group', 'Capturing', 'Status', 'Monitor']) {
       expect(picker(label)).toHaveAttribute('placeholder', 'All');
     }
   });
 
   it('lists the groups the hook supplied, with no "All" option', async () => {
     mount();
-    expect(await openDrop('GroupId')).toEqual([
+    expect(await openDrop('Group')).toEqual([
       { label: 'Perimeter', value: '7' },
       { label: 'Indoors', value: '8' },
     ]);
@@ -144,7 +144,7 @@ describe('ClassicFilterRow', () => {
     const state = makeState();
     state.groupOptions = [{ id: 1, name: 'Outside', depth: 0 }, { id: 2, name: 'Yard', depth: 1 }];
     renderWithProviders(<ClassicFilterRow state={state} />);
-    expect(await optionLabels('GroupId')).toEqual(['Outside', '   Yard']);
+    expect(await optionLabels('Group')).toEqual(['Outside', '   Yard']);
   });
 
   it('lists the monitors the hook narrowed to, not every monitor', async () => {
@@ -171,7 +171,7 @@ describe('ClassicFilterRow', () => {
 
   it('reflects the current values as chips, several at a time', () => {
     mount({ groupId: '8', capturing: 'Always', status: 'NotRunning,Connected', monitorId: '1,2', name: 'door', source: '10.0.0' });
-    expect(chosenChips('GroupId')).toEqual(['Indoors']);
+    expect(chosenChips('Group')).toEqual(['Indoors']);
     expect(chosenChips('Capturing')).toEqual(['Always']);
     expect(chosenChips('Status')).toEqual(['Not Running', 'Capturing']);
     expect(chosenChips('Monitor')).toEqual(['1 Front Door', '2 Driveway East']);
@@ -214,7 +214,7 @@ describe('ClassicFilterRow', () => {
 
   it('disables the clear button until the field has a value', () => {
     mount();
-    expect(screen.getByRole('button', { name: 'Clear groupid' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Clear group' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Clear monitor' })).toBeDisabled();
   });
 
@@ -226,7 +226,7 @@ describe('ClassicFilterRow', () => {
     await userEvent.click(clearCapturing);
     expect(clear).toHaveBeenCalledWith('capturing');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Clear groupid' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Clear group' }));
     expect(clear).toHaveBeenLastCalledWith('groupId');
   });
 
@@ -251,10 +251,39 @@ describe('ClassicFilterRow', () => {
     state.groupOptions = [];
     state.monitorOptions = [];
     renderWithProviders(<ClassicFilterRow state={state} />);
-    await userEvent.click(picker('GroupId'));
-    expect(within(screen.getByRole('listbox', { name: 'GroupId' })).queryAllByRole('option')).toHaveLength(0);
+    await userEvent.click(picker('Group'));
+    expect(within(screen.getByRole('listbox', { name: 'Group' })).queryAllByRole('option')).toHaveLength(0);
     await userEvent.keyboard('{Escape}');
     await userEvent.click(picker('Monitor'));
     expect(within(screen.getByRole('listbox', { name: 'Monitor' })).queryAllByRole('option')).toHaveLength(0);
+  });
+
+  it('reads "Group" for the group picker, as legacy renamed GroupId', () => {
+    mount();
+    expect(screen.getByText('Group', { selector: 'label' })).toHaveAttribute('for', picker('Group').id);
+    expect(screen.queryByText('GroupId')).toBeNull();
+  });
+
+  it('puts each label above its control by default', () => {
+    mount();
+    for (const label of ['Group', 'Name', 'Monitor']) {
+      expect(screen.getByText(label, { selector: 'label' }).parentElement).toHaveClass('flex-col');
+    }
+  });
+
+  it('inline puts each label on the same line as its control, as montage does', () => {
+    renderWithProviders(<ClassicFilterRow state={makeState()} inline />);
+    for (const label of ['Group', 'Name', 'Capturing', 'Source', 'Monitor']) {
+      const field = screen.getByText(label, { selector: 'label' }).parentElement;
+      expect(field).toHaveClass('flex-row');
+      expect(field).not.toHaveClass('flex-col');
+    }
+  });
+
+  it('withoutMonitor leaves the Monitor picker out, for a page that shows it elsewhere', () => {
+    renderWithProviders(<ClassicFilterRow state={makeState()} withoutMonitor />);
+    const group = screen.getByRole('group', { name: 'Monitor filter bar' });
+    expect(within(group).queryByRole('combobox', { name: 'Monitor' })).toBeNull();
+    expect(within(group).getByRole('textbox', { name: 'Source' })).toBeInTheDocument();
   });
 });

@@ -79,7 +79,7 @@ export default function ClassicMontagePage() {
           </button>
           {montage.panelOpen ? (
             <div id="mfbpanel" className="flex flex-col gap-2 pe-8">
-              <ClassicFilterRow state={filter} tone="dark" />
+              <ClassicFilterRow state={filter} tone="dark" inline />
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <ClassicSelect
                   label={t('Monitor status position')}
