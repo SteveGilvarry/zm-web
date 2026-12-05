@@ -10,7 +10,7 @@ import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { useMonitorFilterRowStore } from '@/stores/monitorFilterRow';
 import type { MonitorRuntime } from './useMonitorStatuses';
 import {
-  applyLocalFilters, expandGroupIds, groupDropdownOptions, matchesText, monitorSource, useMonitorFilterRow,
+  applyLocalFilters, groupDropdownOptions, matchesText, monitorSource, useMonitorFilterRow,
 } from './useMonitorFilterRow';
 import type { Group } from '@/api/groups';
 
@@ -97,10 +97,6 @@ describe('group dropdown', () => {
     expect(groupDropdownOptions(groups).map((g) => `${g.depth}:${g.name}`))
       .toEqual(['0:Indoors', '0:Orphan', '0:outside', '1:Drive', '1:Yard', '2:Gate']);
   });
-  it('adds the direct children of a picked group, one level down like Group::get_group_sql', () => {
-    expect(expandGroupIds([1], groups).sort()).toEqual([1, 2, 4]);
-    expect(expandGroupIds([], groups)).toEqual([]);
-  });
 });
 
 const server = setupServer(
@@ -150,6 +146,34 @@ describe('useMonitorFilterRow', () => {
     act(() => result.current.reset());
     expect(result.current.activeCount).toBe(0);
     expect(result.current.filtered).toHaveLength(2);
+  });
+
+  it('keeps a monitor three levels below the picked group, as Group::get_group_sql walks the tree', async () => {
+    // Outside (1) > Yard (2) > Gate (3); monitor 3 sits only in Gate.
+    server.use(
+      http.get('/api/v3/groups', () => HttpResponse.json({
+        items: [
+          { id: 1, name: 'Outside', parent_id: null },
+          { id: 2, name: 'Yard', parent_id: 1 },
+          { id: 3, name: 'Gate', parent_id: 2 },
+        ],
+        total: 3, per_page: 200, current_page: 1, last_page: 1,
+      })),
+      http.get('/api/v3/groups-monitors', () => HttpResponse.json({
+        items: [{ id: 1, group_id: 2, monitor_id: 2 }, { id: 2, group_id: 3, monitor_id: 3 }],
+        total: 2, per_page: 1000, current_page: 1, last_page: 1,
+      })),
+    );
+    const three = [m({ id: 1, name: 'Elsewhere' }), m({ id: 2, name: 'Yard cam' }), m({ id: 3, name: 'Gate cam' })];
+    const { result } = renderHook(() => useMonitorFilterRow(three), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.groups).toHaveLength(3));
+
+    act(() => result.current.set('groupId', '1'));
+    await waitFor(() => expect(result.current.filtered.map((x) => x.id)).toEqual([2, 3]));
+    act(() => result.current.set('groupId', '2'));
+    expect(result.current.filtered.map((x) => x.id)).toEqual([2, 3]);
+    act(() => result.current.set('groupId', '3'));
+    expect(result.current.filtered.map((x) => x.id)).toEqual([3]);
   });
 
   it('carries a multi-select\'s whole selection, OR-combined', async () => {

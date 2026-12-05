@@ -120,9 +120,19 @@ describe('periodStart — the events-list lower bound', () => {
 });
 
 describe('sortRows', () => {
-  it('sorts by sequence with unset sequences last, and flips for desc', () => {
-    expect(sortRows(rows, 'sequence', 'asc').map((r) => r.monitor.id)).toEqual([2, 1, 3]);
-    expect(sortRows(rows, 'sequence', 'desc').map((r) => r.monitor.id)).toEqual([3, 1, 2]);
+  it('reads an unset sequence as 0, so it sorts first, as ajax/console.php does', () => {
+    // `monitorSortValue`: `isset($monitor['Sequence'])` fails on NULL and the value becomes 0.
+    expect(sortRows(rows, 'sequence', 'asc').map((r) => r.monitor.id)).toEqual([3, 2, 1]);
+    expect(sortRows(rows, 'sequence', 'desc').map((r) => r.monitor.id)).toEqual([1, 2, 3]);
+  });
+  it('keeps tied rows in their incoming order both ways, as PHP usort does', () => {
+    const tied = [
+      { ...rows[0], monitor: { ...rows[0].monitor, id: 72, sequence: null } },
+      { ...rows[0], monitor: { ...rows[0].monitor, id: 73, sequence: null } },
+      rows[1],
+    ];
+    expect(sortRows(tied, 'sequence', 'asc').map((r) => r.monitor.id)).toEqual([72, 73, 2]);
+    expect(sortRows(tied, 'sequence', 'desc').map((r) => r.monitor.id)).toEqual([2, 72, 73]);
   });
   it('sorts names case-insensitively and counts numerically', () => {
     expect(sortRows(rows, 'name', 'asc').map((r) => r.monitor.name)).toEqual(['Back', 'Front', 'Side']);

@@ -140,14 +140,16 @@ export function compareRows(a: ConsoleRow, b: ConsoleRow, key: ConsoleSortKey, c
     case 'month': return a.summary.month_events - b.summary.month_events;
     case 'archived': return a.summary.archived_events - b.summary.archived_events;
     case 'zones': return (am.zone_count ?? 0) - (bm.zone_count ?? 0);
-    // Monitors without a sequence sort last.
-    case 'sequence': return (am.sequence ?? Number.MAX_SAFE_INTEGER) - (bm.sequence ?? Number.MAX_SAFE_INTEGER);
+    // `monitorSortValue` (ajax/console.php): a NULL Sequence fails `isset`
+    // and reads as 0, so unsequenced monitors come first.
+    case 'sequence': return (am.sequence ?? 0) - (bm.sequence ?? 0);
   }
 }
 
+/** A sorted copy; ties keep their incoming order both ways, as legacy's `usort` with `-$result` does. */
 export function sortRows(rows: ConsoleRow[], key: ConsoleSortKey, dir: SortDir, ctx: SortContext = {}): ConsoleRow[] {
-  const sorted = [...rows].sort((a, b) => compareRows(a, b, key, ctx));
-  return dir === 'asc' ? sorted : sorted.reverse();
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => sign * compareRows(a, b, key, ctx));
 }
 
 /**

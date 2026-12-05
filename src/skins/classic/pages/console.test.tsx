@@ -453,6 +453,20 @@ describe('ClassicConsolePage — columns and export', () => {
   });
 });
 
+describe('ClassicConsolePage — period cells', () => {
+  it('prints 0.00B under a zero count, never null, as ajax/console.php does', async () => {
+    // Monitor 3 has no summary row at all; monitor 2 has none in the last hour.
+    stub();
+    await mountAndSettle();
+    const row3 = screen.getByTestId('console-row-3');
+    expect(within(row3).queryByText('null')).toBeNull();
+    expect(within(row3).getAllByText('0.00B').length).toBeGreaterThanOrEqual(6);
+    const row2 = screen.getByTestId('console-row-2');
+    expect(within(row2).queryByText('null')).toBeNull();
+    expect(within(row2).getByText('1.00MB')).toBeInTheDocument();
+  });
+});
+
 describe('ClassicConsolePage — Name cell', () => {
   it('prints the group ancestry under the name, each segment a link', async () => {
     stub({
@@ -469,10 +483,18 @@ describe('ClassicConsolePage — Name cell', () => {
 
     const groups = await screen.findByTestId('console-groups-1');
     expect(groups).toHaveTextContent('Outside > Front Yard');
-    expect(within(groups).getByRole('link', { name: 'Outside' })).toHaveAttribute('href', '/montage?group=2');
-    expect(within(groups).getByRole('link', { name: 'Front Yard' })).toHaveAttribute('href', '/montage?group=3');
+    // Legacy links each segment to `?view=montagereview&GroupId=`. The route
+    // takes no group, so the link opens Montage Review and hands it the group
+    // through the shared monitor filter.
+    expect(within(groups).getByRole('link', { name: 'Outside' })).toHaveAttribute('href', '/montagereview');
+    const child = within(groups).getByRole('link', { name: 'Front Yard' });
+    expect(child).toHaveAttribute('href', '/montagereview');
     // A monitor in no group gets no second line.
     expect(screen.queryByTestId('console-groups-2')).toBeNull();
+
+    child.addEventListener('click', (e) => e.preventDefault());
+    await userEvent.setup().click(child);
+    expect(useMonitorFilterStore.getState().groupIds).toEqual([3]);
   });
 
   it('suffixes a soft-deleted monitor and drops its links', async () => {
@@ -641,6 +663,23 @@ describe('ClassicConsolePage — verbs', () => {
     const post = calls.find((c) => c.method === 'POST')!;
     expect((post.body as { name: string; path: string }).name).toBe('Clone of Front Door');
     expect((post.body as { name: string; path: string }).path).toBe('rtsp://10.0.0.11/h264');
+  });
+
+  it('enables Clone only with exactly one row ticked, as console.js does', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mountAndSettle();
+    const clone = screen.getByRole('button', { name: 'Clone' });
+    expect(clone).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Front Door' }));
+    expect(clone).toBeEnabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Driveway' }));
+    expect(clone).toBeDisabled();
+    // Edit and Delete still work on several rows.
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Front Door' }));
+    expect(clone).toBeEnabled();
   });
 
   it('routes Edit to the monitor editor for the first selected row', async () => {

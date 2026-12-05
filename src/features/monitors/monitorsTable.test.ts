@@ -49,8 +49,9 @@ describe('columns', () => {
 });
 
 describe('sortMonitors', () => {
-  it('sorts by sequence by default with unsequenced monitors last', () => {
-    expect(sortMonitors(cams, 'sequence', 'asc').map((m) => m.id)).toEqual([2, 1, 3]);
+  it('sorts by sequence, reading an unset one as 0 like the legacy console', () => {
+    expect(sortMonitors(cams, 'sequence', 'asc').map((m) => m.id)).toEqual([3, 2, 1]);
+    expect(sortMonitors(cams, 'sequence', 'desc').map((m) => m.id)).toEqual([1, 2, 3]);
   });
 
   it('sorts names case-insensitively, both ways', () => {
