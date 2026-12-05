@@ -112,15 +112,20 @@ export function buildExportText(rows: ExportRow[], columns: ExportColumn[], form
   }
 }
 
-/** The file for one format: its body as a Blob and `<baseName>.<ext>`. */
+/**
+ * The file for one format: its body as a Blob and `<baseName>.<ext>`.
+ * `tableName` names the SQL table and the Excel sheet; it defaults to
+ * `baseName`, but a file name carrying a timestamp makes a poor table name.
+ */
 export function exportRows(
   rows: ExportRow[],
   columns: ExportColumn[],
   format: ExportFormat,
   baseName: string,
+  tableName: string = baseName,
 ): { blob: Blob; fileName: string } {
   const { ext, mime } = FILE[format];
-  const body = buildExportText(rows, columns, format, baseName);
+  const body = buildExportText(rows, columns, format, tableName);
   // A BOM makes Excel read CSV as UTF-8, as the plugin's csvUseBOM does.
   const parts = format === 'csv' ? ['﻿', body] : [body];
   return { blob: new Blob(parts, { type: mime }), fileName: `${baseName}.${ext}` };
@@ -139,8 +144,14 @@ export function downloadBlob(blob: Blob, fileName: string): void {
 }
 
 /** Build and save in one step: what an Export menu entry does. */
-export function downloadRows(rows: ExportRow[], columns: ExportColumn[], format: ExportFormat, baseName: string): void {
-  const { blob, fileName } = exportRows(rows, columns, format, baseName);
+export function downloadRows(
+  rows: ExportRow[],
+  columns: ExportColumn[],
+  format: ExportFormat,
+  baseName: string,
+  tableName: string = baseName,
+): void {
+  const { blob, fileName } = exportRows(rows, columns, format, baseName, tableName);
   downloadBlob(blob, fileName);
 }
 

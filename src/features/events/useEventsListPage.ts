@@ -750,7 +750,7 @@ export function useEventsListPage(): EventsListPageState {
       monitorName: (id) => monitorLookup[id] ?? String(id),
       storageName,
     });
-    downloadRows(table.rows, table.columns, format, `zm-events-${exportStamp()}`);
+    downloadRows(table.rows, table.columns, format, `zm-events-${exportStamp()}`, 'Events');
   };
 
   return {

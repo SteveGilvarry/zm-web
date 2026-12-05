@@ -42,7 +42,8 @@ export function eventsExportTable(
   columns: EventsColumnKey[],
   lookups: EventsCsvLookups,
 ): { rows: ExportRow[]; columns: ExportColumn[] } {
-  const labelOf = (k: EventsColumnKey) => EVENTS_COLUMNS.find((c) => c.key === k)?.label ?? k;
+  // Notes is a watch-table column only, so EVENTS_COLUMNS has no label for it.
+  const labelOf = (k: EventsColumnKey) => EVENTS_COLUMNS.find((c) => c.key === k)?.label ?? (k === 'notes' ? 'Notes' : k);
   return {
     columns: columns.map((key) => ({ key, label: labelOf(key) })),
     rows: events.map((e) => Object.fromEntries(columns.map((c) => [c, eventCsvField(e, c, lookups)]))),

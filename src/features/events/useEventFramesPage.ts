@@ -156,7 +156,7 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
   const maxScore = frames.reduce((m, f) => Math.max(m, f.score), 0);
   const exportTable = (format: ExportFormat) => {
     const table = framesExportTable(frames, visibleColumns);
-    downloadRows(table.rows, table.columns, format, `event-${eventId}-frames`);
+    downloadRows(table.rows, table.columns, format, `event-${eventId}-frames`, 'Frames');
   };
 
   return {

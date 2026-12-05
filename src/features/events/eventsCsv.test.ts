@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ZmEvent } from '@/types';
-import { eventsToCsv } from './eventsCsv';
+import { eventsExportTable, eventsToCsv } from './eventsCsv';
 
 const ev = (over: Partial<ZmEvent>): ZmEvent => ({
   id: 1, monitor_id: 1, storage_id: 0, name: 'New Event', cause: 'Motion',
@@ -24,5 +24,12 @@ describe('eventsToCsv', () => {
       '1,New Event,No,Yes,Cam 1,parcel night,00:00:30,Default,1024',
       '2,"Quote ""me"", please",Yes,Yes,Cam 1,parcel night,00:00:30,Store 3,1024',
     ]);
+  });
+
+  it('heads the watch table Notes column with its label', () => {
+    const { columns } = eventsExportTable([ev({ notes: 'gate' })], ['id', 'notes'], {
+      monitorName: String, storageName: String,
+    });
+    expect(columns).toEqual([{ key: 'id', label: 'Id' }, { key: 'notes', label: 'Notes' }]);
   });
 });

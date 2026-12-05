@@ -182,7 +182,7 @@ export function useMonitorEvents(monitorId: number, enabled = true): MonitorEven
         monitorName: () => monitorName,
         storageName: (id) => String(id),
       });
-      downloadRows(table.rows, table.columns, format, `zm-events-${exportStamp()}`);
+      downloadRows(table.rows, table.columns, format, `zm-events-${exportStamp()}`, 'Events');
     },
   };
 }

@@ -109,6 +109,12 @@ describe('exportRows', () => {
     expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
   });
 
+  it('names the SQL table apart from the file when asked', async () => {
+    const { blob, fileName } = exportRows(rows, columns, 'sql', 'zm-events-2026', 'Events');
+    expect(fileName).toBe('zm-events-2026.sql');
+    expect(await blob.text()).toMatch(/^INSERT INTO `Events` \(/);
+  });
+
   it('json has no BOM, so it parses as is', async () => {
     const { blob } = exportRows(rows, columns, 'json', 'events');
     expect(JSON.parse(await blob.text()).data).toHaveLength(2);

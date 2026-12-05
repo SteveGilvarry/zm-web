@@ -225,6 +225,11 @@ describe('ClassicLogsPage — extra paths', () => {
     expect(createObjectURL).toHaveBeenCalledOnce();
     expect(click).toHaveBeenCalledOnce();
     expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/^zm-logs-.*\.json$/);
+    // The table's own columns in legacy order, cells as drawn: level code, not the name.
+    const json = JSON.parse(await (createObjectURL.mock.calls[0] as unknown as [Blob])[0].text());
+    expect(json.header[0]).toEqual(['Date/Time', 'Component', 'PID', 'Level', 'Message', 'File', 'Line']);
+    expect(json.data[0]).toMatchObject({ Component: 'zmc_m1', Level: 'ERR', Message: 'Failed to capture image', Line: 333 });
+    expect(json.data[0]['Date/Time']).not.toBe('1780000000');
   });
 
   it('disables the export menu when the page is empty', async () => {
