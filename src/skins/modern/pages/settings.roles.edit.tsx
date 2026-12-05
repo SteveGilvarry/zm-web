@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Info, Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 
 import { AppShell } from '@/skins/AppShell';
 import { Button } from '@/components/common/Button';
@@ -9,6 +9,7 @@ import { Select } from '@/components/common/Select';
 import { TextField } from '@/components/common/TextField';
 import { Textarea } from '@/components/common/Textarea';
 import { RequirePerm } from '@/features/auth/RequirePerm';
+import { PermissionMatrix } from '@/features/users/PermissionMatrix';
 import { useRoleEditorPage } from '@/features/roles/useRoleEditorPage';
 import { permLevelLabel, rolePermLabel } from '@/features/roles/roleFields';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
@@ -19,7 +20,8 @@ const SECTION_TITLE = 'text-xs font-medium text-fg-dim';
 
 /**
  * Settings → Roles → one role, modern skin: name and description, the
- * eight levels in a grid of selects, and the users that hold it.
+ * eight levels in a grid of selects, the per-group and per-monitor
+ * overrides as two compact radio tables, and the users that hold it.
  */
 export default function SettingsRoleEditorPage({ roleId }: PagePropsMap['settings.roles.edit']) {
   const { t } = useTranslation();
@@ -77,11 +79,9 @@ export default function SettingsRoleEditorPage({ roleId }: PagePropsMap['setting
                     </Select>
                   ))}
                 </div>
-                <p className="flex items-start gap-2 text-xs text-fg-dim">
-                  <Info size={13} className="mt-0.5 shrink-0" aria-hidden />
-                  {t('Per-group and per-monitor permissions for a role are not available: the API does not serve them yet.')}
-                </p>
               </section>
+
+              <RolePermissionTables perms={e.perms} />
 
               {!e.isNew && (
                 <section className={SECTION}>
@@ -121,5 +121,69 @@ export default function SettingsRoleEditorPage({ roleId }: PagePropsMap['setting
         </RequirePerm>
       </main>
     </AppShell>
+  );
+}
+
+type Perms = ReturnType<typeof useRoleEditorPage>['perms'];
+
+/** Groups Permissions (only for a user who can edit groups) and Monitor Permissions. */
+function RolePermissionTables({ perms: p }: { perms: Perms }) {
+  const { t } = useTranslation();
+  const notice = p.isLoading ? t('Loading…') : p.isError ? t('Could not load permissions.') : null;
+  // PermissionMatrix names each row's radio set after its key; prefix them so
+  // group 4 and monitor 4 are not one radio group.
+  const groupRows = p.groupRows.map((g) => ({
+    key: `group-${g.id}`,
+    label: g.name,
+    sublabel: g.monitorNames || undefined,
+    depth: g.depth,
+    value: g.value,
+    options: p.levels,
+  }));
+  const monitorRows = p.monitorRows.map((m) => ({
+    key: `monitor-${m.id}`,
+    label: m.name,
+    sublabel: `#${m.id}`,
+    value: m.value,
+    options: p.levels,
+  }));
+  return (
+    <>
+      {p.showGroups && (
+        <section className={SECTION} aria-label={t('Groups Permissions')}>
+          <h3 className={SECTION_TITLE}>{t('Groups Permissions')}</h3>
+          {notice ? (
+            <p className="text-sm text-fg-dim">{notice}</p>
+          ) : groupRows.length === 0 ? (
+            <p className="text-sm text-fg-dim">{t('No groups')}</p>
+          ) : (
+            <div className="max-h-96 overflow-auto rounded border border-border-subtle">
+              <PermissionMatrix
+                rows={groupRows}
+                rowHeader={t('Group')}
+                onChange={(key, level) => p.setGroupLevel(Number(key.slice('group-'.length)), level)}
+              />
+            </div>
+          )}
+        </section>
+      )}
+      <section className={SECTION} aria-label={t('Monitor Permissions')}>
+        <h3 className={SECTION_TITLE}>{t('Monitor Permissions')}</h3>
+        {notice ? (
+          <p className="text-sm text-fg-dim">{notice}</p>
+        ) : monitorRows.length === 0 ? (
+          <p className="text-sm text-fg-dim">{t('No monitors.')}</p>
+        ) : (
+          <div className="max-h-96 overflow-auto rounded border border-border-subtle">
+            <PermissionMatrix
+              rows={monitorRows}
+              rowHeader={t('Monitor')}
+              onChange={(key, level) => p.setMonitorLevel(Number(key.slice('monitor-'.length)), level)}
+            />
+          </div>
+        )}
+        <p className="text-xs text-fg-dim">{t('Inherit falls back to the group level, then to the role\'s Monitors level. Changes save with the role.')}</p>
+      </section>
+    </>
   );
 }

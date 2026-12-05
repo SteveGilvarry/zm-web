@@ -15,11 +15,126 @@ import { ClassicButton, ClassicTable, classicInput, classicLink, classicTd, clas
 const rowTh = 'w-1/3 px-2 py-1.5 text-start font-semibold text-sm border-t border-[#dee2e6] align-middle';
 const rowTd = 'px-2 py-1.5 border-t border-[#dee2e6]';
 
+type Editor = ReturnType<typeof useRoleEditorPage>;
+
+/** `html_radio(..., $inve, ...)`: inline Bootstrap form-checks, the label after the input. */
+function LevelRadios({ name, label, value, levels, disabled, onChange }: {
+  name: string;
+  label: string;
+  value: string;
+  levels: readonly string[];
+  disabled: boolean;
+  onChange: (level: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-x-3">
+      {levels.map((lv) => (
+        <div key={lv} className="inline-flex items-center">
+          <label htmlFor={`${name}${lv}`} className="inline-flex items-center gap-1">
+            <input
+              id={`${name}${lv}`}
+              type="radio"
+              name={name}
+              value={lv}
+              checked={value === lv}
+              disabled={disabled}
+              onChange={() => onChange(lv)}
+            />
+            {lv === 'Inherit' ? t('Inherit') : permLevelLabel(t, lv)}
+          </label>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** `role.php` `#GroupPermissions` and `#MonitorPermissions`. */
+function RolePermissionTables({ e }: { e: Editor }) {
+  const { t } = useTranslation();
+  const p = e.perms;
+  const maxDepth = p.groupRows.reduce((m, g) => Math.max(m, g.depth), 0);
+  const notice = p.isLoading ? t('Loading…') : p.isError ? t('Could not load permissions.') : null;
+  return (
+    <>
+      {p.showGroups && (
+        <fieldset className="border border-[#dee2e6] px-3 pb-3">
+          <legend className="px-1 text-base">{t('Groups Permissions')}</legend>
+          <ClassicTable>
+            <thead>
+              <tr>
+                <th className={classicTh} colSpan={maxDepth + 1}>{t('Name')}</th>
+                <th className={classicTh}>{t('Monitors')}</th>
+                <th className={classicTh}>{t('Permission')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {notice ? (
+                <tr><td colSpan={maxDepth + 3} className={clsx(classicTd, 'text-zinc-500')}>{notice}</td></tr>
+              ) : p.groupRows.map((g) => (
+                <tr key={g.id}>
+                  {Array.from({ length: g.depth }, (_, i) => <td key={i} className={classicTd}>&nbsp;</td>)}
+                  <td className={classicTd} colSpan={maxDepth - g.depth + 1}>{`${g.id} ${g.name}`}</td>
+                  <td className={classicTd}><small className="text-zinc-500">{g.monitorNames}</small></td>
+                  <td className={classicTd}>
+                    <LevelRadios
+                      name={`group_permission[${g.id}]`}
+                      label={`${g.id} ${g.name}`}
+                      value={g.value}
+                      levels={p.levels}
+                      disabled={p.isError}
+                      onChange={(lv) => p.setGroupLevel(g.id, lv)}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </ClassicTable>
+        </fieldset>
+      )}
+
+      <fieldset className="border border-[#dee2e6] px-3 pb-3">
+        <legend className="px-1 text-base">{t('Monitor Permissions')}</legend>
+        <ClassicTable>
+          <thead>
+            <tr>
+              <th className={classicTh}>{t('Id')}</th>
+              <th className={classicTh}>{t('Name')}</th>
+              <th className={classicTh}>{t('Permission')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {notice ? (
+              <tr><td colSpan={3} className={clsx(classicTd, 'text-zinc-500')}>{notice}</td></tr>
+            ) : p.monitorRows.map((m) => (
+              <tr key={m.id}>
+                <td className={classicTd}>{m.id}</td>
+                <td className={classicTd}>{m.name}</td>
+                <td className={classicTd}>
+                  <LevelRadios
+                    name={`monitor_permission[${m.id}]`}
+                    label={m.name}
+                    value={m.value}
+                    levels={p.levels}
+                    disabled={p.isError}
+                    onChange={(lv) => p.setMonitorLevel(m.id, lv)}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </ClassicTable>
+      </fieldset>
+    </>
+  );
+}
+
 /**
  * The role editor, classic skin (`role.php`): back / refresh, "Role - name",
- * Save / Cancel; Role Details beside Global Permissions; then the users
- * holding the role. The group and monitor permission tables are not here:
- * zm-api has no endpoint for a role's per-group or per-monitor levels.
+ * Save / Cancel; Role Details beside Global Permissions; Groups
+ * Permissions (only for a user who can edit groups) and Monitor
+ * Permissions, each row an Inherit / None / View / Edit radio set; then
+ * the users holding the role.
  */
 export default function ClassicRoleEditorPage({ roleId }: PagePropsMap['settings.roles.edit']) {
   const { t } = useTranslation();
@@ -123,6 +238,8 @@ export default function ClassicRoleEditorPage({ roleId }: PagePropsMap['settings
                   </table>
                 </fieldset>
               </div>
+
+              <RolePermissionTables e={e} />
 
               {!e.isNew && (
                 <fieldset className="border border-[#dee2e6] px-3 pb-3">
