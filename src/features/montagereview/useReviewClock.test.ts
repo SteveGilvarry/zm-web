@@ -235,3 +235,28 @@ describe('playbackRateFor / isFrameStepping', () => {
     expect(isFrameStepping(50)).toBe(true);
   });
 });
+
+describe('useReviewClock — display rate (legacy #fps)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('is null until a second of playback has been measured, then counts playhead updates per second', () => {
+    const { result } = renderHook(() => useReviewClock(START, END));
+    expect(result.current.displayRate).toBeNull();
+    act(() => result.current.play());
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(result.current.displayRate).toBeNull();
+    act(() => { vi.advanceTimersByTime(1_500); });
+    expect(result.current.displayRate).toBeCloseTo(10, 0);
+  });
+
+  it('keeps the last measured rate across a pause, as legacy leaves its line in place', () => {
+    const { result } = renderHook(() => useReviewClock(START, END));
+    act(() => result.current.play());
+    act(() => { vi.advanceTimersByTime(2_000); });
+    const rate = result.current.displayRate;
+    act(() => result.current.pause());
+    act(() => { vi.advanceTimersByTime(2_000); });
+    expect(result.current.displayRate).toBe(rate);
+  });
+});

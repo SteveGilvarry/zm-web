@@ -278,13 +278,13 @@ describe('MontageReviewPage (modern) — range controls', () => {
 
     await user.click(screen.getByRole('button', { name: 'Zoom in' }));
 
-    // Playhead sits at the range start, so zooming in keeps the start and
-    // pulls the end halfway back.
-    const halved = new Date(
-      WIDE_START.getTime() + (WIDE_END.getTime() - WIDE_START.getTime()) / 2,
-    );
+    // Legacy click_zoomin centres the halved window on the playhead, which
+    // sits at the range start.
+    const quarter = (WIDE_END.getTime() - WIDE_START.getTime()) / 4;
+    const from = new Date(WIDE_START.getTime() - quarter);
+    const to = new Date(WIDE_START.getTime() + quarter);
     expect(
-      await screen.findByText(`${fmt(WIDE_START)} – ${fmt(halved)}`),
+      await screen.findByText(`${fmt(from)} – ${fmt(to)}`),
     ).toBeInTheDocument();
   });
 
@@ -295,11 +295,12 @@ describe('MontageReviewPage (modern) — range controls', () => {
 
     await user.click(screen.getByRole('button', { name: 'Zoom out' }));
 
-    const doubled = new Date(
-      WIDE_START.getTime() + (WIDE_END.getTime() - WIDE_START.getTime()) * 2,
-    );
+    // Centred on the playhead (the range start), as legacy click_zoomout.
+    const span = WIDE_END.getTime() - WIDE_START.getTime();
+    const from = new Date(WIDE_START.getTime() - span);
+    const to = new Date(WIDE_START.getTime() + span);
     expect(
-      await screen.findByText(`${fmt(WIDE_START)} – ${fmt(doubled)}`),
+      await screen.findByText(`${fmt(from)} – ${fmt(to)}`),
     ).toBeInTheDocument();
   });
 
@@ -475,5 +476,40 @@ describe('MontageReviewPage (modern) — From / To', () => {
     // A month-wide window, one end edited: legacy keeps a day after it.
     fireEvent.change(from, { target: { value: '2026-08-10T00:00' } });
     await waitFor(() => expect(to.value).toBe('2026-08-11T00:00'));
+  });
+});
+
+describe('MontageReviewPage (modern) — Events link and fps line', () => {
+  it('links to the events list for the reviewed window and the selected monitors (#8248)', async () => {
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/montagereview${WIDE_RANGE}`);
+    await findChips();
+
+    const link = await screen.findByRole('link', { name: 'Events in this window' });
+    const url = new URL(link.getAttribute('href')!, 'http://x');
+    expect(url.pathname).toBe('/events');
+    expect(url.searchParams.get('start')).toBe('2026-08-01T00:00:00');
+    expect(url.searchParams.get('end')).toBe('2026-09-01T00:00:00');
+
+    await user.click(link);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/events'));
+    expect(router.state.location.search).toMatchObject({
+      monitor_id: [1, 2], start: '2026-08-01T00:00:00', end: '2026-09-01T00:00:00',
+    });
+  });
+
+  it('drops the Events link in Live mode', async () => {
+    const user = userEvent.setup();
+    renderRoute('/montagereview');
+    await findChips();
+    expect(await screen.findByRole('link', { name: 'Events in this window' })).toBeInTheDocument();
+    await user.click(within(rangeGroup()).getByRole('button', { name: 'Live' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Events in this window' })).not.toBeInTheDocument());
+  });
+
+  it('prints legacy\'s fps line under the wall', async () => {
+    renderRoute('/montagereview');
+    await findChips();
+    expect(await screen.findByTestId('review-fps')).toHaveTextContent('evaluating fps');
   });
 });

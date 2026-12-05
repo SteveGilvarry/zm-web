@@ -20,9 +20,10 @@ import { useMonitorFilterRowStore } from '@/stores/monitorFilterRow';
 import type { UserClaims } from '@/types';
 
 let mockSearch: Record<string, unknown> = {};
+const navigateSpy = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', () => ({
   useSearch: () => mockSearch,
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigateSpy,
   useRouter: () => ({ buildLocation: ({ to }: { to: string }) => ({ href: to }) }),
   Link: ({ children, to, params, ...rest }: {
     children: React.ReactNode; to?: string; params?: Record<string, string>; [k: string]: unknown;
@@ -659,5 +660,59 @@ describe('ClassicMontageReviewPage — Fit', () => {
 
     await waitFor(() => expect(eventRequests.some((q) => q.get('page_size') === '1' && q.get('direction') === 'desc')).toBe(true));
     expect(eventRequests.some((q) => q.get('page_size') === '1' && q.get('direction') === 'asc')).toBe(true);
+  });
+});
+
+describe('ClassicMontageReviewPage — Events, All Events from live, fps', () => {
+  afterEach(() => navigateSpy.mockReset());
+
+  it('Events opens the events list for the reviewed window and the monitors on screen (#8248)', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    await screen.findByTestId('review-classic-grid');
+    const bar = screen.getByRole('toolbar', { name: 'Review range' });
+    const start = (screen.getByLabelText('Date Time >=') as HTMLInputElement).value;
+    const end = (screen.getByLabelText('Date Time <=') as HTMLInputElement).value;
+
+    await user.click(within(bar).getByRole('button', { name: 'Events' }));
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: '/events',
+      search: { monitor_id: [1, 2, 3], start, end },
+    });
+  });
+
+  it('All Events stays clickable while live and returns to history', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    const bar = await screen.findByRole('toolbar', { name: 'Review range' });
+    await user.click(within(bar).getByRole('button', { name: 'Live' }));
+    await screen.findByTestId('live-1');
+    // Legacy hides Events in live view.
+    expect(within(bar).queryByRole('button', { name: 'Events' })).toBeNull();
+
+    const all = within(bar).getByRole('button', { name: 'All Events' });
+    expect(all).toBeEnabled();
+    await user.click(all);
+
+    expect(await screen.findByTestId('review-timeline')).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: 'Live' })).toBeInTheDocument();
+    await waitFor(() => expect(eventRequests.some((q) => q.get('page_size') === '1')).toBe(true));
+  });
+
+  it('prints legacy\'s fps line under the wall', async () => {
+    stub();
+    await mount();
+    await screen.findByTestId('review-classic-grid');
+    expect(screen.getByTestId('review-fps')).toHaveTextContent('evaluating fps');
+  });
+
+  it('the Monitor select reads All when nothing is picked, as legacy\'s placeholder does', async () => {
+    stub();
+    await mount();
+    await screen.findByTestId('review-classic-grid');
+    expect(screen.getByRole('combobox', { name: 'Monitor' })).toHaveAttribute('placeholder', 'All');
   });
 });

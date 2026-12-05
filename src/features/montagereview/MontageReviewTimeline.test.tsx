@@ -560,4 +560,24 @@ describe('MontageReviewTimeline — legacy fidelity', () => {
     expect(screen.queryByTestId('review-timeline-max')).toBeNull();
     expect(screen.getByTestId('review-timeline-playhead-label').className).toContain('-translate-x-full');
   });
+  it('classic labels the edges and the playhead as legacy secs2dbstr does: yyyy-MM-dd HH:mm:ss', () => {
+    stubEvents([]);
+    const start = new Date(2026, 11, 6, 1, 2, 52);
+    const end = new Date(2026, 11, 6, 2, 2, 52);
+    const at = new Date(2026, 11, 6, 1, 32, 7);
+    renderWithProviders(
+      <MontageReviewTimeline
+        variant="classic"
+        collapsible={false}
+        monitors={[monitor(1, 'Front Door')]}
+        rangeStart={start}
+        rangeEnd={end}
+        currentTime={at}
+        onSeek={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('review-timeline-min')).toHaveTextContent('2026-12-06 01:02:52');
+    expect(screen.getByTestId('review-timeline-max')).toHaveTextContent('2026-12-06 02:02:52');
+    expect(screen.getByTestId('review-timeline-playhead-label')).toHaveTextContent('2026-12-06 01:32:07');
+  });
 });

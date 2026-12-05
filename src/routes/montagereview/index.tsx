@@ -46,7 +46,7 @@ export const Route = createFileRoute('/montagereview/')({
     // `z<id>` is one key per monitor, so it cannot be spelled out.
     for (const [key, value] of Object.entries(search)) {
       if (!/^z\d+$/.test(key)) continue;
-      const v = toStr(typeof value === 'number' ? String(value) : value);
+      const v = toStr(value);
       if (v) out[key] = v;
     }
     return out;
@@ -57,6 +57,11 @@ function toInt(v: unknown): number | undefined {
   const n = Number(v);
   return v != null && v !== '' && Number.isInteger(n) && n > 0 ? n : undefined;
 }
+/**
+ * The router JSON-parses search values, so a legacy `&speed=2&fit=0` arrives
+ * as numbers. They are kept as the strings the page reads.
+ */
 function toStr(v: unknown): string | undefined {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : undefined;
   return typeof v === 'string' && v !== '' ? v : undefined;
 }

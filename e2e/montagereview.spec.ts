@@ -73,6 +73,57 @@ test.describe('Montage Review', () => {
     });
   }
 
+  for (const skin of SKINS) {
+    test(`${skin}: review Events button lists the window's events @route:montagereview`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, '/montagereview', skin);
+      await expect(visibleText(page, 'e2e-Front Door')).toBeVisible();
+      await page.getByRole('button', { name: RANGE_24H[skin] }).click();
+
+      // Classic is legacy's button; modern a link. Both carry the window.
+      const control = skin === 'classic'
+        ? page.getByRole('toolbar', { name: 'Review range' }).getByRole('button', { name: 'Events', exact: true })
+        : page.getByRole('link', { name: 'Events in this window' });
+      await expect(control).toBeVisible();
+      const startBox = skin === 'classic' ? await page.getByLabel('Date Time >=').inputValue() : null;
+      const href = skin === 'modern' ? await control.getAttribute('href') : null;
+      const expectedStart = startBox ?? new URL(href ?? '', page.url()).searchParams.get('start') ?? '';
+      expect(expectedStart).not.toBe('');
+
+      // The list's own query, bounded at the window start. With one monitor
+      // it is GET /events; with several it goes through POST /filters/preview.
+      // The review page's track queries look back a day further, so they
+      // cannot match.
+      const near = (v: unknown) =>
+        typeof v === 'string' && Math.abs(Date.parse(v) - Date.parse(expectedStart)) < 1000;
+      type Rule = { field?: string; value?: unknown; rules?: Rule[] };
+      const startRule = (r: Rule): boolean =>
+        (r.field === 'start_time' && near(r.value)) || (r.rules ?? []).some(startRule);
+      const listed = page.waitForResponse((r) => {
+        const u = new URL(r.url());
+        const method = r.request().method();
+        if (u.pathname === '/api/v3/events' && method === 'GET') {
+          return near(u.searchParams.get('start_time')) && u.searchParams.get('page_size') !== '1';
+        }
+        if (u.pathname === '/api/v3/filters/preview' && method === 'POST') {
+          return startRule((r.request().postDataJSON() as { where: Rule }).where);
+        }
+        return false;
+      }, { timeout: 20_000 });
+      await control.click();
+
+      await expect.poll(() => new URL(page.url()).pathname).toBe('/events');
+      const target = new URL(page.url()).searchParams;
+      expect(target.get('start')).toBe(expectedStart);
+      expect(target.get('end')).toBeTruthy();
+      for (const id of SEED.monitors.all) {
+        expect(target.get('monitor_id') ?? '').toContain(String(id));
+      }
+      expect((await listed).ok()).toBe(true);
+    });
+  }
+
   test('classic review filter has one Monitor select @route:montagereview', async ({
     loggedInPage: page,
   }) => {

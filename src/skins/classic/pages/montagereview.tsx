@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, ChevronUp, Clock, Filter, FilterX, History } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
@@ -100,6 +101,7 @@ export default function ClassicMontageReviewPage() {
   // Legacy's page loads into motion at the cookie speed; the Speed slider at
   // 0 is the only pause.
   const page = useMontageReviewPage({ autoplay: true });
+  const navigate = useNavigate();
   const notesOptions = useReviewNotesOptions();
   // The filter row polls `/monitor-status` itself, and only while one of
   // its runtime statuses is picked; handing it a page-wide poll kept the
@@ -318,10 +320,8 @@ export default function ClassicMontageReviewPage() {
             {presetBtn('24h', t('24 Hour'))}
             {presetBtn('8h', t('8 Hour'))}
             {presetBtn('1h', t('1 Hour'))}
-            <ClassicButton
-              onClick={page.fitToEvents}
-              disabled={isLive || page.isFittingEvents || page.selectedMonitors.length === 0}
-            >
+            {/* Legacy keeps All Events live too: it goes back to history. */}
+            <ClassicButton onClick={() => page.setPreset('all')} disabled={page.isFittingEvents}>
               {t('All Events')}
             </ClassicButton>
             <ClassicButton onClick={page.toggleLive}>
@@ -335,6 +335,13 @@ export default function ClassicMontageReviewPage() {
               {page.fit ? t('Scale') : t('Fit')}
             </ClassicButton>
             {!isLive && <ClassicButton onClick={() => page.pan(0.5)}>{t('Pan')} &gt;</ClassicButton>}
+            {/* Legacy `#eventsButton` (`click_events`, #8248): the events list
+                for this window and these monitors, history only. */}
+            {page.eventsSearch && (
+              <ClassicButton onClick={() => void navigate({ to: '/events', search: page.eventsSearch ?? {} })}>
+                {t('Events')}
+              </ClassicButton>
+            )}
             {/* Legacy shows Download Video in history with monitors on screen (montagereview.php:426). */}
             {!isLive && page.selectedMonitors.length > 0 && (
               <ReviewDownloadVideo
@@ -433,6 +440,12 @@ export default function ClassicMontageReviewPage() {
               })}
             </div>
           </RequirePerm>
+          {/* Legacy `<p id="fps">` under the wall (`montagereview.php:477`). */}
+          <p id="fps" className="mt-1 text-sm" data-testid="review-fps">
+            {clock.displayRate == null
+              ? t('evaluating fps')
+              : t('Display refresh rate is {{rate}} per second', { rate: clock.displayRate.toFixed(1) })}
+          </p>
         </QueryState>
       </ClassicPage>
     </AppShell>
