@@ -48,4 +48,11 @@ describe('eventsToCsv', () => {
     const raw = eventsExportTable([ev({})], ['time', 'disk_space'], lookups);
     expect(raw.rows).toEqual([{ time: '2026-06-02T10:54:35Z', disk_space: 1024 }]);
   });
+
+  it('writes the duration with the skin formatter when one is given', () => {
+    const lookups = { monitorName: () => 'M', storageName: () => 'S' };
+    expect(eventsExportTable([ev({ length: 350 })], ['duration'], lookups).rows).toEqual([{ duration: '00:05:50' }]);
+    expect(eventsExportTable([ev({ length: 350 })], ['duration'], { ...lookups, formatDuration: () => '5:50' }).rows)
+      .toEqual([{ duration: '5:50' }]);
+  });
 });

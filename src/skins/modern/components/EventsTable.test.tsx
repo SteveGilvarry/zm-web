@@ -129,3 +129,48 @@ describe('modern EventsTable', () => {
     expect(screen.queryByRole('button', { name: 'Sort by Storage' })).toBeNull();
   });
 });
+
+describe('EventsTable: double-click opens', () => {
+  function renderRows(onToggleSelected = vi.fn(), onOpenEvent = vi.fn()) {
+    render(
+      <EventsTable
+        events={[makeEvent({ id: 9 })]}
+        monitorName={() => 'Front'}
+        token={undefined}
+        selectedIds={new Set()}
+        onToggleSelected={onToggleSelected}
+        onToggleAll={vi.fn()}
+        showThumbnail={false}
+        sortField="start_time"
+        sortDir="desc"
+        onSort={vi.fn()}
+        onOpenEvent={onOpenEvent}
+      />,
+    );
+    return { onToggleSelected, onOpenEvent, row: screen.getAllByRole('row')[1] };
+  }
+
+  it('opens the event and selects the row once, not twice', async () => {
+    const user = userEvent.setup();
+    const { onToggleSelected, onOpenEvent, row } = renderRows();
+    await user.dblClick(within(row).getByText('Front'));
+    expect(onOpenEvent).toHaveBeenCalledWith(9);
+    expect(onToggleSelected).toHaveBeenCalledTimes(1);
+  });
+
+  it('still selects on a single click', async () => {
+    const user = userEvent.setup();
+    const { onToggleSelected, onOpenEvent, row } = renderRows();
+    await user.click(within(row).getByText('Front'));
+    expect(onToggleSelected).toHaveBeenCalledWith(9);
+    expect(onOpenEvent).not.toHaveBeenCalled();
+  });
+
+  it('leaves a double-click on a link or a checkbox to that control', async () => {
+    const user = userEvent.setup();
+    const { onOpenEvent } = renderRows();
+    await user.dblClick(screen.getByRole('link', { name: /Event-0001/ }));
+    await user.dblClick(screen.getByRole('checkbox', { name: 'Select event 9' }));
+    expect(onOpenEvent).not.toHaveBeenCalled();
+  });
+});

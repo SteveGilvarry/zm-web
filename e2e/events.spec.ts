@@ -268,5 +268,48 @@ test.describe('Events list', () => {
       await expect(eventLink(page, SEED.events.last).first()).toBeVisible();
       await expect(eventLink(page, SEED.events.open)).toHaveCount(0);
     });
+
+    test(`${skin}: events strip remembers the monitor across visits @route:events.list`, async ({
+      loggedInPage: page,
+    }) => {
+      // Each test has its own browser context, so what this one remembers
+      // cannot reach another; the pick below is the only thing stored.
+      await openAllEvents(page, skin);
+      const picked = eventsList(page, (q) => q.has('monitor_id'));
+      await UI[skin].pickMonitor(page, SEED.monitors.names[SEED.monitors.driveway]);
+      await picked;
+
+      // Leave (for a page that lists no events), then come back to a bare /events.
+      await gotoSkin(page, '/groups', skin);
+      const lists: URL[] = [];
+      page.on('request', (r) => {
+        const url = new URL(r.url());
+        if (url.pathname === '/api/v3/events' || url.pathname === '/api/v3/filters/preview') lists.push(url);
+      });
+      const restored = eventsList(page, (q) => q.has('monitor_id'));
+      await gotoSkin(page, '/events', skin);
+      await restored;
+      await expect(page).toHaveURL(new RegExp(`monitor_id=${SEED.monitors.driveway}`));
+      // One list request, already narrowed: not a bare one first.
+      await page.waitForTimeout(1_500);
+      expect(lists.map((u) => `${u.pathname}?monitor_id=${u.searchParams.get('monitor_id')}`))
+        .toEqual([`/api/v3/events?monitor_id=${SEED.monitors.driveway}`]);
+
+      // A link that names a monitor shows that monitor, not the remembered one.
+      const linked = eventsList(page, (q) => q.has('monitor_id'));
+      await gotoSkin(page, `/events?monitor_id=${SEED.monitors.garage}`, skin);
+      expect(new URL((await linked).url()).searchParams.get('monitor_id')).toBe(String(SEED.monitors.garage));
+      await expect(page).toHaveURL(new RegExp(`monitor_id=${SEED.monitors.garage}`));
+    });
+
+    test(`${skin}: double-clicking a row opens the event @route:events.list`, async ({
+      loggedInPage: page,
+    }) => {
+      await openAllEvents(page, skin);
+      const row = page.locator('tbody tr', { has: eventLink(page, SEED.events.last) }).first();
+      // A cell with no link or control in it: those keep their own clicks.
+      await row.locator('td').filter({ hasNot: page.locator('a, button, input') }).first().dblclick();
+      await expect.poll(() => new URL(page.url()).pathname).toBe(`/events/${SEED.events.last}`);
+    });
   }
 });

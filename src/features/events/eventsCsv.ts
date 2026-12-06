@@ -16,6 +16,7 @@ export interface EventsCsvLookups {
 export interface EventsExportCells {
   formatTime?: (iso: string) => string;
   formatSize?: (bytes: number) => string;
+  formatDuration?: (seconds: number | string | null | undefined) => string;
 }
 
 /** One cell of the legacy bootstrap-table CSV export, by column key. */
@@ -33,7 +34,7 @@ export function eventCsvField(
     case 'tags': return (e.tags ?? []).map((t) => t.name).join(' ');
     case 'time': return time(e.start_date_time);
     case 'end': return time(e.end_date_time);
-    case 'duration': return formatDurationHms(e.length);
+    case 'duration': return (lookups.formatDuration ?? formatDurationHms)(e.length);
     case 'frames': return e.frames ?? 0;
     case 'alarm_frames': return e.alarm_frames ?? 0;
     case 'tot_score': return e.tot_score ?? 0;
