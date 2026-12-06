@@ -428,7 +428,8 @@ describe('modern Watch page', () => {
 
     await findWatch('Front Door');
     const force = await screen.findByRole('button', { name: 'Force Alarm' });
-    await waitFor(() => expect(bodies).toEqual([{ action: 'status' }]));
+    // Nothing is PATCHed to read the alarm state.
+    expect(bodies).toEqual([]);
 
     await user.click(force);
     expect(confirm).toHaveBeenCalledWith(
@@ -456,9 +457,8 @@ describe('modern Watch page', () => {
     renderRoute('/monitors/1');
 
     await findWatch('Front Door');
-    await waitFor(() => expect(bodies).toEqual([{ action: 'status' }]));
-    await user.click(screen.getByRole('button', { name: 'Force Alarm' }));
-    expect(bodies).toEqual([{ action: 'status' }]);
+    await user.click(await screen.findByRole('button', { name: 'Force Alarm' }));
+    expect(bodies).toEqual([]);
   });
 
   it('reports an alarm command that the backend rejects', async () => {
@@ -1213,6 +1213,20 @@ describe('modern Watch page: monitor filter and pick list (watch rows 1 and 43)'
     await waitFor(() => expect(within(list).getAllByRole('link').map((a) => a.textContent)).toEqual(['Front Door', 'Driveway', 'Back Yard']));
     expect(within(list).getByRole('link', { name: 'Front Door' })).toHaveAttribute('aria-current', 'page');
     expect(within(list).getByRole('link', { name: 'Back Yard' })).toHaveAttribute('href', '/monitors/3');
+  });
+
+  it('stops a running cycle when the operator picks a monitor from the list', async () => {
+    // Legacy: a click on a monitor in the cycle list stops the rotation.
+    const user = userEvent.setup();
+    const { router } = renderRoute('/monitors/1?cycle=true');
+    await findWatch('Front Door');
+    expect(await screen.findByRole('button', { name: 'Pause Cycle' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Filters/ }));
+    const list = await screen.findByRole('list', { name: 'Monitors' });
+    await user.click(await within(list).findByRole('link', { name: 'Back Yard' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/monitors/3'));
+    expect(await screen.findByRole('button', { name: 'Play Cycle' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pause Cycle' })).toBeNull();
   });
 
   it('narrows the pick list, prev and next, and the arrow keys to the filtered monitors', async () => {

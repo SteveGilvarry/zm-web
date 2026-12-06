@@ -796,9 +796,60 @@ Still open from the re-measure and waves 4 to 6:
 - zm-api ignores `null` for `manufacturer_id` and `model_id` in a monitor PATCH, so a monitor cannot be set back to Unknown (no ticket yet).
 - zm-api's `/monitor-status/{id}` answers `analysing: true` for a monitor whose row says Analysing None (no ticket yet). The watch page reads the monitor row.
 - The modern scan wizard offers "Add camera" but not "Edit first".
-- The sidebar's collapse chevron shows inside the phone-width drawer.
+- The sidebar's collapse chevron shows inside the phone-width drawer (fixed in #126).
 
 Fixtures added on the box, removed when R2 exits: monitor 77 `zz-r2-website`, monitor action 1 on monitor 72, user 9 `zz_r2_noevents`, manufacturer 26 and model 29 (linked to monitor 73).
+
+### 2026-12-06: independent re-measure at 06ec058 (R2 exit)
+
+Seven measurers who built none of it scored the deployed build beside ZoneMinder 1.39.59 in Chrome, one area each. Each re-scored every row a pull request (#81 to #123) claimed, confirmed every unclaimed row under 1, and re-checked a sample of rows at 1 in both skins for regressions (16 to 40 rows per area). They wrote nothing to real data; saves and deletes were stopped in the browser and their request bodies recorded. Reports: `legacy-requirements/review-2026-12-06/` (local), each with an "R2 exit re-measure" section.
+
+| Area | Classic | Modern | Scored rows | Against the builders' sums (classic / modern) | Untestable |
+|---|---|---|---|---|---|
+| Console | 89.9 (66.5) | 90.5 (67) | 74 | -1 / -1 | 8.0% |
+| Watch | 96.8 (61) | 95.2 (60) | 63 | 0 / -1 | 6.4% |
+| Events list + Filter + Timeline | 89.9 (89) | 90.4 (89.5) | 99 | 0 / -2 | 3.7% |
+| Event view + Frames + Stats | 91.8 (90) | 94.9 (93) | 98 | 0 / 0 | 8.4% |
+| Montage + Cycle + Review | 92.9 (71.5) | 92.2 (71) | 77 | +0.5 / +1 | 2.4% |
+| Monitor editor + Zones + Groups | 88.2 (182.5) | 95.2 (197) | 207 | -0.5 / 0 | 0% |
+| Options + admin | 88.0 (113.5) | 95.0 (122.5) | 129 | -0.5 / 0 | 4.6% |
+
+Row-weighted over 747 scored rows: classic 674 / 747 = 90.2; modern 700 / 747 = 93.7. **Every area clears 85 in both skins, and every area is under the 10% untestable cap.** The lowest are classic options (88.0) and classic monitor editor (88.2), so every area is also above the planned 87.
+
+Where the measurers scored differently from the builders:
+
+- Console H4 modern, 1 to 0.5: the sidebar follows the operator's menu for hiding and renaming, but order only applies inside its three groups.
+- Console T20 classic, 1 to 0.5: classic asks before a Restart; legacy does not.
+- Console T2 classic, 1 to 0.5: Scan Network opens an ONVIF modal where legacy goes to its scan page (table, Add and Edit per row, Import CSV).
+- Console C5 modern, 1 to 0.5 (a regression from #119): the Monitors table links a monitor that has no stream.
+- Watch 43 modern, 1 to 0.5: a pick from the monitor list did not stop a running cycle.
+- Events B5, B6, B7 modern, 1 to 0.5 each: the bulk Edit, Export and Download dialogs open inside the bulk bar and hang below the window. Older than R2; the first pass missed it.
+- Events F27 modern, 1 to 0.5: Export Matches drops every term when one is server-side only, and offers all events. Older than R2.
+- Montage R33 classic, 1 to 0.5: the Events button carries the window only after a monitor is picked.
+- Montage M24, 0 to 1 in both skins: with the timeout faked in the browser's copy of the config, both skins stop the streams and ask "Are you still watching?". Not seen with the option really set, and legacy's prompt was not seen.
+- Monitor 201 classic, 1 to 0.5: the Events button works but is grey and in the wrong place.
+- Options L3 and P1 classic, 1 to 0.5 each: Back stayed live on a direct load of the Log and Reports pages. Options O10 classic, 0.5 to 1: the privacy page has legacy's select.
+
+Rows that had only a unit test behind them now hold in a browser: watch 60 in modern (a user without Events permission) and monitor 144 in modern (clone).
+
+Still unscored: watch 71 (the viewing timeout on the watch page) needs the option set on the box, and a real Restart has not been sent to the box.
+
+Fixes after the re-measure (not yet re-scored):
+
+- #126: the sidebar's collapse chevron no longer shows in the phone-width drawer.
+- #127: classic Back on the Log and Reports pages (L3, P1).
+- #128: a pick from the modern monitor list stops the cycle (watch 43).
+- In progress: the modern bulk dialogs and Export Matches (B5 to B7, F27); console C5, the classic Restart confirm (T20), Clone and Delete shown enabled to a view-only user on modern Monitors, group links that drop the group, alarm state read with a PATCH; montage R33, monitor 201, the frames list order and its export time, the classic alarm bell's names, the modern Storage Server cell.
+
+Defects the measurers saw that no row covers and that are not in a fix yet:
+
+- Clone drops the camera password in both skins, because zm-api never returns passwords. A cloned monitor cannot reach a camera that needs one (needs zm-api).
+- WebSite monitors: both skins show stream controls (protocol choice, Force Alarm, a zones thumbnail), and the modern console wall tries to stream one.
+- The modern monitor counter on watch reads `6/6` on a monitor outside the cycle list.
+- Montage Review: All Events pressed within about 1.5 seconds of Live shows the last 30 days for a few seconds before the full range loads.
+- Classic Montage Review reads a refresh rate just after load where legacy says "evaluating fps", and keeps `fit=0` from a legacy URL on the next visit.
+- A view-only session went back to the login page about 30 minutes after login. Cause not found.
+- Event 45085, used by the earlier passes, no longer exists on the box.
 
 ## 13. Release plan for 1.0 (2026-12-05)
 

@@ -483,18 +483,13 @@ describe('ClassicConsolePage — Name cell', () => {
 
     const groups = await screen.findByTestId('console-groups-1');
     expect(groups).toHaveTextContent('Outside > Front Yard');
-    // Legacy links each segment to `?view=montagereview&GroupId=`. The route
-    // takes no group, so the link opens Montage Review and hands it the group
-    // through the shared monitor filter.
-    expect(within(groups).getByRole('link', { name: 'Outside' })).toHaveAttribute('href', '/montagereview');
+    // Legacy links each segment to `?view=montagereview&GroupId=`: the group
+    // rides in the URL, so a copied link or a new tab keeps it.
+    expect(within(groups).getByRole('link', { name: 'Outside' })).toHaveAttribute('href', '/montagereview?group=2');
     const child = within(groups).getByRole('link', { name: 'Front Yard' });
-    expect(child).toHaveAttribute('href', '/montagereview');
+    expect(child).toHaveAttribute('href', '/montagereview?group=3');
     // A monitor in no group gets no second line.
     expect(screen.queryByTestId('console-groups-2')).toBeNull();
-
-    child.addEventListener('click', (e) => e.preventDefault());
-    await userEvent.setup().click(child);
-    expect(useMonitorFilterStore.getState().groupIds).toEqual([3]);
   });
 
   it('suffixes a soft-deleted monitor and drops its links', async () => {
@@ -630,9 +625,10 @@ describe('ClassicConsolePage — verbs', () => {
     }
   });
 
-  it('restarts the selected monitors\' capture daemons after confirming', async () => {
+  it('restarts the selected monitors\' capture daemons straight away, as legacy does', async () => {
     const user = userEvent.setup();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    // console.js `restartMonitor` submits the form with no confirm.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     try {
       stub();
       // zm-api names each daemon by its command line.
@@ -659,27 +655,12 @@ describe('ClassicConsolePage — verbs', () => {
       expect(restart).toBeEnabled();
       await user.click(restart);
 
-      expect(confirm).toHaveBeenCalledWith('Restart capture on Front Door, Driveway?');
+      expect(confirm).not.toHaveBeenCalled();
       await waitFor(() => expect(calls).toHaveLength(2));
       expect(calls.map((c) => c.path).sort()).toEqual([
         '/api/v3/daemons/zmc%20-m%201/restart',
         '/api/v3/daemons/zmc%20-m%202/restart',
       ]);
-    } finally {
-      confirm.mockRestore();
-    }
-  });
-
-  it('restarts nothing when the confirm is dismissed', async () => {
-    const user = userEvent.setup();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    try {
-      stub();
-      await mountAndSettle();
-      await user.click(screen.getByRole('checkbox', { name: 'Select Front Door' }));
-      await user.click(screen.getByRole('button', { name: 'Restart' }));
-      expect(confirm).toHaveBeenCalledWith('Restart capture on Front Door?');
-      expect(calls).toEqual([]);
     } finally {
       confirm.mockRestore();
     }

@@ -10,6 +10,8 @@ import { setupServer } from 'msw/node';
 import { renderWithProviders } from '@/test/render';
 import { useAuthStore } from '@/stores/auth';
 
+let canGoBack = true;
+vi.mock('@/features/nav/useCanGoBack', () => ({ useCanGoBack: () => canGoBack }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     children, to, params, ...rest
@@ -66,7 +68,24 @@ function stub() {
   );
 }
 
-describe('ReportsListPage — classic skin', () => {
+describe('ReportsListPage — classic skin', () => {  it('greys Back on a direct load, as legacy does with no referrer', async () => {
+    canGoBack = false;
+    stub();
+    try {
+      await mount();
+      expect(await screen.findByRole('button', { name: 'Back' })).toBeDisabled();
+    } finally {
+      canGoBack = true;
+    }
+  });
+
+  it('keeps Back live when there is a page of ours behind this one', async () => {
+    stub();
+    await mount();
+    expect(await screen.findByRole('button', { name: 'Back' })).toBeEnabled();
+  });
+
+
   it('renders the legacy table with names linked to the detail page', async () => {
     stub();
     await mount();

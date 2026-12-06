@@ -60,6 +60,12 @@ function rangeGroup(): HTMLElement {
 }
 
 describe('MontageReviewPage (modern) — rendering', () => {
+  it('applies ?group= to the shared monitor filter (legacy `GroupId=`)', async () => {
+    renderRoute('/montagereview?group=1');
+    await findChips();
+    await waitFor(() => expect(useMonitorFilterStore.getState().groupIds).toEqual([1]));
+  });
+
   it('selects every capturing monitor and draws a track each', async () => {
     renderRoute('/montagereview');
 

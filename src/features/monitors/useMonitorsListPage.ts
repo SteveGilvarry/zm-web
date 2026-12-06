@@ -99,10 +99,10 @@ export interface MonitorsListPageState {
   summaryFor: (id: number) => EventSummary;
   /** Group ancestry lines under a monitor's name; empty without Groups permission. */
   groupPathsFor: (id: number) => GroupPath[];
-  /** Opens a group in Montage Review: the shared filter takes the group (legacy `GroupId`). */
-  reviewGroup: (groupId: number) => void;
   /** Counts link to the events list only for a grant that can view events. */
   canViewEvents: boolean;
+  /** The grant can open live streams: one input to whether a name links to the watch page (`streamAvailable`). */
+  canViewStream: boolean;
   /** Period totals over every matching monitor, all pages. */
   totals: PeriodTotals;
   /** Bandwidth and fps summed over every matching monitor. */
@@ -114,7 +114,7 @@ export interface MonitorsListPageState {
   /** Zones over every matching monitor. */
   zoneTotal: number;
 
-  /* Selection: legacy's checkbox column, editors only. */
+  /* Selection: legacy's checkbox column, editors only. The same grant gates Add, Clone and Delete. */
   canSelect: boolean;
   selectedIds: Set<number>;
   toggleSelected: (id: number) => void;
@@ -166,7 +166,6 @@ export function useMonitorsListPage(): MonitorsListPageState {
   const search = useRouteSearch();
   const table = useMonitorsTableStore();
   const setMonitorIds = useMonitorFilterStore((s) => s.setMonitorIds);
-  const setGroupIds = useMonitorFilterStore((s) => s.setGroupIds);
 
   const { data: allMonitors, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['monitors', 'all'],
@@ -374,8 +373,8 @@ export function useMonitorsListPage(): MonitorsListPageState {
     modelName,
     summaryFor,
     groupPathsFor,
-    reviewGroup: (groupId) => setGroupIds([groupId]),
     canViewEvents: can('events', 'View'),
+    canViewStream: can('stream', 'View'),
     totals,
     runtimeTotals,
     hasRuntime: matchingIds.some((id) => runtimeById[id] != null),

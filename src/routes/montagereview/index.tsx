@@ -3,12 +3,14 @@ import { SkinPage } from '@/skins/SkinPage';
 
 /**
  * Legacy `?view=montagereview&MonitorId=&minTime=&maxTime=&current=&speed=
- * &scale=&live=&fit=&z<id>=`: preselect one monitor, open on a range, at a
- * playhead, speed, scale and per-monitor zoom. Times are whatever the legacy
+ * &scale=&live=&fit=&z<id>=&GroupId=`: preselect one monitor, open on a range,
+ * at a playhead, speed, scale and per-monitor zoom, or narrow to a group. Times are whatever the legacy
  * UI put in the URL (`YYYY-MM-DD HH:MM:SS` or ISO); the hook parses them.
  */
 interface MontageReviewSearchParams {
   monitor_id?: number;
+  /** Legacy `&GroupId=`: seeds the shared group filter (as Montage's `?group=`). */
+  group?: number;
   min_time?: string;
   max_time?: string;
   /** Legacy `&current=`: where the playhead starts. */
@@ -35,6 +37,7 @@ export const Route = createFileRoute('/montagereview/')({
   validateSearch: (search: Record<string, unknown>): MontageReviewSearchParams => {
     const out: ValidatedReviewSearch = {
       monitor_id: toInt(search.monitor_id),
+      group: toInt(search.group),
       min_time: toStr(search.min_time),
       max_time: toStr(search.max_time),
       current: toStr(search.current),

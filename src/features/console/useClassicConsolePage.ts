@@ -114,8 +114,6 @@ export interface ClassicConsolePageState {
   deleteSelected: () => void;
   /** Legacy SELECT: narrow the console to the checked rows (`?MonitorId[]=…`). */
   narrowToSelected: () => void;
-  /** A Name cell group segment: legacy `?view=montagereview&GroupId=`, through the shared filter. */
-  reviewGroup: (groupId: number) => void;
   busy: boolean;
   refresh: () => void;
   /** Legacy EXPORT: every live monitor's config, zones and groups as JSON. */
@@ -358,7 +356,6 @@ export function useClassicConsolePage(): ClassicConsolePageState {
     editSelected,
     deleteSelected,
     narrowToSelected,
-    reviewGroup: (groupId) => filter.set('groupId', String(groupId)),
     busy: cloneMutation.isPending || deleteMutation.isPending || order.isPending,
     refresh,
     exportMonitors: exporter.exportMonitors,

@@ -15,6 +15,8 @@ import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/components/common/toastStore';
 import type { UserClaims } from '@/types';
 
+// These tests arrive from inside the app, so Back has somewhere to go.
+vi.mock('@/features/nav/useCanGoBack', () => ({ useCanGoBack: () => true }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to, params, ...rest }: {
     children: ReactNode; to?: string; params?: Record<string, string>; [k: string]: unknown;

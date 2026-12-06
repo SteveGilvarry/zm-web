@@ -61,6 +61,23 @@ describe('Modal — rendering', () => {
     expect(dialog).toHaveAccessibleName('Add monitor');
     expect(screen.getByRole('heading', { name: 'Add monitor' })).toBeInTheDocument();
   });
+
+  // A transformed ancestor (the events bulk bar is centred with
+  // -translate-x-1/2) becomes the containing block for `position: fixed`, so
+  // an overlay rendered inside it was positioned against the bar and hung off
+  // the bottom of the window. Rendering through a portal keeps every dialog a
+  // direct child of <body>, whatever its caller is wrapped in.
+  it('renders into <body>, outside a transformed ancestor', () => {
+    const { container } = renderWithProviders(
+      <div data-testid="bar" style={{ transform: 'translateX(-50%)' }}>
+        <Modal isOpen onClose={onClose} title="Add monitor"><Fields /></Modal>
+      </div>,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(screen.getByTestId('bar')).not.toContainElement(dialog);
+    expect(container).not.toContainElement(dialog);
+    expect(dialog.parentElement?.parentElement).toBe(document.body);
+  });
 });
 
 describe('Modal — focus management', () => {

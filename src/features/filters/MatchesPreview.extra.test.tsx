@@ -142,6 +142,41 @@ describe('MatchesPreview — export', () => {
     expect(await screen.findByText('Export the following 1 event:')).toBeInTheDocument();
     expect(pageSize).toBe('500');
   });
+
+  // The 2026-12-06 browser review saw modern offer every event ("500 events:
+  // 562 events match") for `Tags = test AND StartDateTime >= -7 days`, which
+  // matches nothing. A server-only term must keep the whole filter on the
+  // client path: no unfiltered preview request, and the empty set offered.
+  it('keeps every term when one is server-side only, after the preview was listed', async () => {
+    const user = userEvent.setup();
+    const previewBodies: unknown[] = [];
+    server.use(
+      http.get('/api/v3/events', () =>
+        HttpResponse.json({ items: events, total: 2, per_page: 500, current_page: 1, last_page: 1 })),
+      http.post('/api/v3/filters/preview', async ({ request }) => {
+        previewBodies.push(await request.json());
+        return HttpResponse.json({ items: events, total: 562, per_page: 500, current_page: 1, last_page: 2 });
+      }),
+    );
+    const tagged: FilterQuery = {
+      terms: [
+        { attr: 'Tags', op: '=', val: '3' },
+        { cnj: 'and', attr: 'StartDateTime', op: '>=', val: '-7 days' },
+      ],
+      sort_field: 'StartDateTime',
+      sort_asc: '1',
+      limit: '0',
+    };
+    renderWithProviders(<MatchesPreview query={tagged} monitors={monitors} actions={noActions} />);
+
+    await user.click(screen.getByRole('button', { name: /preview matches/i }));
+    expect(await screen.findByText(/Server preview cannot run this filter/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /export matches/i }));
+    expect(await screen.findByText('Export the following 0 events:')).toBeInTheDocument();
+    expect(screen.queryByTestId('export-cap-notice')).toBeNull();
+    expect(previewBodies).toEqual([]);
+  });
 });
 
 /* ======================================================================== */

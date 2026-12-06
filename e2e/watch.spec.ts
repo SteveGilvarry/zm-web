@@ -249,8 +249,16 @@ test.describe('Watch', () => {
     expect(params.get('sort')).toBe('id');
     expect(params.get('direction')).toBe('desc');
 
-    const table = page.getByRole('table', { name: 'Events' });
-    const open = table.locator('tr[data-in-progress="true"]').filter({ hasText: 'Event-9001' });
+    // Located by its label reference, with the accessible name asserted once,
+    // not with getByRole('table', { name }). Playwright 1.65's Firefox 159
+    // build crashes its content process (SIGSEGV) when two role-and-name
+    // queries run against a table named through aria-labelledby: getByRole
+    // >> 'tbody tr' and then getByRole >> 'td' kills the tab even on a static
+    // page with one row. Firefox 157 (Playwright 1.64) does not. Chromium
+    // and WebKit are unaffected.
+    const table = page.locator('table[aria-labelledby="watch-events-heading"]');
+    await expect(table).toHaveAccessibleName('Events');
+    const open =table.locator('tr[data-in-progress="true"]').filter({ hasText: 'Event-9001' });
     await expect(open).toBeVisible({ timeout: 15_000 });
     await expect(open).toContainText('In progress');
     await expect(open.getByRole('link', { name: '9001', exact: true })).toHaveAttribute('href', '/events/9001');

@@ -242,20 +242,23 @@ describe('useWatchPage', () => {
     expect(result.current.runtime?.captureFps).toBe(12.5);
   });
 
-  it('probes the alarm endpoint on load, then forces and cancels through it', async () => {
+  it('reads no alarm state through the PATCH endpoint, then forces and cancels through it', async () => {
     stubMonitor();
     const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
     await waitFor(() => expect(result.current.alarm.available).toBe(true));
-    expect(alarmCalls).toEqual([{ action: 'status' }]);
+    // The live state comes from GET /monitor-status/{id}; a PATCH to read it
+    // answers 403 to a view-only grant.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(alarmCalls).toEqual([]);
     expect(result.current.alarm.forced).toBe(false);
 
     act(() => result.current.alarm.force());
     await waitFor(() => expect(result.current.alarm.forced).toBe(true));
-    expect(alarmCalls[1]).toEqual({ action: 'on', cause: 'API', score: 100 });
+    expect(alarmCalls[0]).toEqual({ action: 'on', cause: 'API', score: 100 });
 
     act(() => result.current.alarm.cancel());
     await waitFor(() => expect(result.current.alarm.forced).toBe(false));
-    expect(alarmCalls[2]).toEqual({ action: 'cancel' });
+    expect(alarmCalls[1]).toEqual({ action: 'cancel' });
     expect(result.current.alarm.error).toBeNull();
   });
 
@@ -273,6 +276,23 @@ describe('useWatchPage', () => {
     act(() => result.current.alarm.force());
     await waitFor(() => expect(result.current.alarm.error).toBe('shared memory unavailable'));
     expect(result.current.alarm.forced).toBe(false);
+  });
+
+  it('offers no alarm control to a view-only grant and sends it no PATCH', async () => {
+    const saved = useAuthStore.getState().user;
+    useAuthStore.setState({
+      user: { iat: 0, exp: 0, user: 'viewer', perms: { stream: 'View', events: 'View', monitors: 'View' } } as unknown as UserClaims,
+    });
+    try {
+      stubMonitor();
+      const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+      await waitFor(() => expect(result.current.monitor).toBeDefined());
+      await new Promise((r) => setTimeout(r, 50));
+      expect(alarmCalls).toEqual([]);
+      expect(result.current.alarm.available).toBe(false);
+    } finally {
+      useAuthStore.setState({ user: saved });
+    }
   });
 
   it('does not probe the alarm endpoint for a monitor that is not capturing', async () => {

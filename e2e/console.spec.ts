@@ -93,9 +93,12 @@ test.describe('Console', () => {
     await row.getByRole('checkbox').check();
     await expect(restart).toBeEnabled();
 
-    page.once('dialog', (dialog) => dialog.accept());
+    // console.js `restartMonitor` submits at once: no confirm dialog.
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => { dialogs.push(dialog.message()); void dialog.dismiss(); });
     await restart.click();
     await expect.poll(() => restarts).toEqual([`POST /api/v3/daemons/${encodeURIComponent(zmc)}/restart`]);
+    expect(dialogs).toEqual([]);
   });
 
   // Both skins filter by group; e2e-Front holds only the front door. Modern

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
@@ -18,6 +19,12 @@ const FOCUSABLE =
  * Accessible modal dialog: `role="dialog"` + `aria-modal`, labelled by its
  * title, traps Tab inside, moves focus in on open and restores it on close,
  * closes on Escape and on overlay click.
+ *
+ * It renders through a portal into <body>. A caller inside a transformed or
+ * filtered element (the events bulk bar is centred with a translate) would
+ * otherwise become the containing block for the fixed overlay, which then
+ * sits against that element instead of the viewport. Skin tokens live on
+ * <html>, so the portal keeps them.
  */
 export function Modal({ isOpen, onClose, title, children }: ModalProps) {
   const { t } = useTranslation();
@@ -78,7 +85,7 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
@@ -113,6 +120,7 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
         </div>
         <div className="p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

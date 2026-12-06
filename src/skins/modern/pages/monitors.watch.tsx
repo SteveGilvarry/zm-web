@@ -830,6 +830,8 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
                         to="/monitors/$monitorId"
                         params={{ monitorId: String(m.id) }}
                         aria-current={m.id === monitorId ? 'page' : undefined}
+                        // Picking a camera is the operator's choice: the rotation stops, as legacy's does.
+                        onClick={cycle.pause}
                         className={clsx(
                           'block px-2 py-1 rounded text-sm transition-colors',
                           m.id === monitorId ? 'bg-accent/15 text-accent' : 'text-fg hover:bg-surface-2',

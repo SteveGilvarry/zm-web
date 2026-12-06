@@ -196,7 +196,7 @@ export default function ClassicConsolePage() {
             icon={<RotateCw size={14} />}
             disabled={!hasSelection || restart.isPending}
             disabledReason={viewOnly(t('Restart'))}
-            onClick={() => restart.requestRestart(allRows.filter((r) => selectedIds.has(r.monitor.id)).map((r) => r.monitor))}
+            onClick={() => restart.restart(allRows.filter((r) => selectedIds.has(r.monitor.id)).map((r) => r.monitor))}
           >
             {t('Restart')}
           </ClassicButton>
@@ -436,10 +436,8 @@ function ConsoleTableRow({
                     <span key={group.id}>
                       {i > 0 && ' > '}
                       {/* Legacy links each segment to
-                          `?view=montagereview&GroupId=`. The route takes no
-                          group, so the link hands it to the shared monitor
-                          filter Montage Review reads. */}
-                      <Link to="/montagereview" onClick={() => page.reviewGroup(group.id)} className={classicLinkClass}>
+                          `?view=montagereview&GroupId=`; here `?group=`. */}
+                      <Link to="/montagereview" search={{ group: group.id }} className={classicLinkClass}>
                         {group.name}
                       </Link>
                     </span>
