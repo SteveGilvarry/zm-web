@@ -131,6 +131,18 @@ describe('ClassicChosen', () => {
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
+  it('keeps its corner button inside its own stacking context, raised only while open', async () => {
+    // The clear button sits at z-index 1011. Without a z-index on the root it
+    // stacked against the page, so it showed through a modal's backdrop (z-50).
+    const { container } = mount(['None'], { clearButton: true });
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveClass('relative', 'z-0');
+    await userEvent.click(box());
+    // Open, the whole picker lifts so its drop covers the fields below it.
+    expect(root).toHaveClass('z-[1010]');
+    expect(root).not.toHaveClass('z-0');
+  });
+
   it('can be rendered without the clear button', () => {
     mount([], { clearButton: false });
     expect(screen.queryByRole('button', { name: 'Clear capturing' })).not.toBeInTheDocument();

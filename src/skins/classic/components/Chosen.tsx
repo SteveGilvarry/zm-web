@@ -167,7 +167,14 @@ function ChosenMultiple({
   };
 
   return (
-    <span ref={rootRef} onBlur={onBlur} className={clsx('relative inline-block text-start align-top', className)}>
+    <span
+      ref={rootRef}
+      onBlur={onBlur}
+      // A z-index makes the root a stacking context, so the clear button's
+      // z-[1011] stays inside the picker instead of showing through a modal.
+      // Open, the picker lifts above its neighbours so the drop covers them.
+      className={clsx('relative inline-block text-start align-top', open ? 'z-[1010]' : 'z-0', className)}
+    >
       {/* The box: `.chosen-container-multi .chosen-choices`. */}
       <span
         onMouseDown={(e) => {
