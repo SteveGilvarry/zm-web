@@ -227,6 +227,53 @@ test.describe('Watch', () => {
   });
   }
 
+  // Legacy watch.php:534-580. The garage monitor holds the open event (9001,
+  // no EndDateTime). Other specs delete scratch events, so this asserts the
+  // request, the order and the open row rather than a row count.
+  test(`modern watch lists 20 events with delete and export @route:monitors.watch`, async ({
+    loggedInPage: page,
+  }) => {
+    const garage = SEED.monitors.garage;
+    const asked = page.waitForRequest((r) => {
+      const url = new URL(r.url());
+      return url.pathname === '/api/v3/events' && url.searchParams.get('monitor_id') === String(garage);
+    });
+    const deletes: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'DELETE') deletes.push(new URL(r.url()).pathname);
+    });
+    await gotoSkin(page, `/monitors/${garage}`, 'modern');
+
+    const params = new URL((await asked).url()).searchParams;
+    expect(params.get('page_size')).toBe('20');
+    expect(params.get('sort')).toBe('id');
+    expect(params.get('direction')).toBe('desc');
+
+    const table = page.getByRole('table', { name: 'Events' });
+    const open = table.locator('tr[data-in-progress="true"]').filter({ hasText: 'Event-9001' });
+    await expect(open).toBeVisible({ timeout: 15_000 });
+    await expect(open).toContainText('In progress');
+    await expect(open.getByRole('link', { name: '9001', exact: true })).toHaveAttribute('href', '/events/9001');
+
+    // Ids run newest first.
+    const ids = (await table.locator('tbody tr td:nth-child(2)').allTextContents()).map(Number);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.length).toBeLessThanOrEqual(20);
+    expect(ids).toEqual([...ids].sort((a, b) => b - a));
+
+    // Delete asks first; cancel it and nothing is sent.
+    await open.getByRole('button', { name: 'Delete event 9001' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete Confirmation' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    expect(deletes).toEqual([]);
+
+    await page.getByRole('button', { name: 'Export data' }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
+    await page.keyboard.press('Escape');
+  });
+
   // Classic has no Stream/Stills toggle: 1.39.41's watch page has none.
   test(`modern: the stills view stops asking for a live stream @route:monitors.watch`, async ({
     loggedInPage: page,
