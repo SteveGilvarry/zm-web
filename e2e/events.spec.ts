@@ -83,7 +83,7 @@ test.describe('Events list', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
-    test(`${skin}: clearing the default hour window shows every seeded event @route:events.list`, async ({
+    test(`${skin}: clearing the default hour window shows every seeded event @flow:events.clear-default-window @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }) => {
       const resp = await openAllEvents(page, skin);
@@ -124,7 +124,7 @@ test.describe('Events list', () => {
       // compares; run here, that mistake cannot hide behind a UTC runner.
       test.use({ timezoneId: 'Pacific/Kiritimati' });
 
-      test(`${skin}: List Matches terms with a relative date resolve when listed @route:events.list`, async ({
+      test(`${skin}: List Matches terms with a relative date resolve when listed @flow:events.list-matches-relative-date @skin:${skin} @route:events.list`, async ({
         loggedInPage: page,
       }) => {
         // Legacy saves `-7 days` and resolves it with strtotime at query time.
@@ -175,7 +175,7 @@ test.describe('Events list', () => {
       });
     });
 
-    test(`${skin}: events export offers six formats and downloads JSON @route:events.list`, async ({
+    test(`${skin}: events export offers six formats and downloads JSON @flow:events.export @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }) => {
       await openAllEvents(page, skin);
@@ -194,7 +194,7 @@ test.describe('Events list', () => {
       expect(body.data.map((r) => Number(r.Id))).toContain(SEED.events.last);
     });
 
-    test(`${skin}: filtering by monitor narrows the request and the result @route:events.list`, async ({
+    test(`${skin}: filtering by monitor narrows the request and the result @flow:events.monitor-filter @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }) => {
       await openAllEvents(page, skin);
@@ -211,7 +211,7 @@ test.describe('Events list', () => {
       await expect(page).toHaveURL(new RegExp(`monitor_id=${SEED.monitors.driveway}`));
     });
 
-    test(`${skin}: sorting by duration re-asks the backend @route:events.list`, async ({
+    test(`${skin}: sorting by duration re-asks the backend @flow:events.sort @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }) => {
       await openAllEvents(page, skin);
@@ -224,7 +224,7 @@ test.describe('Events list', () => {
       expect(params.get('direction')).toMatch(/^(asc|desc)$/);
     });
 
-    test(`${skin}: paging asks for the next page @route:events.list`, async ({
+    test(`${skin}: paging asks for the next page @flow:events.paging @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }) => {
       await openAllEvents(page, skin);
@@ -241,7 +241,7 @@ test.describe('Events list', () => {
       expect(params.get('page_size')).toBe('10');
     });
 
-    test(`${skin}: the archived filter asks for archived events only @route:events.list`, async ({
+    test(`${skin}: the archived filter asks for archived events only @flow:events.archived-filter @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }) => {
       await openAllEvents(page, skin);
@@ -259,7 +259,7 @@ test.describe('Events list', () => {
       }
     });
 
-    test(`${skin}: the name search asks the backend and narrows the rows @route:events.list`, async ({
+    test(`${skin}: the name search asks the backend and narrows the rows @flow:events.name-search @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }) => {
       await openAllEvents(page, skin);
@@ -276,7 +276,7 @@ test.describe('Events list', () => {
       await expect(eventLink(page, SEED.events.open)).toHaveCount(0);
     });
 
-    test(`${skin}: events strip remembers the monitor across visits @route:events.list`, async ({
+    test(`${skin}: events strip remembers the monitor across visits @flow:events.strip-remembers @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }) => {
       // Each test has its own browser context, so what this one remembers
@@ -312,7 +312,7 @@ test.describe('Events list', () => {
       await expect(page).toHaveURL(new RegExp(`monitor_id=${SEED.monitors.garage}`));
     });
 
-    test(`${skin}: double-clicking a row opens the event @route:events.list`, async ({
+    test(`${skin}: double-clicking a row opens the event @flow:events.double-click-opens @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }) => {
       await openAllEvents(page, skin);

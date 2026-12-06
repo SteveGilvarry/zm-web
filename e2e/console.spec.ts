@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect, gotoSkin, SKINS, seededOnly, apiFetch, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { expectPath } from './helpers/url';
+import { expectNoRequest } from './helpers/requests';
 
 /**
  * Console — the landing page, in both skins. Modern is a status line over a
@@ -69,7 +71,7 @@ test.describe('Console', () => {
     await expect(row).not.toContainText('null');
   });
 
-  test('classic Restart posts a daemon restart for the selected monitor @route:console', async ({
+  test('classic Restart posts a daemon restart for the selected monitor @flow:monitors.restart @skin:classic @route:console', async ({
     loggedInPage: page,
   }) => {
     // The seeded zm_api supervises no capture daemons, so the daemon list
@@ -119,7 +121,7 @@ test.describe('Console', () => {
   } satisfies Record<Skin, (page: Page) => Promise<void>>;
 
   for (const skin of SKINS) {
-    test(`${skin}: the monitor filter bar narrows the list @route:console`, async ({
+    test(`${skin}: the monitor filter bar narrows the list @flow:console.filter-bar @skin:${skin} @route:console`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/', skin);
@@ -134,7 +136,7 @@ test.describe('Console', () => {
     });
   }
 
-  test('modern Filters name regex narrows the wall @route:console', async ({
+  test('modern Filters name regex narrows the wall @flow:console.name-regex @skin:modern @route:console', async ({
     loggedInPage: page,
   }) => {
     await gotoSkin(page, '/', 'modern');
@@ -158,7 +160,7 @@ test.describe('Console', () => {
   // keyboard and touch path beside the drag) save each moved monitor's
   // sequence. It swaps the last two seeded monitors, so the first rows other
   // checks read stay put, and puts both sequences back however it ends.
-  test('modern sort mode saves the new monitor order @route:monitors.list', async ({
+  test('modern sort mode saves the new monitor order @flow:monitors.sort-order @skin:modern @route:monitors.list', async ({
     loggedInPage: page,
   }) => {
     const [upper, lower] = [SEED.monitors.garage, SEED.monitors.ptzDome];
@@ -210,5 +212,140 @@ test.describe('Console', () => {
         await apiFetch(page, `/api/v3/monitors/${id}`, { method: 'PATCH', body: { sequence: before[id] } });
       }
     }
+  });
+});
+
+/**
+ * The monitors table: classic `/monitors` renders the console table, modern
+ * its Monitors page. Writes the flows would make (a daemon restart, a new
+ * monitor) are answered in the browser or cancelled.
+ */
+test.describe('Monitors table', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  const row = (page: Page, skin: Skin, id: number) =>
+    skin === 'classic' ? page.getByTestId(`console-row-${id}`) : page.locator(`tbody tr[data-monitor-id="${id}"]`);
+
+  for (const skin of SKINS) {
+    // Console C7 (#102, #130): each group segment opens Montage Review on that group.
+    test(`${skin}: a group link opens Montage Review on that group's monitors @flow:monitors.group-link-to-review @skin:${skin} @route:monitors.list`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, '/monitors', skin);
+      const front = row(page, skin, SEED.monitors.frontDoor);
+      await front.getByRole('link', { name: 'e2e-Front', exact: true }).first().click();
+
+      await expectPath(page, '/montagereview', { group: String(SEED.groups.front) });
+      const visible = (name: string) => page.getByText(name, { exact: true }).filter({ visible: true });
+      await expect(visible(SEED.monitors.names[SEED.monitors.frontDoor]).first()).toBeVisible({ timeout: 15_000 });
+      for (const id of SEED.monitors.all.filter((m) => m !== SEED.monitors.frontDoor)) {
+        await expect(visible(SEED.monitors.names[id])).toHaveCount(0);
+      }
+    });
+
+    // Console C2 and C5 (#130): a name links to watch only when the monitor
+    // streams. The list is answered with the dome's capture switched off.
+    test(`${skin}: a monitor's name opens watch, and a monitor that does not capture has no link @flow:monitors.open-watch @skin:${skin} @route:monitors.list`, async ({
+      loggedInPage: page,
+    }) => {
+      const dome = SEED.monitors.ptzDome;
+      await page.route((url) => url.pathname === '/api/v3/monitors', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { items?: Array<{ id: number; capturing: string }> };
+        for (const m of body.items ?? []) if (m.id === dome) m.capturing = 'None';
+        await route.fulfill({ response, json: body });
+      });
+      await gotoSkin(page, '/monitors', skin);
+
+      const domeRow = row(page, skin, dome);
+      await expect(domeRow.getByText(SEED.monitors.names[dome], { exact: true })).toBeVisible({ timeout: 15_000 });
+      await expect(domeRow.locator(`a[href="/monitors/${dome}"]`)).toHaveCount(0);
+
+      const name = SEED.monitors.names[SEED.monitors.frontDoor];
+      await row(page, skin, SEED.monitors.frontDoor).getByRole('link', { name, exact: true }).click();
+      await expectPath(page, `/monitors/${SEED.monitors.frontDoor}`);
+    });
+  }
+
+  // Console T4 and monitor row 144 in classic (#79, #102): Clone needs
+  // exactly one ticked row and opens the editor filled from it; nothing is
+  // created until Save.
+  test('classic Clone needs one ticked row and opens the editor without creating a monitor @flow:monitors.clone @skin:classic @route:monitors.list', async ({
+    loggedInPage: page,
+  }) => {
+    const posts: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/api\/v3\/monitors\/?$/.test(new URL(r.url()).pathname)) posts.push(r.url());
+    });
+    const name = SEED.monitors.names[SEED.monitors.frontDoor];
+    await gotoSkin(page, '/monitors', 'classic');
+
+    const clone = page.getByRole('button', { name: 'Clone', exact: true });
+    await expect(clone).toBeDisabled();
+    await row(page, 'classic', SEED.monitors.frontDoor).getByRole('checkbox').check();
+    await row(page, 'classic', SEED.monitors.driveway).getByRole('checkbox').check();
+    await expect(clone).toBeDisabled();
+    await row(page, 'classic', SEED.monitors.driveway).getByRole('checkbox').uncheck();
+    await expect(clone).toBeEnabled();
+    await clone.click();
+
+    const editor = page.getByTestId('monitor-editor');
+    await expect(editor).toBeVisible({ timeout: 15_000 });
+    await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(`Clone of ${name}`);
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    await expect(editor).toBeHidden();
+    expect(posts).toEqual([]);
+  });
+
+  // Console T20 in modern (#112): Restart asks first, then restarts the
+  // checked monitors' capture daemons. Classic posts at once (see Console).
+  test('modern Restart asks first, then posts a daemon restart for the checked monitor @flow:monitors.restart @skin:modern @route:monitors.list', async ({
+    loggedInPage: page,
+  }) => {
+    const zmc = `zmc -m ${SEED.monitors.frontDoor}`;
+    await page.route((url) => url.pathname === '/api/v3/daemons', (route) => route.fulfill({
+      json: { daemons: [{ id: zmc, name: zmc, state: 'running', restart_count: 0, monitor_id: SEED.monitors.frontDoor }] },
+    }));
+    const restarts: string[] = [];
+    await page.route((url) => /^\/api\/v3\/daemons\/[^/]+\/restart$/.test(url.pathname), (route) => {
+      restarts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+      return route.fulfill({ json: { success: true, message: 'restarted' } });
+    });
+    const name = SEED.monitors.names[SEED.monitors.frontDoor];
+    await gotoSkin(page, '/monitors', 'modern');
+    await page.getByRole('checkbox', { name: `Select ${name}`, exact: true }).check();
+    const restart = page.getByRole('toolbar', { name: 'Selected monitors' }).getByRole('button', { name: 'Restart', exact: true });
+
+    const dialogs: string[] = [];
+    let answer = false;
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.message());
+      void (answer ? dialog.accept() : dialog.dismiss());
+    });
+    await restart.click();
+    await expect.poll(() => dialogs).toEqual([`Restart capture on ${name}?`]);
+    await expectNoRequest(page, (r) => /\/restart$/.test(new URL(r.url()).pathname), 1_000, 'restart after a dismissed confirm');
+
+    answer = true;
+    await restart.click();
+    await expect.poll(() => restarts).toEqual([`POST /api/v3/daemons/${encodeURIComponent(zmc)}/restart`]);
+  });
+
+  // Options G1 and console T3 in modern (#130): a user who can view monitors
+  // but not edit them gets no Add, Clone, Delete or Sort, and can still open one.
+  test('modern view-only user gets no edit controls on the Monitors page and can still open a monitor @flow:monitors.view-only @skin:modern @route:monitors.list', async ({
+    viewerPage: page,
+  }) => {
+    await gotoSkin(page, '/monitors', 'modern');
+    const name = SEED.monitors.names[SEED.monitors.frontDoor];
+    const link = page.locator(`tbody tr[data-monitor-id="${SEED.monitors.frontDoor}"]`).getByRole('link', { name, exact: true });
+    await expect(link).toBeVisible({ timeout: 20_000 });
+    for (const verb of [/^Clone /, /^Delete /]) {
+      await expect(page.getByRole('button', { name: verb })).toHaveCount(0);
+    }
+    await expect(page.getByRole('button', { name: /add monitor/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Sort', exact: true })).toHaveCount(0);
+    await link.click();
+    await expectPath(page, `/monitors/${SEED.monitors.frontDoor}`);
   });
 });

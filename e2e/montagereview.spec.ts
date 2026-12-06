@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, gotoSkin, reviewTransport, SKINS, seededOnly, type Skin } from './fixtures';
+import { test, expect, gotoSkin, reviewTransport, SKINS, seededOnly, apiFetch, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
 import { withSeconds } from './helpers/datetime';
 import { expectPath } from './helpers/url';
@@ -34,7 +34,7 @@ test.describe('Montage Review', () => {
       }
     });
 
-    test(`${skin}: widening the range asks the backend for a bigger window @route:montagereview`, async ({
+    test(`${skin}: widening the range asks the backend for a bigger window @flow:review.range-buttons @skin:${skin} @route:montagereview`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/montagereview', skin);
@@ -76,7 +76,7 @@ test.describe('Montage Review', () => {
   }
 
   for (const skin of SKINS) {
-    test(`${skin}: review Events button lists the window's events @route:montagereview`, async ({
+    test(`${skin}: review Events button lists the window's events @flow:review.events-button @skin:${skin} @route:montagereview`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/montagereview', skin);
@@ -125,6 +125,40 @@ test.describe('Montage Review', () => {
         expect(target.get('monitor_id') ?? '').toContain(String(id));
       }
       expect((await listed).ok()).toBe(true);
+    });
+  }
+
+  for (const skin of SKINS) {
+    // Montage rows R34 (#78) and R26. Garage event 9004 starts 275 minutes
+    // before the seed was loaded and runs ten minutes; the window below starts
+    // inside it. The event is drawn, its cell holds it at the playhead, and a
+    // click on the cell opens it. Event 9005, wholly before the window, is not
+    // drawn.
+    test(`${skin}: an event that began before the window is drawn and opens from its cell @flow:review.overlapping-events @skin:${skin} @route:montagereview`, async ({
+      loggedInPage: page,
+    }) => {
+      const event = (await apiFetch(page, '/api/v3/events/9004')).body as { start_date_time: string; end_date_time: string };
+      const start = Date.parse(event.start_date_time);
+      const end = Date.parse(event.end_date_time);
+      const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const search = new URLSearchParams({
+        min_time: iso(start + (end - start) / 2),
+        max_time: iso(end + 60 * 60_000),
+        current: iso(start + (end - start) * 0.75),
+      });
+      await gotoSkin(page, `/montagereview?${search}`, skin);
+
+      await expect(page.getByTestId('review-event-bar-9004')).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId('review-event-bar-9005')).toHaveCount(0);
+
+      const cell = page.getByTestId(`review-cell-${SEED.monitors.garage}`);
+      await expect(cell).toBeVisible();
+      await expect(cell).not.toContainText('No Event');
+      await expect(page.getByTestId(`review-cell-${SEED.monitors.frontDoor}`)).toContainText('No Event');
+
+      // The centre of the cell, clear of the corner zoom marks.
+      await cell.click();
+      await expectPath(page, '/events/9004');
     });
   }
 

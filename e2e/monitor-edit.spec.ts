@@ -23,7 +23,7 @@ test.describe('Monitor editor', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
-    test(`${skin}: editing notes PATCHes just that field and persists @route:monitors.watch`, async ({
+    test(`${skin}: editing notes PATCHes just that field and persists @flow:monitor-editor.save-field @skin:${skin} @route:monitors.watch`, async ({
       loggedInPage: page,
     }, testInfo) => {
       const id = scratchMonitor(testInfo.project.name);
@@ -75,7 +75,7 @@ test.describe('Monitor editor', () => {
   // ONVIF tab, legacy `monitor.php:727`: the checkbox (classic) or switch
   // (modern) round-trips `onvif_event_tags` and nothing else.
   for (const skin of SKINS) {
-    test(`${skin}: editor saves Tag Events From ONVIF @route:monitors.watch`, async ({
+    test(`${skin}: editor saves Tag Events From ONVIF @flow:monitor-editor.onvif-tags @skin:${skin} @route:monitors.watch`, async ({
       loggedInPage: page,
     }, testInfo) => {
       const id = scratchMonitor(testInfo.project.name);
@@ -127,7 +127,7 @@ test.describe('Monitor editor', () => {
 
   // Legacy `#eventsBtn` (`monitor.php:490`): the calendar button in the
   // editor header opens this monitor's events. Read-only: nothing is saved.
-  test('classic editor links to the monitor\'s events @route:monitors.watch', async ({
+  test('classic editor links to the monitor\'s events @flow:monitor-editor.events-link @skin:classic @route:monitors.watch', async ({
     loggedInPage: page,
   }) => {
     const id = SEED.monitors.frontDoor;
@@ -153,7 +153,7 @@ test.describe('Monitor editor', () => {
 
   // monitor.js `Analysing_onChange`: Motion Detection None hides the analysis
   // rows. Only the draft changes; Cancel leaves the monitor as it was.
-  test('classic editor hides analysis fields when Motion Detection is None @route:monitors.watch', async ({
+  test('classic editor hides analysis fields when Motion Detection is None @flow:monitor-editor.analysis-fields @skin:classic @route:monitors.watch', async ({
     loggedInPage: page,
   }) => {
     const patches: string[] = [];
@@ -191,7 +191,7 @@ test.describe('Monitor editor', () => {
   // Legacy Clone (`?view=monitor&dupId=N`) opens the editor filled from the
   // source and creates nothing until Save. A one-click POST here would start
   // a second capture against the same camera.
-  test('modern: Clone opens the editor and creates no monitor @route:monitors.list', async ({
+  test('modern: Clone opens the editor and creates no monitor @flow:monitors.clone @skin:modern @route:monitors.list', async ({
     loggedInPage: page,
   }) => {
     const posts: string[] = [];
@@ -214,7 +214,7 @@ test.describe('Monitor editor', () => {
   // Legacy's console table on the modern Monitors page: header sort, the
   // checkbox column, Select narrowing to the checked rows, and the sort kept
   // across a reload (legacy's `zmConsoleTable` cookie).
-  test('modern monitors table sorts, selects and keeps its sort across reload @route:monitors.list', async ({
+  test('modern monitors table sorts, selects and keeps its sort across reload @flow:monitors.table-state @skin:modern @route:monitors.list', async ({
     loggedInPage: page,
   }) => {
     const names = SEED.monitors.all.map((id) => SEED.monitors.names[id as keyof typeof SEED.monitors.names]);
@@ -250,7 +250,7 @@ test.describe('Monitor editor', () => {
 
   // Legacy's footer: each period total links to the events list over the
   // monitors the table shows, and a row's count links with its monitor.
-  test('modern monitors table footer links to the visible monitors\' events @route:monitors.list', async ({
+  test('modern monitors table footer links to the visible monitors\' events @flow:monitors.footer-events @skin:modern @route:monitors.list', async ({
     loggedInPage: page,
   }) => {
     const id = SEED.monitors.frontDoor;

@@ -42,7 +42,7 @@ test.describe('Zones', () => {
       await expect(page.locator(`a[href="/monitors/${MON}"]`).first()).toBeVisible();
     });
 
-    test(`${skin}: opening a zone keeps its pixel coordinates and saves them unchanged @route:monitors.zones`, async ({
+    test(`${skin}: opening a zone keeps its pixel coordinates and saves them unchanged @flow:zones.save @skin:${skin} @route:monitors.zones`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, `/monitors/${MON}/zones`, skin);

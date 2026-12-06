@@ -1,5 +1,6 @@
 import { test, expect, gotoSkin, SKINS, seededOnly } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { expectPath } from './helpers/url';
 
 /**
  * Timeline (`/timeline`, legacy `?view=timeline`) in both skins. The seeded
@@ -22,6 +23,28 @@ test.describe('Timeline', () => {
       // The key names the cameras the bars belong to.
       const key = skin === 'classic' ? page.locator('#key') : chart;
       await expect(key).toContainText(SEED.monitors.names[SEED.monitors.frontDoor]);
+    });
+  }
+
+  for (const skin of SKINS) {
+    // Events L7: hovering a bar previews it, a click opens that event.
+    test(`${skin}: hovering an event bar previews it and a click opens the event @flow:timeline.open-event @skin:${skin} @route:timeline`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, '/timeline', skin);
+      // A closed event: the open one's bar is redrawn as it grows, and a
+      // hover on a moving bar can wait out the whole test in Firefox.
+      const bar = page
+        .locator(`[data-testid^="timeline-event-"]:not([data-testid="timeline-event-${SEED.events.open}"])`)
+        .first();
+      await expect(bar).toBeVisible({ timeout: 15_000 });
+      const id = Number((await bar.getAttribute('data-testid'))?.replace('timeline-event-', ''));
+      expect(SEED.events.first <= id && id <= SEED.events.last).toBe(true);
+
+      await bar.hover();
+      if (skin === 'modern') await expect(page.getByTestId('timeline-readout')).toBeVisible();
+      await bar.click();
+      await expectPath(page, `/events/${id}`);
     });
   }
 });

@@ -16,7 +16,7 @@ test.describe('Settings — options', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
-    test(`${skin}: config categories and search reach the seeded rows @route:settings.options`, async ({
+    test(`${skin}: config categories and search reach the seeded rows @flow:options.search @skin:${skin} @route:settings.options`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/settings', skin);
@@ -143,7 +143,7 @@ test.describe('Settings — users', () => {
       await expect(viewerRow).toContainText('None');
     });
 
-    test(`${skin}: search narrows the account list @route:settings.users`, async ({
+    test(`${skin}: search narrows the account list @flow:users.search @skin:${skin} @route:settings.users`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/settings/users', skin);
@@ -172,7 +172,7 @@ test.describe('Settings — servers', () => {
       ).toBeVisible();
     });
 
-    test(`${skin}: register and delete a server round-trips @route:settings.servers`, async ({
+    test(`${skin}: register and delete a server round-trips @flow:servers.register-delete @skin:${skin} @route:settings.servers`, async ({
       loggedInPage: page,
     }, testInfo) => {
       const name = `e2e-probe-${testInfo.project.name}-${skin}-${Date.now()}`;
@@ -287,7 +287,7 @@ test.describe('Settings — storage', () => {
       }
     });
 
-    test(`${skin}: editing a storage area opens its form @route:settings.storage`, async ({
+    test(`${skin}: editing a storage area opens its form @flow:storage.edit @skin:${skin} @route:settings.storage`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/settings/storage', skin);
@@ -329,7 +329,7 @@ test.describe('Settings — run state', () => {
     // Legacy `ajax/modals/state.php`: one flat select, the supervisor verbs
     // first, then every saved state by name, with the active state chosen.
     // Opened and cancelled only; nothing is applied.
-    test(`${skin}: run state dialog preselects the active state @route:settings.state`, async ({
+    test(`${skin}: run state dialog preselects the active state @flow:console.run-state @skin:${skin} @route:settings.state`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/settings/state', skin);
@@ -372,7 +372,7 @@ test.describe('Settings — PTZ control profiles', () => {
   }
 
   for (const skin of SKINS) {
-    test(`${skin}: clone a control profile @route:settings.ptzControls`, async ({
+    test(`${skin}: clone a control profile @flow:ptz-controls.clone @skin:${skin} @route:settings.ptzControls`, async ({
       loggedInPage: page,
     }, testInfo) => {
       const source = 'e2e-PTZ Dome (Pelco-D)';
@@ -449,6 +449,34 @@ test.describe('Settings — API access', () => {
       await expect(page.getByRole('button', { name: /revoke all tokens/i })).toBeVisible();
       if (skin === 'classic') await expect(apiEnabled).toHaveCount(0);
     });
+
+    test(`${skin}: ticking Revoke Token and saving stamps that user's token floor @flow:api-tokens.revoke @skin:${skin} @route:settings.apiTokens`, async ({
+      loggedInPage: page,
+    }) => {
+      // The write is answered here: a real token floor would sign the seeded
+      // viewer out from under the other workers.
+      const puts: Array<{ path: string; body: Record<string, unknown> }> = [];
+      await page.route((url) => /^\/api\/v3\/users\/\d+$/.test(url.pathname), (route) => {
+        const req = route.request();
+        if (req.method() !== 'PUT') return route.fallback();
+        puts.push({ path: new URL(req.url()).pathname, body: req.postDataJSON() });
+        return route.fulfill({ json: {} });
+      });
+      await gotoSkin(page, '/settings/api-tokens', skin);
+
+      const save = page.getByRole('button', { name: skin === 'classic' ? 'Update' : 'Save', exact: true });
+      await expect(save).toBeDisabled();
+      await page.getByRole('checkbox', { name: `Revoke tokens for ${SEED.viewer.username}` }).check();
+      await expect(save).toBeEnabled();
+      const before = Math.floor(Date.now() / 1000);
+      await save.click();
+
+      await expect.poll(() => puts.length).toBe(1);
+      expect(puts[0].path).toMatch(/^\/api\/v3\/users\/\d+$/);
+      // Only the floor changes; API Enabled was not touched.
+      expect(Object.keys(puts[0].body)).toEqual(['token_min_expiry']);
+      expect(puts[0].body.token_min_expiry).toBeGreaterThanOrEqual(before);
+    });
   }
 });
 
@@ -475,7 +503,7 @@ test.describe('Settings — AI', () => {
       await expect(page.getByRole('row', { name: /COCO/ }).first()).toBeVisible();
     });
 
-    test(`${skin}: the tabs switch section and endpoint @route:settings.ai`, async ({
+    test(`${skin}: the tabs switch section and endpoint @flow:ai.tabs @skin:${skin} @route:settings.ai`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/settings/ai/datasets', skin);
@@ -518,6 +546,34 @@ test.describe('Settings — roles', () => {
         page.getByRole('button', { name: skin === 'classic' ? /^back$/i : /^back to roles$/i }),
       ).toBeVisible();
     });
+
+    // Options R1: Add opens an empty editor and Save creates the role.
+    test(`${skin}: adding a role from the list creates it @flow:roles.new @skin:${skin} @route:settings.roles`, async ({ loggedInPage: page }, testInfo) => {
+      test.skip(seededOnly.condition, seededOnly.reason);
+      const name = `e2e-probe-new-role-${testInfo.project.name}-${skin}-${Date.now()}`;
+      await gotoSkin(page, '/settings/roles', skin);
+      await page.getByRole('button', { name: skin === 'classic' ? /^add new role$/i : /^add role$/i }).click();
+      // The list opens the editor on a blank role (`/settings/roles/0`).
+      await expect(page).toHaveURL(/\/settings\/roles\/(0|new)(\?|$)/);
+      const field = page.getByRole('textbox', { name: /^name$/i });
+      await expect(field).toHaveValue('');
+      await field.fill(name);
+
+      const created = page.waitForResponse(
+        (r) => new URL(r.url()).pathname === '/api/v3/roles' && r.request().method() === 'POST',
+        { timeout: 15_000 },
+      );
+      await page.getByRole('button', { name: /^save$/i }).click();
+      const response = await created;
+      const roleId = ((await response.json()) as { id: number }).id;
+      try {
+        expect(response.status()).toBe(201);
+        const back = (await apiFetch(page, `/api/v3/roles/${roleId}`)).body as { name: string };
+        expect(back.name).toBe(name);
+      } finally {
+        await apiFetch(page, `/api/v3/roles/${roleId}`, { method: 'DELETE' });
+      }
+    });
   }
 });
 
@@ -530,7 +586,7 @@ test.describe('Settings — role monitor permissions', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
-    test(`${skin}: a monitor permission saves and reads back @route:settings.roles.edit`, async ({
+    test(`${skin}: a monitor permission saves and reads back @flow:roles.monitor-permission @skin:${skin} @route:settings.roles.edit`, async ({
       loggedInPage: page,
     }, testInfo) => {
       const monitorId = SEED.monitors.driveway;
@@ -583,12 +639,39 @@ test.describe('Settings — encoder templates', () => {
         page.getByRole('button', { name: skin === 'classic' ? /^add new template$/i : /^add template$/i }),
       ).toBeVisible();
     });
+
+    // Options O7: Add opens the template form and Save creates the row.
+    test(`${skin}: adding an encoder template saves it and lists it @flow:encoder-templates.new @skin:${skin} @route:settings.encoderTemplates`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      test.skip(seededOnly.condition, seededOnly.reason);
+      const name = `e2e-probe-tpl-${testInfo.project.name}-${skin}-${Date.now()}`.slice(0, 64);
+      await gotoSkin(page, '/settings/encoder-templates', skin);
+      await page.getByRole('button', { name: skin === 'classic' ? /^add new template$/i : /^add template$/i }).click();
+      const dialog = page.getByRole('dialog', { name: 'New Encoder Template' });
+      await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+
+      const created = page.waitForResponse(
+        (r) => new URL(r.url()).pathname === '/api/v3/encoder-templates' && r.request().method() === 'POST',
+        { timeout: 15_000 },
+      );
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      const response = await created;
+      const id = ((await response.json()) as { id: number }).id;
+      try {
+        expect(response.ok()).toBe(true);
+        await expect(dialog).toHaveCount(0);
+        await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+      } finally {
+        await apiFetch(page, `/api/v3/encoder-templates/${id}`, { method: 'DELETE' });
+      }
+    });
   }
 });
 
 test.describe('Settings — menu', () => {
   for (const skin of SKINS) {
-    test(`${skin}: the menu editor can add an entry @route:settings.menu`, async ({ loggedInPage: page }) => {
+    test(`${skin}: the menu editor can add an entry @flow:menu.add @skin:${skin} @route:settings.menu`, async ({ loggedInPage: page }) => {
       await gotoSkin(page, '/settings/menu', skin);
       await expect(
         page.getByRole('button', { name: skin === 'classic' ? /^add$/i : /^add entry$/i }),
@@ -599,7 +682,7 @@ test.describe('Settings — menu', () => {
 
   // The seeded box has zm_create.sql's menu rows and nothing else, so a
   // reset leaves it as it found it.
-  test('modern: Reset asks, then puts back the default entries @route:settings.menu', async ({ loggedInPage: page }) => {
+  test('modern: Reset asks, then puts back the default entries @flow:menu.reset @skin:modern @route:settings.menu', async ({ loggedInPage: page }) => {
     test.skip(seededOnly.condition, seededOnly.reason);
     await gotoSkin(page, '/settings/menu', 'modern');
     await page.getByRole('button', { name: /^reset$/i }).click();
@@ -621,7 +704,7 @@ test.describe('Settings — scheduled tasks', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
-    test(`${skin}: scheduled tasks add, edit and delete @route:settings.cron`, async ({
+    test(`${skin}: scheduled tasks add, edit and delete @flow:cron.crud @skin:${skin} @route:settings.cron`, async ({
       loggedInPage: page,
     }, testInfo) => {
       const name = `e2e-probe-${testInfo.project.name}-${skin}-${Date.now()}`;
@@ -685,6 +768,27 @@ test.describe('Settings — privacy', () => {
         await expect(page.getByRole('button', { name: /^accept$/i })).toBeVisible();
         await expect(page.getByRole('button', { name: /^decline$/i })).toBeVisible();
       }
+    });
+
+    // Options O10: answering the statement posts the answer. Answered here,
+    // so ZM_SHOW_PRIVACY and telemetry stay as the seed has them.
+    test(`${skin}: declining the privacy statement posts the answer @flow:privacy.answer @skin:${skin} @route:settings.privacy`, async ({ loggedInPage: page }) => {
+      test.skip(seededOnly.condition, seededOnly.reason);
+      const answers: unknown[] = [];
+      await page.route((url) => url.pathname === '/api/v3/system/privacy', (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        answers.push(route.request().postDataJSON());
+        return route.fulfill({ json: { telemetry: false, show_privacy: false } });
+      });
+      await gotoSkin(page, '/settings/privacy', skin);
+      if (skin === 'classic') {
+        await page.getByRole('combobox', { name: 'Privacy', exact: true }).selectOption('0');
+        await page.getByRole('button', { name: 'Apply', exact: true }).click();
+      } else {
+        await page.getByRole('button', { name: /^decline$/i }).click();
+      }
+      await expect.poll(() => answers).toEqual([{ accept: false }]);
+      await expect(page.getByText('Telemetry is off.')).toBeVisible();
     });
   }
 });

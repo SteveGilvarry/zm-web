@@ -32,7 +32,7 @@ test.describe('Bulk events', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
-    test(`${skin}: selecting rows and archiving them PATCHes each one @route:events.list`, async ({
+    test(`${skin}: selecting rows and archiving them PATCHes each one @flow:events.bulk-archive @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }, testInfo) => {
       const ids = scratchEvents(testInfo.project.name, skin, 2);
@@ -96,7 +96,7 @@ test.describe('Bulk events', () => {
   // scroll to them. Opening each one is read-only: the primary button is
   // only trial-clicked, then the dialog is closed.
   for (const skin of SKINS) {
-    test(`${skin}: every bulk dialog keeps its buttons inside the window @route:events.list`, async ({
+    test(`${skin}: every bulk dialog keeps its buttons inside the window @flow:events.bulk-dialogs-fit @skin:${skin} @route:events.list`, async ({
       loggedInPage: page,
     }, testInfo) => {
       const [id] = scratchEvents(testInfo.project.name, skin, 2);
@@ -125,4 +125,78 @@ test.describe('Bulk events', () => {
       }
     });
   }
+
+  for (const skin of SKINS) {
+    // Events B5 (#131): the bulk Edit dialog writes the one field filled in
+    // to every ticked event, and leaves the blank ones alone.
+    test(`${skin}: bulk Edit writes the filled-in notes to each ticked event @flow:events.bulk-edit @skin:${skin} @route:events.list`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      const ids = scratchEvents(testInfo.project.name, skin, 2);
+      const before = new Map<number, string | null>();
+      for (const id of ids) before.set(id, ((await apiFetch(page, `/api/v3/events/${id}`)).body as { notes: string | null }).notes);
+      const note = `e2e bulk note ${testInfo.project.name} ${skin}`;
+      const patches: Array<{ id: number; body: unknown }> = [];
+      page.on('request', (r) => {
+        const m = new URL(r.url()).pathname.match(/^\/api\/v3\/events\/(\d+)$/);
+        if (m && r.method() === 'PATCH') patches.push({ id: Number(m[1]), body: r.postDataJSON() });
+      });
+
+      await openWithRows(page, skin, ids);
+      try {
+        for (const id of ids) await selectEvent(page, skin, id);
+        await page.getByRole('region', { name: 'Bulk event actions' }).getByRole('button', { name: /^edit$/i }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('textbox', { name: 'Event notes' }).fill(note);
+        await dialog.getByRole('button', { name: /^save$/i }).click();
+        await expect(dialog).toHaveCount(0);
+
+        await expect.poll(() => patches.map((p) => p.id).sort()).toEqual([...ids].sort());
+        for (const p of patches) expect(p.body).toEqual({ notes: note });
+        for (const id of ids) {
+          await expect.poll(async () => ((await apiFetch(page, `/api/v3/events/${id}`)).body as { notes: string }).notes).toBe(note);
+        }
+      } finally {
+        for (const id of ids) {
+          await apiFetch(page, `/api/v3/events/${id}`, { method: 'PATCH', body: { notes: before.get(id) ?? '' } });
+        }
+      }
+    });
+
+    // Events B8: bulk Delete asks first, then deletes each ticked event. The
+    // deletes are answered here so the reserved rows stay for the next run.
+    test(`${skin}: bulk Delete asks first, then deletes each ticked event @flow:events.bulk-delete @skin:${skin} @route:events.list`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      const ids = scratchEvents(testInfo.project.name, skin, 2);
+      const deletes: number[] = [];
+      await page.route((url) => /^\/api\/v3\/events\/\d+$/.test(url.pathname), (route) => {
+        if (route.request().method() !== 'DELETE') return route.fallback();
+        deletes.push(Number(new URL(route.request().url()).pathname.split('/').pop()));
+        return route.fulfill({ status: 204, body: '' });
+      });
+
+      await openWithRows(page, skin, ids);
+      for (const id of ids) await selectEvent(page, skin, id);
+      const del = page.getByRole('region', { name: 'Bulk event actions' }).getByRole('button', { name: /^delete$/i });
+      const dialog = page.getByRole('dialog');
+
+      await del.click();
+      await dialog.getByRole('button', { name: /^cancel$/i }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(deletes).toEqual([]);
+
+      await del.click();
+      await dialog.getByRole('button', { name: /^delete$/i }).click();
+      await expect.poll(() => [...deletes].sort()).toEqual([...ids].sort());
+    });
+  }
 });
+
+/** The events list with every seeded event on one page and `ids` on screen. */
+async function openWithRows(page: Page, skin: Skin, ids: number[]) {
+  await gotoSkin(page, '/events', skin);
+  await page.getByTestId('default-hour-hint').getByRole('button', { name: /clear/i }).click();
+  await page.getByLabel(/(rows )?per page/i).first().selectOption('50');
+  for (const id of ids) await expect(eventLink(page, id).first()).toBeVisible({ timeout: 15_000 });
+}
