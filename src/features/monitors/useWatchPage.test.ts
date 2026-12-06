@@ -447,6 +447,18 @@ describe('useWatchPage — monitor list and preferences', () => {
     expect(result.current.protocol).toBe('hls');
     act(() => result.current.changeProtocol('webrtc'));
     expect(useWatchPrefsStore.getState().player).toBe('webrtc');
+    expect(result.current.playerPick).toBe('webrtc');
+  });
+
+  it('Auto drops the stored pick and plays WebRTC first', async () => {
+    useWatchPrefsStore.setState({ player: 'hls' });
+    stubMonitor();
+    const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.monitor).toBeDefined());
+    act(() => result.current.changeProtocol('auto'));
+    expect(useWatchPrefsStore.getState().player).toBeNull();
+    expect(result.current.playerPick).toBeNull();
+    expect(result.current.protocol).toBe('webrtc');
   });
 });
 

@@ -92,6 +92,22 @@ describe('useMonitorAlarmState', () => {
     await waitFor(() => expect(onEnd).toHaveBeenCalledTimes(1));
   });
 
+  it('trusts the monitor row over zm-api when the row says Analysing None', async () => {
+    // zm-api's /monitor-status answers analysing: true for an Analysing None
+    // monitor; legacy greys the bell from the monitor's own setting.
+    stub({ alarm_state: 'idle', alarms_disabled: false, analysing: true });
+    const { result } = renderHook(() => useMonitorAlarmState(4, true, {}, 'None'), { wrapper });
+    await waitFor(() => expect(result.current.state).toBe('idle'));
+    expect(result.current.analysing).toBe(false);
+  });
+
+  it('keeps the route\'s answer for an analysing monitor, and nothing before it arrives', async () => {
+    stub({ alarm_state: 'idle', analysing: true });
+    const { result } = renderHook(() => useMonitorAlarmState(4, true, {}, 'Always'), { wrapper });
+    expect(result.current.analysing).toBeNull();
+    await waitFor(() => expect(result.current.analysing).toBe(true));
+  });
+
   it('asks nothing while disabled', async () => {
     stub({ alarm_state: 'idle' });
     const { result } = renderHook(() => useMonitorAlarmState(4, false), { wrapper });

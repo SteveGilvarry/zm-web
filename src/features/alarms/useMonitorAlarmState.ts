@@ -40,11 +40,18 @@ export interface AlarmTransitionHandlers {
  * One monitor's live alarm state from `GET /monitor-status/{id}`, with
  * callbacks on the way into and out of an alarm (MonitorStream.js
  * `setAlarmState`).
+ *
+ * `recordAnalysing` is the monitor row's `analysing` setting. zm-api's
+ * status route answers `analysing: true` for a monitor set to Analysing
+ * None, so when the row says None that wins (MonitorStream.js greys the
+ * bell on `analysing == ANALYSING_NONE`). It only applies once the status
+ * has arrived, since legacy keeps the bell disabled until then.
  */
 export function useMonitorAlarmState(
   monitorId: number,
   enabled: boolean,
   handlers: AlarmTransitionHandlers = {},
+  recordAnalysing?: string | null,
 ): MonitorAlarmStatus {
   // No grace period: a hidden tab has no reason to keep asking.
   const visible = useDocumentVisible(0);
@@ -76,7 +83,7 @@ export function useMonitorAlarmState(
   return {
     state,
     alarmsDisabled: q.data?.alarms_disabled ?? null,
-    analysing: q.data?.analysing ?? null,
+    analysing: !q.data ? null : recordAnalysing === 'None' ? false : q.data.analysing ?? null,
     refetch: () => { void refetch(); },
   };
 }

@@ -34,7 +34,7 @@ import { useSiteTitle } from '@/features/settings/useSiteTitle';
 import { Modal } from '@/components/common/Modal';
 import { useUiStore } from '@/stores/ui';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
-import { PtzControls } from '@/features/ptz/PtzControls';
+import { ClassicPtzPanel } from '@/skins/classic/components/ClassicPtzPanel';
 import { MonitorActionButtons } from '@/features/ptz/MonitorActionButtons';
 import type { AlarmState } from '@/features/alarms/alarmWatch';
 import { WatchLoading, WatchNotFound } from '@/skins/modern/layouts/WatchStates';
@@ -254,11 +254,17 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
                 options={SCALE_VALUES.map((v) => ({ value: v, label: scaleLabel(v) }))}
                 className="ms-2"
               />
+              {/* watch.php `#player`: Auto first, then the players this
+                  server has; Auto clears `zmWatchPlayer`. */}
               <ClassicSelect
                 label={t('Player')}
-                value={protocol}
-                onChange={(v) => page.changeProtocol(v as StreamProtocol)}
-                options={[{ value: 'webrtc', label: 'WebRTC' }, { value: 'hls', label: 'HLS' }]}
+                value={page.playerPick ?? 'auto'}
+                onChange={(v) => page.changeProtocol(v as StreamProtocol | 'auto')}
+                options={[
+                  { value: 'auto', label: t('Auto') },
+                  { value: 'webrtc', label: 'WebRTC' },
+                  { value: 'hls', label: 'HLS' },
+                ]}
               />
             </>
           }
@@ -462,14 +468,11 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
               </div>
             </RequirePerm>
 
-            {/* Legacy `#monitorStatus`: stream info, name, then the state line. */}
-            <div className="flex flex-col items-center gap-0.5 px-1 py-1 text-sm text-zinc-800" data-testid="watch-runtime">
-              <span className="text-xs text-zinc-500" data-testid="watch-stream-info">
-                {protocol === 'webrtc' ? 'WebRTC' : 'HLS'}
-                {streamError ? ` · ${streamError}` : ''}
-              </span>
-              <span>{t('{{name}} (id={{id}})', { name: monitor.name, id: monitor.id })}</span>
-              <span className="flex flex-wrap justify-center gap-x-3 tabular-nums">
+            {/* Legacy `.monitorStatus`: one row, state on the left, the name in
+                the middle, and the stream info (track status, status, player
+                mode) on the right (skin.css: row-reverse, space-between). */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 px-1 py-1 text-sm text-zinc-800" data-testid="watch-runtime">
+              <span className="flex flex-wrap gap-x-3 tabular-nums">
                 {/* Monitor.php: `State:<span id="stateValue">`, no space. */}
                 <span>
                   {t('State')}:<span
@@ -486,6 +489,18 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
                 {zoomed && (
                   <span>{t('Zoom: {{scale}}x', { scale: zoomScale.toFixed(1) })}</span>
                 )}
+              </span>
+              <span>{t('{{name}} (id={{id}})', { name: monitor.name, id: monitor.id })}</span>
+              <span className="flex gap-x-2" data-testid="watch-stream-info" title={streamError ?? undefined}>
+                {/* MonitorStream `.stream-info-status-track`: what the stream carries. */}
+                <span data-testid="stream-info-track">
+                  {isStreaming ? (hasAudio ? t('Video + Audio') : t('Video')) : ''}
+                </span>
+                {/* `.stream-info-status`: `loading`, `Error`, or nothing once it plays. */}
+                <span data-testid="stream-info-status">
+                  {isConnecting ? t('loading') : streamState === 'failed' ? t('Error') : ''}
+                </span>
+                <span data-testid="stream-info-mode">{protocol === 'webrtc' ? 'WebRTC' : 'HLS'}</span>
               </span>
             </div>
 
@@ -553,7 +568,7 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
               {/* `ptzControls` echoes the action buttons first. */}
               <MonitorActionButtons state={monitorActions} />
               {ptzState.status === 'ready' && (
-                <PtzControls monitorId={monitor.id} capabilities={ptzState.capabilities} variant="classic" />
+                <ClassicPtzPanel monitorId={monitor.id} capabilities={ptzState.capabilities} />
               )}
             </aside>
           )}

@@ -12,7 +12,7 @@ import type { EventsColumnKey } from './eventsColumns';
 interface WatchPrefsState {
   /** Last player the operator picked by hand; a fallback is not a pick. */
   player: StreamProtocol | null;
-  setPlayer: (p: StreamProtocol) => void;
+  setPlayer: (p: StreamProtocol | null) => void;
   /** 0–1. */
   volume: number;
   setVolume: (v: number) => void;

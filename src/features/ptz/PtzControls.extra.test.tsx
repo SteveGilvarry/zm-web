@@ -386,35 +386,3 @@ describe('PtzControls — failure reporting', () => {
     }
   });
 });
-
-describe('PtzControls — classic variant', () => {
-  const mountClassic = (caps: PtzCapabilities = fullCaps()) =>
-    renderWithProviders(<PtzControls monitorId={42} capabilities={caps} variant="classic" />);
-
-  it('labels the zoom rocker Tele / Wide as control_functions.php does', () => {
-    mountClassic();
-    expect(screen.getByRole('button', { name: 'Tele' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Wide' })).toBeInTheDocument();
-  });
-
-  it('hides the arrows the camera cannot drive instead of greying them', () => {
-    mountClassic(fullCaps({ pan_tilt: { ...fullCaps().pan_tilt, can_move_diag: false } }));
-    expect(screen.getByRole('button', { name: 'Move up-left' })).toHaveClass('invisible');
-    expect(screen.getByRole('button', { name: 'Move up' })).not.toHaveClass('invisible');
-  });
-
-  it('puts Home with the presets and the label only in the tooltip', async () => {
-    server.use(http.get('/api/v3/control_presets', () => pagedPresets([
-      { monitor_id: 42, preset: 2, label: 'Gate' },
-    ])));
-    mountClassic();
-    const slot = await screen.findByTitle('Go to preset 2: Gate');
-    expect(slot).toHaveTextContent(/^2$/);
-    const home = screen.getByRole('button', { name: /^home$/i });
-    // Not the pad's centre cell any more.
-    expect(home).toHaveTextContent('Home');
-    fireEvent.click(home);
-    expect(ptzMock.home).toHaveBeenCalledWith(42);
-  });
-});
-
