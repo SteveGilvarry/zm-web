@@ -128,6 +128,7 @@
   "{{label}}: disabled because cannot edit {{feature}}": "{{label}}: disabled because cannot edit {{feature}}",
   "{{m}}m": "{{m}}m",
   "{{matched}} of the last {{window}} match (client preview)": "{{matched}} of the last {{window}} match (client preview)",
+  "{{message}} Retrying ({{attempt}}/{{max}})...": "{{message}} Retrying ({{attempt}}/{{max}})...",
   "{{n}} Wide": "{{n}} Wide",
   "{{name}} (filtered)": "{{name}} (filtered)",
   "{{name}} (id={{id}})": "{{name}} (id={{id}})",

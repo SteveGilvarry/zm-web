@@ -229,17 +229,30 @@ describe('modern Watch page', () => {
   });
 
   it('offers Retry when the stream failed', async () => {
+    // HLS is the last player: its failure is final. (A failed WebRTC falls
+    // back to HLS first; useWatchPage.failedStart.test.tsx covers that.)
+    useWatchPrefsStore.setState({ player: 'hls' });
     stream.state = 'failed';
-    stream.error = 'ICE failed';
+    stream.error = 'Cannot reach the server.';
     const user = userEvent.setup();
     renderRoute('/monitors/1');
 
     await findWatch('Front Door');
-    expect(screen.getByText('ICE failed')).toBeInTheDocument();
+    expect(screen.getByTestId('stream-error')).toHaveTextContent('Cannot reach the server.');
     streamCalls.length = 0;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     // Retry drops the transport and re-arms it after a short delay.
-    await waitFor(() => expect(streamCalls).toEqual(['webrtc:stop', 'webrtc:start']));
+    await waitFor(() => expect(streamCalls).toEqual(['hls:stop', 'hls:start']));
+  });
+
+  it('falls back from a failed WebRTC to HLS and shows the final error', async () => {
+    stream.state = 'failed';
+    stream.error = 'ICE failed';
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    // Both fakes report failed, so the page falls back and HLS's failure shows.
+    await waitFor(() => expect(streamCalls).toContain('webrtc:pause'));
+    expect(screen.getByTestId('stream-error')).toBeInTheDocument();
   });
 
   it('shows a non-fatal stream error as a banner over a running stage', async () => {

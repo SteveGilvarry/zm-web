@@ -307,6 +307,17 @@ export function useWatchPage(monitorId: number): WatchPageState {
   const hls = useHlsStream(id);
   const runtime = useMonitorStatus(id, isAuthenticated && !isNaN(id));
 
+  // WebRTC gave up (its /start was refused three times, or ICE never
+  // completed): move to HLS once, automatically, the way legacy's
+  // MonitorStream moves to its next player. Decided during render, so the
+  // WebRTC failure never commits: the stage never flashes its error and the
+  // cycle never skips a monitor HLS has not tried. The failed WebRTC
+  // session is let go so it does not sit acquired under the HLS player. A
+  // manual protocol pick clears the flag.
+  if (protocol === 'webrtc' && webrtc.state === 'failed' && !fellBackToHls) {
+    setFellBackToHls(true);
+    setProtocol('hls');
+  }
   const activeStream = protocol === 'webrtc' ? webrtc : hls;
   const isStreaming = activeStream.state === 'connected';
   const isConnecting = activeStream.state === 'connecting' || activeStream.state === 'signaling';
@@ -375,15 +386,10 @@ export function useWatchPage(monitorId: number): WatchPageState {
     }
   }, [monitor, activeStream, protocol, viewMode]);
 
-  // WebRTC exhausted its retries (no TURN, ICE never completes): move to
-  // HLS once, automatically. A manual protocol pick clears the flag.
-  const webrtcFailed = webrtc.state === 'failed';
+  const releaseWebRtc = webrtc.pause;
   useEffect(() => {
-    if (protocol !== 'webrtc' || !webrtcFailed || fellBackToHls) return;
-    if (autoStarted.current !== 'webrtc') return;
-    setFellBackToHls(true);
-    setProtocol('hls');
-  }, [protocol, webrtcFailed, fellBackToHls]);
+    if (fellBackToHls) releaseWebRtc();
+  }, [fellBackToHls, releaseWebRtc]);
 
   // Fetch recent events for this monitor
   const { data: eventsData } = useQuery({
@@ -511,6 +517,10 @@ export function useWatchPage(monitorId: number): WatchPageState {
       activeStream.stop();
       queryClient.invalidateQueries({ queryKey: ['liveSessions'] });
     }
+    // A WebRTC session that failed lingers through the manager's grace
+    // period; drop it, or picking WebRTC again would read that old failure
+    // and fall straight back to HLS.
+    if (newProtocol === 'webrtc') webrtc.stop();
     setFellBackToHls(false);
     setIsPaused(false);
     setProtocol(newProtocol);
@@ -586,10 +596,36 @@ export function useWatchPage(monitorId: number): WatchPageState {
     }
   }, [docVisible, isActive, isPaused, activeStream, idle.prompted, queryClient]);
 
+  // Retry after a failure starts over from the operator's player, as
+  // legacy's Play clears every player's error count: if WebRTC had fallen
+  // back to HLS, WebRTC gets its chance again (and falls back again if it
+  // still fails). Otherwise the same player restarts after a short pause.
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Cancelled on unmount and when the monitor changes under the page, so a
+  // pending restart never starts the previous monitor.
+  useEffect(() => () => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+  }, [id]);
   const retry = () => {
+    setIsPaused(false);
     activeStream.stop();
-    // Small delay before restarting
-    setTimeout(() => activeStream.start(), 200);
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+    if (fellBackToHls) {
+      // Drop the failed WebRTC session now: a `failed` snapshot left in the
+      // manager's grace period would send the page straight back to HLS.
+      webrtc.stop();
+      setFellBackToHls(false);
+      setProtocol('webrtc');
+      // The auto-start effect starts it on the next commit.
+      autoStarted.current = null;
+      return;
+    }
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      activeStream.start();
+    }, 200);
   };
 
   const refresh = () => {
