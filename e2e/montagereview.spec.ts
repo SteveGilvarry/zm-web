@@ -115,7 +115,10 @@ test.describe('Montage Review', () => {
 
       await expect.poll(() => new URL(page.url()).pathname).toBe('/events');
       const target = new URL(page.url()).searchParams;
-      expect(target.get('start')).toBe(expectedStart);
+      // A datetime-local box drops `:00` when the window starts on a whole
+      // minute; the URL always carries the seconds.
+      const withSeconds = (v: string) => (v.length === 16 ? `${v}:00` : v);
+      expect(withSeconds(target.get('start') ?? '')).toBe(withSeconds(expectedStart));
       expect(target.get('end')).toBeTruthy();
       for (const id of SEED.monitors.all) {
         expect(target.get('monitor_id') ?? '').toContain(String(id));
