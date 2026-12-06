@@ -12,6 +12,8 @@ export interface MontageRatioControls {
   /** That tile's Ratio: its own choice, else the one for all. */
   ratioFor: (monitorId: number) => string;
   setRatioFor: (monitorId: number, ratio: string) => void;
+  /** Replace every per-tile choice, as loading a saved layout does. */
+  setRatios: (ratios: Record<number, string>) => void;
   /** The CSS `aspect-ratio` for that tile, or undefined to leave it alone. */
   aspectFor: (monitor: Monitor) => string | undefined;
 }
@@ -26,6 +28,7 @@ export function useMontageRatio(onScreen: Monitor[]): MontageRatioControls {
   const byId = useMontageStore((s) => s.montageRatioById);
   const setRatio = useMontageStore((s) => s.setMontageRatio);
   const setRatioFor = useMontageStore((s) => s.setMontageRatioFor);
+  const setRatios = useMontageStore((s) => s.setMontageRatios);
 
   const avgRatio = useMemo(
     () => averageRatio(onScreen.map((m) => displayDimensions(m))),
@@ -37,5 +40,5 @@ export function useMontageRatio(onScreen: Monitor[]): MontageRatioControls {
     [ratioFor, avgRatio],
   );
 
-  return { ratio, setRatio, ratioFor, setRatioFor, aspectFor };
+  return { ratio, setRatio, ratioFor, setRatioFor, setRatios, aspectFor };
 }

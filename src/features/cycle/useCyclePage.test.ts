@@ -89,7 +89,7 @@ describe('useCycleRotation', () => {
     expect(result.current.current?.id).toBe(3);
   });
 
-  it('reloadOnMove: a step resumes, a list change restarts from the first monitor', () => {
+  it('reloadOnMove: a pause survives a step, a list change restarts from the first monitor', () => {
     const { result, rerender } = renderHook(
       ({ list }: { list: Monitor[] }) => useCycleRotation(list, { reloadOnMove: true }),
       { initialProps: { list: [m(1), m(2), m(3)] } },
@@ -97,13 +97,62 @@ describe('useCycleRotation', () => {
     act(() => result.current.togglePause());
     act(() => result.current.next());
     expect(result.current.current?.id).toBe(2);
-    expect(result.current.isPaused).toBe(false);
+    // Legacy keeps the pause in sessionStorage across the page load (d179e5ab7).
+    expect(result.current.isPaused).toBe(true);
+    act(() => result.current.prev());
+    expect(result.current.isPaused).toBe(true);
+    act(() => result.current.jumpTo(2));
+    expect(result.current.isPaused).toBe(true);
 
-    act(() => result.current.togglePause());
+    act(() => result.current.next());
     rerender({ list: [m(2), m(3)] });
     expect(result.current.current?.id).toBe(2);
     expect(result.current.index).toBe(0);
-    expect(result.current.isPaused).toBe(false);
+    expect(result.current.isPaused).toBe(true);
+  });
+
+  it('a paused cycle does not advance after the dwell, even after a step', () => {
+    vi.useFakeTimers();
+    try {
+      const list = [m(1), m(2), m(3)];
+      const { result } = renderHook(() => useCycleRotation(list, { reloadOnMove: true, defaultIntervalS: 5 }));
+      act(() => result.current.pause());
+      act(() => result.current.next());
+      act(() => { vi.advanceTimersByTime(12_000); });
+      expect(result.current.current?.id).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('pauseStorageKey keeps the pause in sessionStorage across a remount', () => {
+    sessionStorage.clear();
+    const list = [m(1), m(2)];
+    const first = renderHook(() => useCycleRotation(list, { pauseStorageKey: 'zmCyclePaused' }));
+    expect(first.result.current.isPaused).toBe(false);
+    act(() => first.result.current.togglePause());
+    expect(sessionStorage.getItem('zmCyclePaused')).toBe('1');
+    first.unmount();
+
+    const second = renderHook(() => useCycleRotation(list, { pauseStorageKey: 'zmCyclePaused' }));
+    expect(second.result.current.isPaused).toBe(true);
+    act(() => second.result.current.togglePause());
+    expect(sessionStorage.getItem('zmCyclePaused')).toBeNull();
+    second.unmount();
+  });
+
+  it('pauseStorageKey survives a sessionStorage that throws', () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
+    try {
+      const { result } = renderHook(() => useCycleRotation([m(1), m(2)], { pauseStorageKey: 'zmCyclePaused' }));
+      expect(result.current.isPaused).toBe(false);
+      act(() => result.current.togglePause());
+      expect(result.current.isPaused).toBe(true);
+    } finally {
+      get.mockRestore();
+      set.mockRestore();
+    }
   });
 
   it('a start monitor that survives a list change is kept', () => {

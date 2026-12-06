@@ -12,7 +12,7 @@ import {
 import { useAuthStore } from '@/stores/auth';
 import type { MontageStatusPosition } from '@/stores/montage';
 import type { LayoutNode } from './mosaic';
-import { parsePositions, serialisePositions, type ParsedLayout } from './layoutFormat';
+import { parsePositions, serialisePositions, treeToGridStack, type ParsedLayout } from './layoutFormat';
 
 /**
  * Saved-layout CRUD for the Montage page. Self-contained: owns the
@@ -32,11 +32,16 @@ export interface SavedLayoutsMenuProps {
   currentTree: LayoutNode;
   /** Persisted alongside the tree (legacy `monitorStatusPosition`). */
   statusPosition: MontageStatusPosition;
+  /**
+   * Each tile's Ratio select, saved as legacy `monitorRatio`. Without it
+   * every tile is saved as `auto`.
+   */
+  ratioFor?: (monitorId: number) => string;
   /** Called when the operator loads a saved layout. */
   onLoad: (layout: ParsedLayout) => void;
 }
 
-export function SavedLayoutsMenu({ currentTree, statusPosition, onLoad }: SavedLayoutsMenuProps) {
+export function SavedLayoutsMenu({ currentTree, statusPosition, ratioFor, onLoad }: SavedLayoutsMenuProps) {
   const { t } = useTranslation();
   const { isAuthenticated, user } = useAuthStore();
   const qc = useQueryClient();
@@ -60,7 +65,13 @@ export function SavedLayoutsMenu({ currentTree, statusPosition, onLoad }: SavedL
   }, [data]);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QUERY_KEY });
-  const positions = () => serialisePositions(currentTree, statusPosition);
+  const positions = () => {
+    const ratios: Record<number, string> = {};
+    if (ratioFor) {
+      for (const item of treeToGridStack(currentTree)) ratios[Number(item.id)] = ratioFor(Number(item.id));
+    }
+    return serialisePositions(currentTree, statusPosition, ratios);
+  };
 
   const createMutation = useMutation({
     mutationFn: (name: string) =>
