@@ -58,6 +58,56 @@ test.describe('Settings — options', () => {
     await expect(page.getByText('ZM_E2E_DIR_EVENTS')).toHaveCount(0);
   });
 
+  const LEVELS = ['None', 'Audit', 'Panic', 'Fatal', 'Error', 'Warning', 'Info', 'Debug'];
+
+  for (const skin of SKINS) {
+    test(`${skin}: log level options are selects of level names @route:settings.options`, async ({
+      loggedInPage: page,
+    }) => {
+      // Nothing here saves: any write to an option is refused before it leaves the browser.
+      const writes: string[] = [];
+      await page.route('**/api/v3/configs**', (route) => {
+        const req = route.request();
+        if (req.method() === 'GET') return route.continue();
+        writes.push(`${req.method()} ${new URL(req.url()).pathname}`);
+        return route.abort();
+      });
+
+      await gotoSkin(page, '/settings?category=logging', skin);
+      const read = await apiFetch(page, '/api/v3/configs/ZM_LOG_LEVEL_FILE');
+      expect(read.status).toBe(200);
+      const stored = (read.body as { value: string }).value;
+      const hint = (read.body as { hint: string }).hint;
+      const name = hint.split('|').find((c) => c.endsWith(`=${stored}`))?.split('=')[0] ?? stored;
+
+      if (skin === 'classic') {
+        // A Chosen single select showing the level name (`select#ZM_LOG_LEVEL_FILE.chosen`).
+        const select = page.getByRole('combobox', { name: 'LOG_LEVEL_FILE', exact: true });
+        await expect(select).toHaveText(name);
+        await select.click();
+        const list = page.getByRole('listbox', { name: 'LOG_LEVEL_FILE', exact: true });
+        for (const level of LEVELS) await expect(list.getByRole('option', { name: level, exact: true })).toBeVisible();
+        await page.keyboard.press('Escape');
+
+        // HTTP_VERSION (`1.1|1.0`) is a pair of radios, as legacy draws it.
+        await page.goto('/settings?category=network&skin=classic');
+        const http = await apiFetch(page, '/api/v3/configs/ZM_HTTP_VERSION');
+        const group = page.getByRole('radiogroup', { name: 'HTTP_VERSION', exact: true });
+        await expect(group.getByRole('radio')).toHaveCount(2);
+        await expect(group.getByRole('radio', { name: (http.body as { value: string }).value, exact: true })).toBeChecked();
+      } else {
+        const row = page.getByRole('row').filter({ hasText: 'ZM_LOG_LEVEL_FILE' });
+        await expect(row.getByText(name, { exact: true })).toBeVisible();
+        await row.getByText(name, { exact: true }).click();
+        const select = row.getByRole('combobox', { name: 'ZM_LOG_LEVEL_FILE', exact: true });
+        await expect(select).toHaveValue(stored);
+        await expect(select.locator('option')).toHaveText(LEVELS);
+        await select.press('Escape');
+      }
+      expect(writes).toEqual([]);
+    });
+  }
+
   test('classic: the options rail links the admin sub-pages @route:settings.options', async ({
     loggedInPage: page,
   }) => {

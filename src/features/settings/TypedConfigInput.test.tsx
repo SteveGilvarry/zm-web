@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ZmConfig } from '@/types';
 import { TypedConfigInput } from './TypedConfigInput';
-import { formatConfigValue, enumOptionsFromHint, humanizeIdent } from './configFormat';
+import { formatConfigValue, humanizeIdent } from './configFormat';
 
 function cfg(over: Partial<ZmConfig>): ZmConfig {
   return {
@@ -39,19 +39,6 @@ describe('humanizeIdent', () => {
     expect(humanizeIdent('none')).toBe('None');
     expect(humanizeIdent('builtin')).toBe('Builtin');
     expect(humanizeIdent('remote')).toBe('Remote');
-  });
-});
-
-describe('enumOptionsFromHint', () => {
-  it('returns the pipe-split tokens for an enum-shaped hint', () => {
-    expect(enumOptionsFromHint('hashed|plain|none')).toEqual(['hashed', 'plain', 'none']);
-    expect(enumOptionsFromHint('builtin|remote')).toEqual(['builtin', 'remote']);
-  });
-  it('returns null for non-enum hints', () => {
-    expect(enumOptionsFromHint('string')).toBeNull();
-    expect(enumOptionsFromHint('integer')).toBeNull();
-    expect(enumOptionsFromHint(null)).toBeNull();
-    expect(enumOptionsFromHint(undefined)).toBeNull();
   });
 });
 
@@ -158,6 +145,97 @@ describe('TypedConfigInput — widget selection', () => {
     );
     expect(slot).not.toHaveBeenCalled();
     expect(screen.getAllByRole('radio')).toHaveLength(2);
+  });
+
+  it('draws HTTP_VERSION (string, `1.1|1.0`) as two radios in legacy', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <TypedConfigInput
+        id="ZM_HTTP_VERSION"
+        config={cfg({ name: 'ZM_HTTP_VERSION', type: 'string', hint: '1.1|1.0' })}
+        value="1.1"
+        onChange={onChange}
+        variant="legacy"
+      />,
+    );
+    expect(screen.getByRole('radiogroup', { name: 'HTTP_VERSION' })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.getByRole('radio', { name: '1.1' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: '1.0' }));
+    expect(onChange).toHaveBeenCalledWith('1.0');
+  });
+
+  it('draws WEB_BUTTON_STYLE (`icons+text|icons|text`) as three radios in legacy', () => {
+    render(
+      <TypedConfigInput
+        config={cfg({ name: 'ZM_WEB_BUTTON_STYLE', type: 'string', hint: 'icons+text|icons|text' })}
+        value="icons"
+        onChange={() => {}}
+        variant="legacy"
+      />,
+    );
+    expect(screen.getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['icons+text', 'icons', 'text']);
+    expect(screen.getByRole('radio', { name: 'icons' })).toBeChecked();
+  });
+
+  it('draws LOG_LEVEL_FILE (integer, Name=value) as a select of level names that saves the integer', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <TypedConfigInput
+        config={cfg({
+          name: 'ZM_LOG_LEVEL_FILE', type: 'integer',
+          hint: 'None=-6|Audit=-5|Panic=-4|Fatal=-3|Error=-2|Warning=-1|Info=0|Debug=1',
+        })}
+        value="-1"
+        onChange={onChange}
+      />,
+    );
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.text))
+      .toEqual(['None', 'Audit', 'Panic', 'Fatal', 'Error', 'Warning', 'Info', 'Debug']);
+    expect(select.selectedOptions[0].text).toBe('Warning');
+    await user.selectOptions(select, 'Debug');
+    expect(onChange).toHaveBeenCalledWith('1');
+  });
+
+  it('hands LOG_LEVEL_FILE to the classic select slot with the level names', () => {
+    const slot = vi.fn(() => <span data-testid="slot" />);
+    render(
+      <TypedConfigInput
+        config={cfg({ type: 'integer', hint: 'None=-6|Audit=-5|Panic=-4|Fatal=-3|Error=-2|Warning=-1|Info=0|Debug=1' })}
+        value="0"
+        onChange={() => {}}
+        variant="legacy"
+        renderSelect={slot}
+      />,
+    );
+    expect(slot).toHaveBeenCalledWith(expect.objectContaining({
+      value: '0',
+      options: expect.arrayContaining([{ value: '0', label: 'Info' }, { value: '-6', label: 'None' }]),
+    }));
+  });
+
+  it('keeps a stored level the hint does not list, after the hint\'s choices', () => {
+    render(
+      <TypedConfigInput
+        config={cfg({ type: 'integer', hint: 'None=-6|Audit=-5|Panic=-4|Fatal=-3|Error=-2|Warning=-1|Info=0|Debug=1' })}
+        value="5"
+        onChange={() => {}}
+      />,
+    );
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    expect(select.value).toBe('5');
+    expect(Array.from(select.options).map((o) => o.value).at(-1)).toBe('5');
+  });
+
+  it('keeps a stored value outside a radio hint as its own checked radio', () => {
+    render(
+      <TypedConfigInput config={cfg({ type: 'string', hint: '1.1|1.0' })} value="2" onChange={() => {}} variant="legacy" />,
+    );
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: '2' })).toBeChecked();
   });
 
   it('renders text input for type=string when hint is not enum-shaped', () => {
