@@ -10,6 +10,8 @@ import { updateEvent, deleteEvent } from '@/api/events';
 import type { FilterQuery } from '@/api/filters';
 import { useToast } from '@/components/common/toastStore';
 import { RequirePerm } from '@/features/auth/RequirePerm';
+import { usePerms } from '@/features/auth/usePerms';
+import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { ExportEventsModal } from '@/features/events/ExportEventsModal';
 import type { Monitor, ZmEvent } from '@/types';
 import { fetchExportMatches } from './exportMatches';
@@ -68,6 +70,8 @@ export function MatchesPreview({ query, monitors, actions, reviewSearch, variant
   });
 
   const hasAction = actions.archive || actions.unarchive || actions.delete;
+  const { can } = usePerms();
+  const canEditEvents = can('events', 'Edit');
 
   const runExecute = () => {
     if (listed.length === 0) {
@@ -130,6 +134,31 @@ export function MatchesPreview({ query, monitors, actions, reviewSearch, variant
     });
   };
 
+  const executeButton = (disabledReason: string | undefined) => (
+    <button
+      type="button"
+      onClick={() => {
+        // Legacy enables Execute on the ticked actions alone
+        // (filter.js:74-105); the matches it acts on are listed first.
+        if (!open || preview.isFetching) {
+          executeWhenListed.current = true;
+          setOpen(true);
+          return;
+        }
+        runExecute();
+      }}
+      disabled={disabledReason !== undefined || executeMutation.isPending}
+      title={disabledReason}
+      className={btn(false, actions.delete ? 'danger' : 'warn')}
+    >
+      {executeMutation.isPending
+        ? <Loader2 size={11} className="animate-spin" />
+        : actions.delete ? <Trash2 size={11} />
+          : actions.unarchive && !actions.archive ? <ArchiveRestore size={11} /> : <Archive size={11} />}
+      {t('Execute')}
+    </button>
+  );
+
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 flex-wrap">
@@ -168,29 +197,17 @@ export function MatchesPreview({ query, monitors, actions, reviewSearch, variant
           {t('Export matches')}
         </button>
 
-        {hasAction && (
+        {classic ? (
+          // Legacy draws Execute on every form, disabled until an action is
+          // ticked and for anyone who cannot edit events (filter.js:79-111).
+          executeButton(!canEditEvents
+            ? cannotEditReason(t, t('Execute'), t('Events'))
+            : !hasAction
+              ? t('{{label}}: disabled because Archive, Unarchive or Delete is not ticked', { label: t('Execute') })
+              : undefined)
+        ) : hasAction && (
           <RequirePerm feature="events" level="Edit">
-          <button
-            type="button"
-            onClick={() => {
-              // Legacy enables Execute on the ticked actions alone
-              // (filter.js:74-105); the matches it acts on are listed first.
-              if (!open || preview.isFetching) {
-                executeWhenListed.current = true;
-                setOpen(true);
-                return;
-              }
-              runExecute();
-            }}
-            disabled={executeMutation.isPending}
-            className={btn(false, actions.delete ? 'danger' : 'warn')}
-          >
-            {executeMutation.isPending
-              ? <Loader2 size={11} className="animate-spin" />
-              : actions.delete ? <Trash2 size={11} />
-                : actions.archive ? <Archive size={11} /> : <ArchiveRestore size={11} />}
-            {t('Execute')}
-          </button>
+            {executeButton(undefined)}
           </RequirePerm>
         )}
 

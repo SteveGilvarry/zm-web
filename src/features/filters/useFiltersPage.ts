@@ -13,7 +13,7 @@ import { getStorageList } from '@/api/storage';
 import { getUsers } from '@/api/users';
 import {
   listFilters, createFilter, updateFilter, deleteFilter,
-  parseFilterQuery, serializeFilterQuery, FILTER_FLAG_DEFAULTS,
+  parseFilterQuery, serializeFilterQuery, FILTER_FLAG_DEFAULTS, FILTER_SORT_FIELDS,
   type Filter as FilterModel, type FilterColumns, type FilterQuery, type FilterTerm,
 } from '@/api/filters';
 import type { Monitor, User, ZmStorage } from '@/types';
@@ -145,10 +145,25 @@ export const ACTION_FLAGS: FlagKey[] = [
 export const EMPTY_QUERY: FilterQuery = {
   terms: [],
   sort_field: 'StartDateTime',
-  sort_asc: '0',
+  // ZoneMinder ships ZM_WEB_EVENT_SORT_ORDER as asc.
+  sort_asc: '1',
   limit: '0',
   skip_locked: '0',
 };
+
+/**
+ * A new filter's query. Legacy stores no sort until it is saved, and
+ * `Filter::sort_field()` / `sort_asc()` fall back to ZM_WEB_EVENT_SORT_FIELD
+ * and ZM_WEB_EVENT_SORT_ORDER (Filter.php:439, 452).
+ */
+export function newFilterQuery(sortField: string, sortOrder: string): FilterQuery {
+  const known = sortField !== '' && (FILTER_SORT_FIELDS as readonly string[]).includes(sortField);
+  return {
+    ...EMPTY_QUERY,
+    sort_field: known ? sortField : EMPTY_QUERY.sort_field,
+    sort_asc: sortOrder.trim().toLowerCase() === 'desc' ? '0' : '1',
+  };
+}
 
 /** Pick the column set off a filter row, filling anything the backend omitted. */
 export function columnsOf(f: FilterModel): FilterColumns {
@@ -242,12 +257,29 @@ export function useFiltersPage(): FiltersPageState {
   const storage = storageQ.data?.items ?? [];
   const users = usersQ.data?.items ?? [];
 
+  const configSortField = useZmConfig('ZM_WEB_EVENT_SORT_FIELD', 'StartDateTime');
+  const configSortOrder = useZmConfig('ZM_WEB_EVENT_SORT_ORDER', 'asc');
+  const blankQuery = useMemo(
+    () => newFilterQuery(configSortField, configSortOrder),
+    [configSortField, configSortOrder],
+  );
+
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [draftName, setDraftName] = useState('');
   const [draftQuery, setDraftQuery] = useState<FilterQuery | null>(() => {
     const seeded = termsFromSearch(search.terms);
-    return seeded ? { ...EMPTY_QUERY, terms: seeded } : EMPTY_QUERY;
+    return seeded ? { ...blankQuery, terms: seeded } : blankQuery;
   });
+  // The config rows arrive after the first render. A new draft whose sort
+  // nobody has touched follows them; a picked sort or a loaded filter stays.
+  const [appliedBlank, setAppliedBlank] = useState(blankQuery);
+  if (appliedBlank !== blankQuery) {
+    setAppliedBlank(blankQuery);
+    if (selectedId === null && draftQuery
+      && draftQuery.sort_field === appliedBlank.sort_field && draftQuery.sort_asc === appliedBlank.sort_asc) {
+      setDraftQuery({ ...draftQuery, sort_field: blankQuery.sort_field, sort_asc: blankQuery.sort_asc });
+    }
+  }
   const [unreadable, setUnreadable] = useState<UnreadableQuery | null>(null);
   const [draftColumns, setDraftColumns] = useState<FilterColumns>({ ...FILTER_FLAG_DEFAULTS });
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
@@ -273,7 +305,7 @@ export function useFiltersPage(): FiltersPageState {
     } else {
       setSelectedId(null);
       setDraftName('');
-      setDraftQuery(EMPTY_QUERY);
+      setDraftQuery(blankQuery);
       setUnreadable(null);
       setDraftColumns({ ...FILTER_FLAG_DEFAULTS });
     }

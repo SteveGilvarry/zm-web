@@ -298,11 +298,11 @@ function ValueInput({
     );
   }
   if (kind === 'bool' && term.attr === 'Archived') {
-    // Legacy's `$archiveTypes`: Unarchived / Archived, nothing else.
+    // Legacy's `$archiveTypes` (ArchUnarchived / ArchArchived), nothing else.
     return (
       <select aria-label={label} value={value === '1' ? '1' : '0'} onChange={(e) => onChange(e.target.value)} className={cls}>
-        <option value="0">{t('Unarchived')}</option>
-        <option value="1">{t('Archived')}</option>
+        <option value="0">{t('Unarchived Only')}</option>
+        <option value="1">{t('Archived Only')}</option>
       </select>
     );
   }

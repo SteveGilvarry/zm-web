@@ -882,3 +882,75 @@ describe('ClassicFiltersPage — legacy header details', () => {
     expect(posts).toEqual([]);
   });
 });
+
+describe('ClassicFiltersPage: legacy wording and Execute (EV-3)', () => {
+  it('draws Execute disabled until an action is ticked, as filter.js updateButtons does', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    await chooser();
+    const execute = screen.getByRole('button', { name: 'Execute' });
+    expect(execute).toBeDisabled();
+    expect(execute).toHaveAttribute('title', 'Execute: disabled because Archive, Unarchive or Delete is not ticked');
+    await user.click(screen.getByLabelText('Archive all matches'));
+    expect(screen.getByRole('button', { name: 'Execute' })).toBeEnabled();
+    // Never pressed: Execute acts on real events.
+  });
+
+  it('draws Execute disabled for an operator without Events edit, even with an action ticked', async () => {
+    const user = userEvent.setup();
+    signIn(perms({ events: 'View' }));
+    stub();
+    await mount();
+    await chooser();
+    await user.click(screen.getByLabelText('Archive all matches'));
+    const execute = screen.getByRole('button', { name: 'Execute' });
+    expect(execute).toBeDisabled();
+    expect(execute).toHaveAttribute('title', 'Execute: disabled because cannot edit Events');
+  });
+
+  it('names the Archived values Unarchived Only / Archived Only', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    await chooser();
+    await user.click(screen.getByRole('button', { name: 'Add condition' }));
+    const term = screen.getByTestId('filter-term');
+    await user.selectOptions(within(term).getByLabelText('Attribute'), 'Archived');
+    const values = within(within(term).getByLabelText('Value')).getAllByRole('option').map((o) => o.textContent);
+    expect(values).toEqual(['Unarchived Only', 'Archived Only']);
+  });
+
+  it('starts a new filter sorted Asc, from ZM_WEB_EVENT_SORT_ORDER\'s shipped value', async () => {
+    stub();
+    await mount();
+    await chooser();
+    expect(screen.getByLabelText('Sort direction')).toHaveTextContent(/^Asc$/);
+  });
+
+  it('follows ZM_WEB_EVENT_SORT_ORDER and _FIELD for a new filter, as Filter::sort_asc does', async () => {
+    stub();
+    server.use(http.get('/api/v3/configs', () => HttpResponse.json({
+      items: [
+        { name: 'ZM_WEB_EVENT_SORT_ORDER', value: 'desc' },
+        { name: 'ZM_WEB_EVENT_SORT_FIELD', value: 'Id' },
+      ],
+      total: 2, per_page: 1000, current_page: 1, last_page: 1,
+    })));
+    await mount();
+    await chooser();
+    await waitFor(() => expect(screen.getByLabelText('Sort direction')).toHaveTextContent(/^Desc$/));
+    expect(screen.getByLabelText('Sort by')).toHaveTextContent(/^Id$/);
+  });
+
+  it('labels the DiskSpace sort "File System Disk Space"', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    await chooser();
+    await user.click(screen.getByRole('combobox', { name: 'Sort by' }));
+    expect(within(screen.getByRole('listbox', { name: 'Sort by' })).getByRole('option', { name: 'File System Disk Space' }))
+      .toBeInTheDocument();
+    await user.keyboard('{Escape}');
+  });
+});

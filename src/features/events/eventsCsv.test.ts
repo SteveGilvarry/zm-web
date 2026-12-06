@@ -32,4 +32,20 @@ describe('eventsToCsv', () => {
     });
     expect(columns).toEqual([{ key: 'id', label: 'Id' }, { key: 'notes', label: 'Notes' }]);
   });
+
+  it('writes times and sizes through the skin\'s formatters when given, ISO and bytes otherwise', () => {
+    const lookups = { monitorName: String, storageName: String };
+    const cells = {
+      formatTime: (iso: string) => `wall ${iso.slice(11, 19)}`,
+      formatSize: (bytes: number) => `${bytes / 1024}kB`,
+    };
+    const open = ev({ end_date_time: null, disk_space: null });
+    const formatted = eventsExportTable([ev({}), open], ['time', 'end', 'disk_space'], { ...lookups, ...cells });
+    expect(formatted.rows).toEqual([
+      { time: 'wall 10:54:35', end: 'wall 10:55:05', disk_space: '1kB' },
+      { time: 'wall 10:54:35', end: '', disk_space: 0 },
+    ]);
+    const raw = eventsExportTable([ev({})], ['time', 'disk_space'], lookups);
+    expect(raw.rows).toEqual([{ time: '2026-06-02T10:54:35Z', disk_space: 1024 }]);
+  });
 });

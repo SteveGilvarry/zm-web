@@ -242,7 +242,7 @@ describe('FiltersPage — create', () => {
         { obr: '0', attr: 'MonitorId', op: '=', val: '2', cbr: '0' },
         { cnj: 'and', obr: '0', attr: 'Cause', op: 'LIKE', val: 'Motion', cbr: '0' },
       ],
-      sort_field: 'StartDateTime', sort_asc: '0', limit: '0', skip_locked: '0',
+      sort_field: 'StartDateTime', sort_asc: '1', limit: '0', skip_locked: '0',
     });
     expect(body).toMatchObject({ auto_archive: 1, background: 1, auto_delete: 0, execute_interval: 60 });
   });

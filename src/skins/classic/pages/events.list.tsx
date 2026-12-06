@@ -21,6 +21,8 @@ import { tagPickFromOption } from '@/features/events/tagFilter';
 import { EventsTermsBanner } from '@/features/events/EventsTermsBanner';
 import { useCanGoBack } from '@/features/nav/useCanGoBack';
 import { useUiStore } from '@/stores/ui';
+import { useLegacyDateTimeFormat } from '@/features/config/useLegacyDateTimeFormat';
+import { humanFilesize } from '@/lib/format';
 import { ClassicButton, ClassicClearableInput, ClassicFilterField, ClassicPager } from '@/skins/classic/components/events/primitives';
 import { ClassicChosen } from '@/skins/classic/components/Chosen';
 
@@ -61,6 +63,8 @@ export default function ClassicEventsListPage() {
   };
   // Legacy disables Back when there is no page to go back to.
   const canGoBack = useCanGoBack();
+  const { formatDateTime } = useLegacyDateTimeFormat();
+  const exportCells = { formatTime: formatDateTime, formatSize: humanFilesize };
 
   if (!s.isAuthenticated) return null;
 
@@ -75,7 +79,10 @@ export default function ClassicEventsListPage() {
       <main className="flex-1 overflow-auto bg-white text-zinc-900">
         {/* Filter form row */}
         <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-2 border-b border-[#dee2e6]">
-          <div className="flex flex-wrap items-center gap-1.5 pt-4">
+          {/* Legacy #leftButtons (events.php:115-120): Back, Refresh, Show
+              Timeline, Filter, Manage Tags, fbflip. Manage Tags needs the tags
+              page, which does not exist yet, so it has no slot. */}
+          <div data-testid="events-left-buttons" className="flex flex-wrap items-center gap-1.5 pt-4">
             <ClassicButton
               onClick={() => window.history.back()}
               disabled={!canGoBack}
@@ -86,9 +93,6 @@ export default function ClassicEventsListPage() {
             </ClassicButton>
             <ClassicButton tone="primary" onClick={() => s.refetch()} title={t('Refresh')} aria-label={t('Refresh')}>
               <RefreshCw size={14} />
-            </ClassicButton>
-            <ClassicButton tone="primary" onClick={s.resetFilters} title={t('Reset filters')} aria-label={t('Reset filters')}>
-              <RotateCcw size={14} />
             </ClassicButton>
             {/* Legacy's tlineBtn (events.php:117): the timeline over the same filter. */}
             <Link
@@ -102,7 +106,8 @@ export default function ClassicEventsListPage() {
             <Link
               to="/filters"
               search={s.filterLinkSearch}
-              title={t('Save these conditions as a filter')}
+              title={t('Filter')}
+              aria-label={t('Filter')}
               className="inline-flex items-center px-2.5 py-1.5 rounded-sm bg-[#337ab7] border border-[#2e6da4] text-white hover:bg-[#286090]"
             >
               <Filter size={14} />
@@ -212,6 +217,10 @@ export default function ClassicEventsListPage() {
                 className="w-36"
               />
             </ClassicFilterField>
+            {/* Not a legacy control: kept, but out of the legacy button group. */}
+            <ClassicButton tone="primary" onClick={s.resetFilters} title={t('Reset filters')} aria-label={t('Reset filters')}>
+              <RotateCcw size={14} />
+            </ClassicButton>
           </div>
 
           <div className="pt-4">
@@ -241,7 +250,8 @@ export default function ClassicEventsListPage() {
             <RefreshCw size={14} className={s.isFetching ? 'animate-spin' : undefined} />
           </ClassicButton>
           <ColumnChooser variant="classic" />
-          <ClassicExportMenu onExport={s.exportTable} disabled={s.events.length === 0} />
+          {/* Legacy exports what the table shows: wall time and sizes like 568.40MB. */}
+          <ClassicExportMenu onExport={(format) => s.exportTable(format, exportCells)} disabled={s.events.length === 0} />
           {/* bootstrap-table's pagination switch: off shows the whole
               result in one go (capped at the API's page-size ceiling). */}
           <ClassicButton
