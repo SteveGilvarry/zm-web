@@ -12,7 +12,12 @@ import { formatBytes, humanFilesize } from '../src/lib/format';
  * state or starts/stops the daemon supervisor — on a real box those are
  * destructive, and on the hermetic one there is no zmpkg to talk to.
  */
+// Each describe below is its own unit: the describes run side by side, the
+// tests inside one stay in order on one worker (several write the same rows).
+test.describe.configure({ mode: 'parallel' });
+
 test.describe('Settings — options', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
@@ -125,6 +130,7 @@ test.describe('Settings — options', () => {
 });
 
 test.describe('Settings — users', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
@@ -155,6 +161,7 @@ test.describe('Settings — users', () => {
 });
 
 test.describe('Settings — servers', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
@@ -233,6 +240,7 @@ test.describe('Settings — servers', () => {
 });
 
 test.describe('Settings — storage', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   /**
@@ -301,6 +309,7 @@ test.describe('Settings — storage', () => {
 });
 
 test.describe('Settings — run state', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
@@ -351,6 +360,7 @@ test.describe('Settings — run state', () => {
 });
 
 test.describe('Settings — PTZ control profiles', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
@@ -429,6 +439,7 @@ test.describe('Settings — PTZ control profiles', () => {
 });
 
 test.describe('Settings — API access', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
@@ -481,6 +492,7 @@ test.describe('Settings — API access', () => {
 });
 
 test.describe('Settings — AI', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   /**
@@ -531,6 +543,7 @@ test.describe('Settings — AI', () => {
  * control has to be there, which also holds on a live box.
  */
 test.describe('Settings — roles', () => {
+  test.describe.configure({ mode: 'default' });
   for (const skin of SKINS) {
     test(`${skin}: the roles list offers a new role @route:settings.roles`, async ({ loggedInPage: page }) => {
       await gotoSkin(page, '/settings/roles', skin);
@@ -583,6 +596,7 @@ test.describe('Settings — roles', () => {
  * editor. The probe role is created and deleted through the API.
  */
 test.describe('Settings — role monitor permissions', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
@@ -630,6 +644,7 @@ test.describe('Settings — role monitor permissions', () => {
 });
 
 test.describe('Settings — encoder templates', () => {
+  test.describe.configure({ mode: 'default' });
   for (const skin of SKINS) {
     test(`${skin}: the template list offers a new template @route:settings.encoderTemplates`, async ({
       loggedInPage: page,
@@ -670,6 +685,7 @@ test.describe('Settings — encoder templates', () => {
 });
 
 test.describe('Settings — menu', () => {
+  test.describe.configure({ mode: 'default' });
   for (const skin of SKINS) {
     test(`${skin}: the menu editor can add an entry @flow:menu.add @skin:${skin} @route:settings.menu`, async ({ loggedInPage: page }) => {
       await gotoSkin(page, '/settings/menu', skin);
@@ -701,6 +717,7 @@ test.describe('Settings — menu', () => {
 });
 
 test.describe('Settings — scheduled tasks', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
@@ -758,6 +775,7 @@ test.describe('Settings — scheduled tasks', () => {
 });
 
 test.describe('Settings — privacy', () => {
+  test.describe.configure({ mode: 'default' });
   for (const skin of SKINS) {
     test(`${skin}: the privacy notice asks for an answer @route:settings.privacy`, async ({ loggedInPage: page }) => {
       await gotoSkin(page, '/settings/privacy', skin);

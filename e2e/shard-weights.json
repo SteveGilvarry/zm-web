@@ -1,0 +1,147 @@
+{
+  "a11y.spec.ts": {
+    "chromium": 177,
+    "firefox": 0,
+    "webkit": 0
+  },
+  "audit.spec.ts": {
+    "chromium": 5,
+    "firefox": 13,
+    "webkit": 13
+  },
+  "auth.spec.ts": {
+    "chromium": 12,
+    "firefox": 21,
+    "webkit": 22
+  },
+  "bulk-events.spec.ts": {
+    "chromium": 25,
+    "firefox": 53,
+    "webkit": 61
+  },
+  "console-live-rotation.spec.ts": {
+    "chromium": 3,
+    "firefox": 7,
+    "webkit": 6
+  },
+  "console.spec.ts": {
+    "chromium": 29,
+    "firefox": 48,
+    "webkit": 52
+  },
+  "cycle.spec.ts": {
+    "chromium": 8,
+    "firefox": 21,
+    "webkit": 18
+  },
+  "event-detail.spec.ts": {
+    "chromium": 37,
+    "firefox": 80,
+    "webkit": 84
+  },
+  "event-views.spec.ts": {
+    "chromium": 12,
+    "firefox": 31,
+    "webkit": 25
+  },
+  "events.spec.ts": {
+    "chromium": 59,
+    "firefox": 105,
+    "webkit": 111
+  },
+  "failures.spec.ts": {
+    "chromium": 75,
+    "firefox": 92,
+    "webkit": 101
+  },
+  "filters.spec.ts": {
+    "chromium": 28,
+    "firefox": 56,
+    "webkit": 58
+  },
+  "flow-coverage.spec.ts": {
+    "chromium": 0,
+    "firefox": 0,
+    "webkit": 0
+  },
+  "groups.spec.ts": {
+    "chromium": 8,
+    "firefox": 18,
+    "webkit": 19
+  },
+  "live-playback.spec.ts": {
+    "chromium": 0,
+    "firefox": 0,
+    "webkit": 0
+  },
+  "logs.spec.ts": {
+    "chromium": 24,
+    "firefox": 50,
+    "webkit": 48
+  },
+  "mobile.spec.ts": {
+    "mobile": 32,
+    "mobile-chrome": 19
+  },
+  "monitor-edit.spec.ts": {
+    "chromium": 22,
+    "firefox": 41,
+    "webkit": 41
+  },
+  "montage.spec.ts": {
+    "chromium": 38,
+    "firefox": 58,
+    "webkit": 48
+  },
+  "montagereview.spec.ts": {
+    "chromium": 17,
+    "firefox": 40,
+    "webkit": 27
+  },
+  "reports.spec.ts": {
+    "chromium": 12,
+    "firefox": 29,
+    "webkit": 19
+  },
+  "route-coverage.spec.ts": {
+    "chromium": 0,
+    "firefox": 0,
+    "webkit": 0
+  },
+  "routes.spec.ts": {
+    "chromium": 84,
+    "firefox": 200,
+    "webkit": 133
+  },
+  "settings.spec.ts": {
+    "chromium": 75,
+    "firefox": 182,
+    "webkit": 147
+  },
+  "skins.spec.ts": {
+    "chromium": 5,
+    "firefox": 9,
+    "webkit": 8
+  },
+  "smoke.spec.ts": {
+    "chromium": 1,
+    "firefox": 3,
+    "webkit": 3
+  },
+  "timeline.spec.ts": {
+    "chromium": 5,
+    "firefox": 12,
+    "webkit": 12
+  },
+  "visual.spec.ts": {},
+  "watch.spec.ts": {
+    "chromium": 68,
+    "firefox": 82,
+    "webkit": 74
+  },
+  "zones.spec.ts": {
+    "chromium": 4,
+    "firefox": 9,
+    "webkit": 7
+  }
+}

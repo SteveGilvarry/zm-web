@@ -10,7 +10,7 @@ import { ROUTES, type RouteEntry } from './routes';
  *
  * The baselines are rendered by Linux Chromium in CI. A macOS run renders
  * fonts differently and would fail every page, so this spec skips itself
- * unless E2E_VISUAL=1, which only the `e2e (seeded)` CI job sets. To
+ * unless E2E_VISUAL=1, which only CI's `visual` job sets. To
  * regenerate after a deliberate UI change, run the CI workflow by hand with
  * `update_visual_baselines` ticked and commit the PNGs from its artifact
  * (see e2e/seed/README.md).
@@ -205,7 +205,7 @@ async function open(page: Page, route: RouteEntry, look: Look): Promise<void> {
 }
 
 test.describe('Visual baselines', () => {
-  test.skip(!VISUAL, 'set E2E_VISUAL=1 (the e2e (seeded) CI job does); baselines are rendered on Linux');
+  test.skip(!VISUAL, 'set E2E_VISUAL=1 (CI\'s visual job does); baselines are rendered on Linux');
   test.skip(seededOnly.condition, seededOnly.reason);
   test.skip(({ browserName }) => browserName !== 'chromium', 'baselines are recorded on Chromium');
 

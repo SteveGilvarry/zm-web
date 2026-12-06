@@ -218,17 +218,20 @@ Run `reset.sh` to re-anchor them.
 modern light) with the PNGs in `e2e/visual.spec.ts-snapshots/`. The PNGs are
 rendered by Chromium on CI's Linux runner. A macOS run renders fonts
 differently and would fail every page, so the spec skips itself unless
-`E2E_VISUAL=1`, which only the `Visual baselines` step of the `e2e (seeded)`
-job sets. It does not run on Firefox, WebKit or the mobile projects.
+`E2E_VISUAL=1`, which only CI's `visual` job sets (a caller of
+`.github/workflows/e2e-shards.yml` with `visual: true`, counted in the
+required `e2e (seeded)` check). It does not run on Firefox, WebKit or the
+mobile projects; in the chromium shards it is skipped.
 
-That step reloads the seed (`reset.sh`) and runs the spec before the rest of
-the suite, so no other spec has touched a row yet. Dates, times and ages
+That job has its own database. It reloads the seed (`reset.sh`) and runs
+only this spec, so no other spec has touched a row. Dates, times and ages
 printed from seeded rows, live video, camera images, clocks, polled host
 figures, log rows and timelines are masked in the screenshot; elements with
 no stable hook carry `data-visual-mask` in `src/`.
 
 **Updating the baselines.** When a pull request changes how a page looks on
-purpose, the `e2e (seeded)` check fails on that page. Regenerate on Linux:
+purpose, the `visual` job, and with it the `e2e (seeded)` check, fails on
+that page. Regenerate on Linux:
 
 1. Push the branch, then run the CI workflow by hand on it with the
    `update_visual_baselines` input ticked:

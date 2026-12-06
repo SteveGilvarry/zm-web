@@ -33,6 +33,11 @@ const UI = {
   },
 } satisfies Record<Skin, unknown>;
 
+// The stack has no cameras and every write here is answered by a route mock,
+// so nothing is shared between these tests and they run side by side. Left
+// in order, this file alone held a Firefox shard for 95 s.
+test.describe.configure({ mode: 'parallel' });
+
 test.describe('Watch', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 

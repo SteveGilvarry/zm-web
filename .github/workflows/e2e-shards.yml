@@ -1,0 +1,181 @@
+name: e2e shards
+
+# One browser's seeded e2e suite, split across parallel jobs. Called from
+# ci.yml once per browser. Each shard has its own MariaDB and zm-api, so the
+# shards share nothing and a spec's reserved rows stay its own.
+
+on:
+  workflow_call:
+    inputs:
+      label:
+        description: Short name for this browser's artifacts
+        type: string
+        required: true
+      projects:
+        description: Playwright --project flags
+        type: string
+        required: true
+      install:
+        description: Browsers for `playwright install`
+        type: string
+        required: true
+      flaky:
+        description: Extra Playwright flags (--fail-on-flaky-tests on the engines that are not required yet)
+        type: string
+        default: ''
+      shards:
+        description: JSON list of shard numbers, e.g. [1,2,3,4]
+        type: string
+        required: true
+      total:
+        description: How many shards the list has
+        type: number
+        required: true
+      visual:
+        description: Run e2e/visual.spec.ts on a freshly reloaded seed instead of the suite
+        type: boolean
+        default: false
+      update-visual:
+        description: With visual, regenerate the baselines and upload them as the visual-baselines artifact
+        type: boolean
+        default: false
+      zm-api-sha:
+        description: zm-api commit the cached binary was built from
+        type: string
+        required: true
+      zm-api-key:
+        description: Cache key of the zm-api binary
+        type: string
+        required: true
+
+jobs:
+  shard:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards) }}
+    name: shard ${{ matrix.shard }}/${{ inputs.total }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: zm-web }
+      # The source at the commit the binary came from: the seed scripts load
+      # its schema, and the binary reads settings/ and its JWT keys from it.
+      - uses: actions/checkout@v7
+        with:
+          repository: ZoneMinder/zm-api
+          ref: ${{ inputs.zm-api-sha }}
+          path: zm_api
+      # Started here and left running: pulling MariaDB and loading the schema
+      # takes about 25 s, which the installs below would otherwise wait for.
+      - name: MariaDB + schema + seed (in the background)
+        run: |
+          (bash e2e/seed/up.sh > "$RUNNER_TEMP/seed.log" 2>&1; echo $? > "$RUNNER_TEMP/seed.status") &
+        working-directory: zm-web
+        env:
+          ZM_API_DIR: ${{ github.workspace }}/zm_api
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: zm-web/.nvmrc
+          cache: npm
+          cache-dependency-path: zm-web/package-lock.json
+      - uses: actions/cache/restore@v6
+        with:
+          path: zm-api-bin
+          key: ${{ inputs.zm-api-key }}
+          fail-on-cache-miss: true
+      # The binary links ffmpeg dynamically; these are the packages it was
+      # built against.
+      - name: ffmpeg libraries (zm-api runtime)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libavcodec-dev libavformat-dev \
+            libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev
+      - run: npm ci
+        working-directory: zm-web
+      # webkit too where the `mobile` project runs: it is an iPhone 13
+      # profile, which Playwright runs on WebKit. The global setup warms the
+      # server with Chromium, so every job needs that.
+      - run: npx playwright install --with-deps ${{ inputs.install }}
+        working-directory: zm-web
+
+      - name: MariaDB + schema + seed (finished)
+        run: |
+          for _ in $(seq 1 150); do
+            [ -f "$RUNNER_TEMP/seed.status" ] && break
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/seed.log"
+          [ "$(cat "$RUNNER_TEMP/seed.status" 2>/dev/null)" = 0 ]
+
+      - name: Start zm-api against the seeded database
+        run: |
+          npm run e2e:seed:api > "$RUNNER_TEMP/zm_api.log" 2>&1 &
+          for _ in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:8089/api/v3/server/health_check >/dev/null; then
+              echo "zm-api healthy"; exit 0
+            fi
+            sleep 2
+          done
+          echo "zm-api never became healthy"; tail -100 "$RUNNER_TEMP/zm_api.log"; exit 1
+        working-directory: zm-web
+        env:
+          ZM_API_DIR: ${{ github.workspace }}/zm_api
+          ZM_API_BIN: ${{ github.workspace }}/zm-api-bin/zm-api
+
+      # The seed is reloaded first so its times, written relative to when it
+      # loads, sit the same few minutes behind the screenshots on every run.
+      - name: Visual baselines
+        if: inputs.visual
+        run: |
+          npm run e2e:seed:reset
+          npx playwright test visual.spec.ts ${{ inputs.projects }} \
+            ${{ inputs.update-visual && '--update-snapshots=all' || '' }}
+        working-directory: zm-web
+        env:
+          E2E_MODE: seeded
+          E2E_VISUAL: '1'
+          E2E_WORKERS: '2'
+          ZM_API_DIR: ${{ github.workspace }}/zm_api
+      - uses: actions/upload-artifact@v7
+        if: inputs.visual && inputs.update-visual
+        with:
+          name: visual-baselines
+          path: zm-web/e2e/visual.spec.ts-snapshots/
+          retention-days: 7
+
+      # Playwright builds the app and serves it with `vite preview` on :5174;
+      # the global setup fails fast with instructions if the stack is not up.
+      - name: Seeded e2e, shard ${{ matrix.shard }}/${{ inputs.total }}
+        if: ${{ !inputs.visual }}
+        run: |
+          echo "cores: $(nproc)"
+          # Split by measured duration, not Playwright's own --shard (which
+          # splits by test count): see scripts/e2e-shard.mjs.
+          files=$(node scripts/e2e-shard.mjs --shard ${{ matrix.shard }}/${{ inputs.total }} ${{ inputs.projects }})
+          echo "specs: $files"
+          npx playwright test $files ${{ inputs.projects }} ${{ inputs.flaky }} --pass-with-no-tests
+        working-directory: zm-web
+        env:
+          E2E_MODE: seeded
+          E2E_WORKERS: '3'
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ inputs.label }}-${{ matrix.shard }}
+          path: |
+            zm-web/playwright-report
+            zm-web/test-results
+          retention-days: 7
+      # Per-test durations from every shard, pass or fail.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-timings-${{ inputs.label }}-${{ matrix.shard }}
+          path: zm-web/test-results/timings.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: always()
+        run: tail -200 "$RUNNER_TEMP/zm_api.log" || true
