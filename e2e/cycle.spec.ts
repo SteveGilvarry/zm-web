@@ -10,7 +10,7 @@ test.describe('Cycle', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
-    test(`${skin}: steps through the cameras with the transport @route:cycle`, async ({
+    test(`${skin}: steps through the cameras with the transport @flow:cycle.transport @skin:${skin} @route:cycle`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/cycle', skin);
@@ -29,7 +29,7 @@ test.describe('Cycle', () => {
       await expect(visibleText(page, 'e2e-Front Door')).toBeVisible();
     });
 
-    test(`${skin}: picking a camera from the rail jumps straight to it @route:cycle`, async ({
+    test(`${skin}: picking a camera from the rail jumps straight to it @flow:cycle.pick @skin:${skin} @route:cycle`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/cycle', skin);
@@ -46,7 +46,7 @@ test.describe('Cycle', () => {
 test.describe('Cycle pause', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
-  test('classic cycle stays paused across Next @route:cycle', async ({ loggedInPage: page }) => {
+  test('classic cycle stays paused across Next @flow:cycle.pause-persists @skin:classic @route:cycle', async ({ loggedInPage: page }) => {
     // The page's own timers run on Playwright's clock, so the dwell
     // (ZM_WEB_REFRESH_CYCLE) passes without waiting for it.
     await page.clock.install();

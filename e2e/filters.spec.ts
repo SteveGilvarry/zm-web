@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, gotoSkin, SKINS, seededOnly, type Skin } from './fixtures';
+import { test, expect, gotoSkin, SKINS, seededOnly, apiFetch, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
 
 /**
@@ -13,7 +13,7 @@ import { SEED } from './seed/seed-data';
  * webkit/chromium runs don't collide.
  */
 test.describe('Filters — CRUD round-trip', () => {
-  test('create with a condition, reload, re-open, edit, rename and delete @route:filters', async ({ loggedInPage: page, browserName }) => {
+  test('create with a condition, reload, re-open, edit, rename and delete @flow:filters.crud @skin:modern @route:filters', async ({ loggedInPage: page, browserName }) => {
     const baseName = `e2e-probe-${browserName}-${Date.now()}`;
     const renamed = `e2e-probe-renamed-${browserName}-${Date.now()}`;
 
@@ -153,7 +153,7 @@ test.describe('Filters — legacy format, actions and preview', () => {
       await expect(page.getByTestId('unreadable-query')).toHaveCount(0);
     });
 
-    test(`${skin}: the saved action flags come back set @route:filters`, async ({
+    test(`${skin}: the saved action flags come back set @flow:filters.saved-actions @skin:${skin} @route:filters`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/filters', skin);
@@ -173,7 +173,7 @@ test.describe('Filters — legacy format, actions and preview', () => {
       }
     });
 
-    test(`${skin}: a filter in a format the builder cannot read refuses to save @route:filters`, async ({
+    test(`${skin}: a filter in a format the builder cannot read refuses to save @flow:filters.unreadable-refused @skin:${skin} @route:filters`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/filters', skin);
@@ -188,7 +188,7 @@ test.describe('Filters — legacy format, actions and preview', () => {
       await expect(page.getByRole('button', { name: /^save$/i })).toBeDisabled();
     });
 
-    test(`${skin}: Preview matches lists what the filter would act on @route:filters`, async ({
+    test(`${skin}: Preview matches lists what the filter would act on @flow:filters.preview @skin:${skin} @route:filters`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/filters', skin);
@@ -217,6 +217,36 @@ test.describe('Filters — legacy format, actions and preview', () => {
   }
 });
 
+test.describe('Filters — Export Matches', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  for (const skin of SKINS) {
+    // Events F27: Export Matches offers the events the loaded filter's terms
+    // match, not every event. Filter 9003 is `Cause LIKE Motion`.
+    test(`${skin}: Export Matches offers only the loaded filter's matches @flow:filters.export-matches @skin:${skin} @route:filters`, async ({
+      loggedInPage: page,
+    }) => {
+      const all = (await apiFetch(page, '/api/v3/events?page=1&page_size=500')).body as { items: Array<{ id: number; cause: string }> };
+      const motion = all.items.filter((e) => /motion/i.test(e.cause)).map((e) => e.id);
+      expect(motion.length).toBeGreaterThan(0);
+      expect(motion.length).toBeLessThan(all.items.length);
+
+      await gotoSkin(page, '/filters', skin);
+      await openSeededFilter(page, skin, SEED.filters.recentMotion, 'e2e-Recent motion');
+      await page.getByRole('button', { name: /^export matches$/i }).click();
+
+      const modal = page.getByTestId('export-modal');
+      await expect(modal).toContainText(`Export the following ${motion.length} events:`, { timeout: 20_000 });
+      // An archived event carries legacy's `*` after its id.
+      const listed = (await modal.locator('tbody tr td:first-child').allTextContents()).map((t) => Number(t.replace('*', '')));
+      expect(listed.length).toBeGreaterThan(0);
+      for (const id of listed) expect(motion, `event ${id} is not a Motion event`).toContain(id);
+      await page.getByRole('dialog').getByRole('button', { name: /^close$/i }).last().click();
+      await expect(modal).toHaveCount(0);
+    });
+  }
+});
+
 /**
  * Legacy's Use Filter is a Chosen single select: type part of a name and
  * press Enter. Above ten filters the drop has a search field; at ten or
@@ -226,7 +256,7 @@ test.describe('Filters — legacy format, actions and preview', () => {
 test.describe('Filters — classic Use Filter', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
-  test('classic Use Filter is a searchable single select @route:filters', async ({ loggedInPage: page }) => {
+  test('classic Use Filter is a searchable single select @flow:filters.choose-filter @skin:classic @route:filters', async ({ loggedInPage: page }) => {
     await gotoSkin(page, '/filters', 'classic');
     const box = page.getByRole('combobox', { name: 'Use Filter', exact: true });
     await box.click();
@@ -241,7 +271,7 @@ test.describe('Filters — classic Use Filter', () => {
     await expect(box).toContainText('e2e-Recent motion');
   });
 
-  test('classic filter shows Execute disabled until an action is ticked @route:filters', async ({ loggedInPage: page }) => {
+  test('classic filter shows Execute disabled until an action is ticked @flow:filters.execute-gate @skin:classic @route:filters', async ({ loggedInPage: page }) => {
     // Never pressed: this only reads the button's state (filter.js updateButtons).
     await gotoSkin(page, '/filters', 'classic');
     const execute = page.getByRole('button', { name: 'Execute', exact: true });

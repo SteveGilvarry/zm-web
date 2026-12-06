@@ -94,7 +94,7 @@ test.describe('Failure paths — expired session', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
   test.use({ storageState: ANONYMOUS });
 
-  test('a refresh token the backend rejects bounces to /login?reason=expired @route:login', async ({
+  test('a refresh token the backend rejects bounces to /login?reason=expired @flow:login.expired-session @skin:modern @route:login', async ({
     page,
   }) => {
     await login(page);
@@ -154,7 +154,7 @@ test.describe('Failure paths — not permitted', () => {
       await expect(page.locator('[data-state="unreachable"]')).toHaveCount(0);
     });
 
-    test(`${skin}: a view-only account is not offered the edit affordances @route:monitors.watch`, async ({
+    test(`${skin}: a view-only account is not offered the edit affordances @flow:watch.view-only @skin:${skin} @route:monitors.watch`, async ({
       viewerPage: page,
     }) => {
       // Reading the alarm state is a GET on /monitor-status; a PATCH to
@@ -209,7 +209,7 @@ test.describe('Failure paths — stream will not start', () => {
     // Watch row 21: legacy MonitorStream tries each player twice, then shows
     // its error. This page sat on "Loading" for a minute: five WebRTC
     // retries, then five HLS ones. Now each player gets three attempts.
-    test(`${skin}: a failed live start shows an error and Retry @route:monitors.watch`, async ({
+    test(`${skin}: a failed live start shows an error and Retry @flow:watch.start-failure-retry @skin:${skin} @route:monitors.watch`, async ({
       loggedInPage: page,
     }) => {
       const mon = SEED.monitors.frontDoor;

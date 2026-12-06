@@ -64,7 +64,7 @@ test.describe('Groups', () => {
       await expect(page.getByText(UI[skin].membersLabel).first()).toBeVisible();
     });
 
-    test(`${skin}: create and delete a group round-trips @route:groups`, async ({
+    test(`${skin}: create and delete a group round-trips @flow:groups.create-delete @skin:${skin} @route:groups`, async ({
       loggedInPage: page,
     }, testInfo) => {
       const name = `e2e-probe-${testInfo.project.name}-${skin}-${Date.now()}`;

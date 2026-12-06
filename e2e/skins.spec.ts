@@ -8,7 +8,7 @@ import { test, expect, gotoSkin } from './fixtures';
  * amber); the modern shell renders a left <aside> sidebar.
  */
 test.describe('Skin switching', () => {
-  test('switch modern → classic, persist across reload, switch back @route:settings.options', async ({ loggedInPage: page }) => {
+  test('switch modern → classic, persist across reload, switch back @flow:options.switch-skin @skin:classic @skin:modern @route:settings.options', async ({ loggedInPage: page }) => {
     // Start from the modern Console — the sidebar should be visible. Scoped
     // by name: the console also has an activity rail, which is an <aside>.
     await page.goto('/');
@@ -68,7 +68,7 @@ test.describe('Skin switching', () => {
  * to the stack: Montage hidden, Events relabelled, Review before Cycle.
  */
 test.describe('Modern sidebar and MenuItems', () => {
-  test('modern sidebar follows the menu order @route:console', async ({ loggedInPage: page }) => {
+  test('modern sidebar follows the menu order @flow:console.sidebar-follows-menu @skin:modern @route:console', async ({ loggedInPage: page }) => {
     const row = (id: number, menu_key: string, sort_order: number, over: Record<string, unknown> = {}) => ({
       id, menu_key, enabled: true, label: null, link: null, icon: null, icon_type: 'material', sort_order, ...over,
     });

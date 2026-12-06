@@ -3,6 +3,9 @@ import { test, expect, gotoSkin, SKINS, seededOnly, type Skin } from './fixtures
 import { SEED } from './seed/seed-data';
 import { expectNoRequest } from './helpers/requests';
 import { waitForStreamStart } from './helpers/stream';
+import { expectPath } from './helpers/url';
+import { overrideConfig } from './helpers/config';
+import { readFile } from 'node:fs/promises';
 
 /**
  * Watch (`/monitors/$id`) in both skins.
@@ -58,7 +61,7 @@ test.describe('Watch', () => {
       await expect(page.locator(`a[href*="/events?monitor_id=${MON}"]`).first()).toBeVisible();
     });
 
-    test(`${skin}: switching the protocol re-starts the stream over HLS @route:monitors.watch`, async ({
+    test(`${skin}: switching the protocol re-starts the stream over HLS @flow:watch.protocol-switch @skin:${skin} @route:monitors.watch`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, `/monitors/${MON}`, skin);
@@ -74,7 +77,7 @@ test.describe('Watch', () => {
 
     // The route reuses the page when only $monitorId changes, and that path
     // once sent no /start for the new monitor, leaving the stage black.
-    test(`${skin}: switching monitor in place starts the new monitor's stream @route:monitors.watch`, async ({
+    test(`${skin}: switching monitor in place starts the new monitor's stream @flow:watch.switch-monitor @skin:${skin} @route:monitors.watch`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, `/monitors/${MON}`, skin);
@@ -105,7 +108,7 @@ test.describe('Watch', () => {
     });
 
     // Legacy watch.js:1202-1217 (#8195).
-    test(`${skin}: ArrowRight moves to the next monitor and starts its stream @route:monitors.watch`, async ({
+    test(`${skin}: ArrowRight moves to the next monitor and starts its stream @flow:watch.arrow-keys @skin:${skin} @route:monitors.watch`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, `/monitors/${MON}`, skin);
@@ -135,7 +138,7 @@ test.describe('Watch', () => {
     });
 
     // Legacy watch.php:289-293 (#8199): System viewers can draw the zones.
-    test(`${skin}: Show Zones draws the monitor's zones over the stage @route:monitors.watch`, async ({
+    test(`${skin}: Show Zones draws the monitor's zones over the stage @flow:watch.show-zones @skin:${skin} @route:monitors.watch`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, `/monitors/${MON}`, skin);
@@ -148,7 +151,7 @@ test.describe('Watch', () => {
       await expect(overlay).toHaveCount(0);
     });
 
-    test(`${skin}: Force Alarm sends the legacy alarm action @route:monitors.watch`, async ({
+    test(`${skin}: Force Alarm sends the legacy alarm action @flow:watch.force-alarm @skin:${skin} @route:monitors.watch`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, `/monitors/${MON}`, skin);
@@ -198,10 +201,130 @@ test.describe('Watch', () => {
   });
   }
 
+  for (const skin of SKINS) {
+    // Watch rows 41 to 43 (#75, #128). The seeded stack has no cameras, so
+    // every start fails; a running cycle moves on from a camera that will not
+    // start, which is the only way it advances here. A pick from the monitor
+    // list is the operator choosing a camera: the cycle stops and stays on it,
+    // even once that camera fails too.
+    test(`${skin}: a running cycle moves on, and picking a monitor stops it there @flow:watch.cycle-advances @flow:watch.cycle-pick-stops @skin:${skin} @route:monitors.watch`, async ({
+      loggedInPage: page,
+    }) => {
+      test.setTimeout(90_000);
+      const isStart = (url: URL) => /^\/api\/v3\/live\/\d+\/start$/.test(url.pathname);
+      // Aborted rather than 503: the player gives up in seconds, not after backoff.
+      await page.route(isStart, (route) => route.abort());
+      await gotoSkin(page, `/monitors/${MON}?cycle=true`, skin);
+      await expect(page.getByRole('button', { name: 'Pause Cycle', exact: true })).toBeVisible();
+
+      const onMonitor = () => Number(new URL(page.url()).pathname.match(/^\/monitors\/(\d+)$/)?.[1]);
+      await expect.poll(onMonitor, { timeout: 45_000, message: 'the cycle should leave the first camera' }).not.toBe(MON);
+
+      const picked = SEED.monitors.all.find((id) => id !== MON && id !== onMonitor())!;
+      const name = SEED.monitors.names[picked];
+      if (skin === 'modern') {
+        await page.getByRole('button', { name: /^Filters/ }).click();
+        await page.getByRole('list', { name: 'Monitors' }).getByRole('link', { name, exact: true }).click();
+      } else {
+        await page.getByTestId('watch-cycle-sidebar').getByRole('button', { name, exact: true }).click();
+      }
+      await expectPath(page, `/monitors/${picked}`);
+      await expect(page.getByRole('button', { name: 'Play Cycle', exact: true })).toBeVisible();
+
+      // The picked camera fails as well; a stopped cycle does not skip it.
+      await expect(page.getByTestId('stream-error')).toBeVisible({ timeout: 30_000 });
+      await expect.poll(onMonitor, { timeout: 3_000 }).toBe(picked);
+      await expectPath(page, `/monitors/${picked}`);
+    });
+
+    // Watch row 71. The seed sets no timeout, so this page alone is told the
+    // high-bandwidth profile's is 2 s. A stream counts as watched while it
+    // is trying to connect, which is all a seeded stream does.
+    test(`${skin}: the viewing timeout stops the stream and asks, and the answer starts it again @flow:watch.viewing-timeout @skin:${skin} @route:monitors.watch`, async ({
+      loggedInPage: page,
+    }) => {
+      await overrideConfig(page, { ZM_BANDWIDTH_DEFAULT: 'high', ZM_WEB_H_VIEWING_TIMEOUT: '2' });
+      const first = waitForStreamStart(page, MON);
+      await gotoSkin(page, `/monitors/${MON}`, skin);
+      await first;
+
+      const dialog = page.getByRole('dialog', { name: 'Are you still watching?' });
+      await expect(dialog).toBeVisible({ timeout: 10_000 });
+      await expect(dialog).toContainText('Video paused. Continue watching?');
+      // Stopped: the player no longer retries its start while the prompt is up.
+      await expectNoRequest(
+        page,
+        (r) => r.method() === 'POST' && new URL(r.url()).pathname === `/api/v3/live/${MON}/start`,
+        3_000,
+        'stream start while the prompt is up',
+      );
+
+      const resumed = waitForStreamStart(page, MON);
+      await dialog.getByRole('button', { name: skin === 'classic' ? 'Yes' : 'Continue watching', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await resumed;
+    });
+  }
+
+  // Watch row 2 (#95): legacy greys Back when `document.referrer` is empty.
+  test(`classic Back is greyed on a direct load and returns to the console after opening watch from it @flow:watch.classic-back @skin:classic @route:monitors.watch`, async ({
+    loggedInPage: page,
+  }) => {
+    await gotoSkin(page, `/monitors/${MON}`, 'classic');
+    const back = page.getByRole('button', { name: 'Back', exact: true });
+    await expect(back).toBeDisabled();
+
+    await gotoSkin(page, '/', 'classic');
+    await page.getByTestId(`console-row-${MON}`).locator(`a[href="/monitors/${MON}"]`).first().click();
+    await expectPath(page, `/monitors/${MON}`);
+    await expect(back).toBeEnabled();
+    await back.click();
+    await expectPath(page, '/');
+  });
+
+  // Watch rows 61 to 67 in classic (#97): legacy's events table under the
+  // stream. The delete is answered here, so the open event stays.
+  test(`classic watch events table deletes after the confirm and exports JSON @flow:watch.events-table @skin:classic @route:monitors.watch`, async ({
+    loggedInPage: page,
+  }) => {
+    const garage = SEED.monitors.garage;
+    const deletes: string[] = [];
+    await page.route((url) => /^\/api\/v3\/events\/\d+$/.test(url.pathname), (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      deletes.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 204, body: '' });
+    });
+    await gotoSkin(page, `/monitors/${garage}`, 'classic');
+
+    const table = page.locator('section[aria-labelledby="watch-events-heading"] table');
+    const del = table.getByRole('button', { name: 'Delete event 9001', exact: true });
+    await expect(del).toBeVisible({ timeout: 15_000 });
+
+    // The trash icon asks first; Cancel sends nothing, Delete sends the one.
+    await del.click();
+    const dialog = page.getByRole('dialog', { name: 'Delete Confirmation' });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    expect(deletes).toEqual([]);
+    await del.click();
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect.poll(() => deletes).toEqual(['/api/v3/events/9001']);
+
+    await page.getByRole('button', { name: 'Export data' }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: 'JSON' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^zm-events-[\dT-]+Z\.json$/);
+    const body = JSON.parse(await readFile(await download.path(), 'utf8')) as { data: Array<Record<string, unknown>> };
+    expect(body.data.length).toBeGreaterThan(0);
+  });
+
   // Legacy watch.php:534-580. The garage monitor holds the open event (9001,
   // no EndDateTime). Other specs delete scratch events, so this asserts the
   // request, the order and the open row rather than a row count.
-  test(`modern watch lists 20 events with delete and export @route:monitors.watch`, async ({
+  test(`modern watch lists 20 events with delete and export @flow:watch.events-table @skin:modern @route:monitors.watch`, async ({
     loggedInPage: page,
   }) => {
     const garage = SEED.monitors.garage;
@@ -257,7 +380,7 @@ test.describe('Watch', () => {
   // continuous camera is `moveStop`. The seeded dome is Pelco-D with
   // CanMoveCon; every PTZ command is answered here, so nothing reaches the
   // backend, and the Set Preset modal is only opened and cancelled.
-  test(`classic PTZ centre button sends stop @route:monitors.watch`, async ({
+  test(`classic PTZ centre button sends stop @flow:watch.ptz-stop @skin:classic @route:monitors.watch`, async ({
     loggedInPage: page,
   }) => {
     const dome = SEED.monitors.ptzDome;
@@ -298,7 +421,7 @@ test.describe('Watch', () => {
   });
 
   // Classic has no Stream/Stills toggle: 1.39.41's watch page has none.
-  test(`modern: the stills view stops asking for a live stream @route:monitors.watch`, async ({
+  test(`modern: the stills view stops asking for a live stream @flow:watch.stills @skin:modern @route:monitors.watch`, async ({
     loggedInPage: page,
   }) => {
     await gotoSkin(page, `/monitors/${MON}`, 'modern');

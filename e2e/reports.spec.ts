@@ -1,5 +1,6 @@
 import { test, expect, gotoSkin, SKINS, seededOnly, apiFetch } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { expectPath } from './helpers/url';
 
 /**
  * Reports list and detail (`/reports`, `/reports/$id`) in both skins. The
@@ -37,7 +38,7 @@ test.describe('Reports', () => {
       }
     });
 
-    test(`${skin}: opening a report loads its saved settings @route:reports.detail`, async ({
+    test(`${skin}: opening a report loads its saved settings @flow:reports.open @skin:${skin} @route:reports.detail`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/reports', skin);
@@ -55,7 +56,7 @@ test.describe('Reports', () => {
     // milliseconds, which zm-api rejects with 400 "Invalid start_date_time
     // format". `toApiDateTime()` trims the fractional part. Only a real
     // backend catches this — the MSW mocks accept anything.
-    test(`${skin}: creating a report from the form @route:reports.list`, async ({
+    test(`${skin}: creating a report from the form @flow:reports.create @skin:${skin} @route:reports.list`, async ({
       loggedInPage: page,
     }, testInfo) => {
       // Reports.Name is varchar(30) and the API 500s past it, so keep the
@@ -86,4 +87,25 @@ test.describe('Reports', () => {
       }
     });
   }
+});
+
+test.describe('Reports, classic Back', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  test('classic Back is greyed on a direct load and returns to the page the reports were opened from @flow:reports.classic-back @skin:classic @route:reports.list', async ({
+    loggedInPage: page,
+  }) => {
+    // Legacy greys Back when `document.referrer` is empty, as on a typed URL.
+    await gotoSkin(page, '/reports', 'classic');
+    const back = page.getByRole('button', { name: 'Back', exact: true });
+    await expect(back).toBeDisabled();
+
+    // Opened from another page through the navbar, Back is live and goes there.
+    await gotoSkin(page, '/events', 'classic');
+    await page.locator('a[href="/reports"]').first().click();
+    await expectPath(page, '/reports');
+    await expect(back).toBeEnabled();
+    await back.click();
+    await expectPath(page, '/events');
+  });
 });

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, gotoSkin, SKINS, seededOnly, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { expectPath } from './helpers/url';
 
 /**
  * Log viewer (`/logs`) in both skins. The seed writes 200 rows covering every
@@ -85,7 +86,7 @@ test.describe('Logs', () => {
       await expect(page.getByRole('button', { name: /^(download csv|export data)$/i })).toBeVisible();
     });
 
-    test(`${skin}: the level filter asks for errors and worse @route:logs`, async ({
+    test(`${skin}: the level filter asks for errors and worse @flow:logs.level-filter @skin:${skin} @route:logs`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/logs', skin);
@@ -104,7 +105,7 @@ test.describe('Logs', () => {
       await expect(page.locator('tbody')).not.toContainText('INF');
     });
 
-    test(`${skin}: the component filter narrows to one daemon @route:logs`, async ({
+    test(`${skin}: the component filter narrows to one daemon @flow:logs.component-filter @skin:${skin} @route:logs`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/logs', skin);
@@ -117,7 +118,7 @@ test.describe('Logs', () => {
       await expect(page.locator('tbody').first()).toContainText('zmdc');
     });
 
-    test(`${skin}: paging walks past the first page of rows @route:logs`, async ({
+    test(`${skin}: paging walks past the first page of rows @flow:logs.paging @skin:${skin} @route:logs`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/logs', skin);
@@ -129,7 +130,7 @@ test.describe('Logs', () => {
       await expect(page.locator('tbody tr').first()).toBeVisible();
     });
 
-    test(`${skin}: log monitor filter sends the monitor's components @route:logs`, async ({
+    test(`${skin}: log monitor filter sends the monitor's components @flow:logs.monitor-filter @skin:${skin} @route:logs`, async ({
       loggedInPage: page,
     }) => {
       const id = SEED.monitors.frontDoor;
@@ -154,7 +155,7 @@ test.describe('Logs', () => {
 test.describe('Logs, classic clear button', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
-  test('classic: the clear button reads Clear ALL Logs, then Clear Logs once a row is ticked @route:logs', async ({
+  test('classic: the clear button reads Clear ALL Logs, then Clear Logs once a row is ticked @flow:logs.clear-label @skin:classic @route:logs', async ({
     loggedInPage: page,
   }) => {
     await gotoSkin(page, '/logs', 'classic');
@@ -169,5 +170,26 @@ test.describe('Logs, classic clear button', () => {
 
     await page.locator('tbody tr').first().getByRole('checkbox').check();
     await expect(page.getByRole('button', { name: 'Clear Logs', exact: true })).toBeVisible();
+  });
+});
+
+test.describe('Logs, classic Back', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  test('classic Back is greyed on a direct load and returns to the page the log was opened from @flow:logs.classic-back @skin:classic @route:logs', async ({
+    loggedInPage: page,
+  }) => {
+    // Legacy greys Back when `document.referrer` is empty, as on a typed URL.
+    await gotoSkin(page, '/logs', 'classic');
+    const back = page.getByRole('button', { name: 'Back', exact: true });
+    await expect(back).toBeDisabled();
+
+    // Opened from another page through the navbar, Back is live and goes there.
+    await gotoSkin(page, '/events', 'classic');
+    await page.locator('a[href="/logs"]').first().click();
+    await expectPath(page, '/logs');
+    await expect(back).toBeEnabled();
+    await back.click();
+    await expectPath(page, '/events');
   });
 });

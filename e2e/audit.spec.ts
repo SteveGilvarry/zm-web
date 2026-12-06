@@ -33,7 +33,7 @@ test.describe('Audit', () => {
       ).toBeVisible();
     });
 
-    test(`${skin}: widening the window re-runs the report @route:audit`, async ({
+    test(`${skin}: widening the window re-runs the report @flow:audit.widen-window @skin:${skin} @route:audit`, async ({
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/audit', skin);

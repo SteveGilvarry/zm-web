@@ -8,7 +8,7 @@ import { test, expect, login, ANONYMOUS, gotoSkin, seededOnly, SIGN_IN_BUTTON } 
 test.describe('authentication', () => {
   test.use({ storageState: ANONYMOUS });
 
-  test('login → redirect to console; refresh keeps you logged in @route:login', async ({ page }) => {
+  test('login → redirect to console; refresh keeps you logged in @flow:login.sign-in @skin:modern @route:login', async ({ page }) => {
     await login(page);
     // After login we land on the Console (not /login).
     await expect(page).not.toHaveURL(/\/login$/);
@@ -65,7 +65,7 @@ test.describe('authentication', () => {
     await expect(page).toHaveURL(/\/events/);
   });
 
-  test('bad credentials keep you on the form with an error @route:login', async ({ page }) => {
+  test('bad credentials keep you on the form with an error @flow:login.bad-credentials @skin:modern @route:login', async ({ page }) => {
     await page.goto('/login');
     await page.getByRole('textbox', { name: /username/i }).fill('e2e-nobody');
     await page.getByRole('textbox', { name: /password/i }).fill('not-the-password');
@@ -76,7 +76,7 @@ test.describe('authentication', () => {
     await expect(page.getByText(/login failed|invalid|unauthor/i).first()).toBeVisible();
   });
 
-  test('classic failed login shows legacy\'s message @route:login', async ({ page }) => {
+  test('classic failed login shows legacy\'s message @flow:login.bad-credentials @skin:classic @route:login', async ({ page }) => {
     // Seeded only: no wrong password is ever sent to a live box. The seeded
     // zm-api runs with the auth limiter off (e2e/seed/api.sh) and counts no
     // failures per user, and this check uses a username of its own, so its
@@ -97,7 +97,7 @@ test.describe('authentication', () => {
 test.describe('view-only account in classic', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
-  test('viewer sees edit controls disabled in classic @route:console @route:events.list', async ({
+  test('viewer sees edit controls disabled in classic @flow:monitors.view-only @flow:events.view-only @skin:classic @route:console @route:events.list', async ({
     viewerPage: page,
   }) => {
     // Legacy draws the verbs for a user who can view but not edit, disabled

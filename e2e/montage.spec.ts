@@ -2,6 +2,7 @@ import type { Request } from '@playwright/test';
 import { test, expect, gotoSkin, SKINS, seededOnly } from './fixtures';
 import { SEED } from './seed/seed-data';
 import { expectNoRequest } from './helpers/requests';
+import { overrideConfig } from './helpers/config';
 
 /**
  * Montage (`/montage`) in both skins. Modern is a resizable tile mosaic with
@@ -25,7 +26,7 @@ const STOPPED_TILE = {
 test.describe('Montage', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
-  test('modern: presets change the cell count @route:montage', async ({ loggedInPage: page }) => {
+  test('modern: presets change the cell count @flow:montage.layout-preset @skin:modern @route:montage', async ({ loggedInPage: page }) => {
     await gotoSkin(page, '/montage', 'modern');
 
     // Presets and saved layouts live behind the toolbar's Layout disclosure.
@@ -39,7 +40,7 @@ test.describe('Montage', () => {
     await expect(page.getByRole('button', { name: /restart/i })).toBeVisible();
   });
 
-  test('modern: the seeded legacy layout is offered and loads @route:montage', async ({
+  test('modern: the seeded legacy layout is offered and loads @flow:montage.saved-layout @skin:modern @route:montage', async ({
     loggedInPage: page,
   }) => {
     await gotoSkin(page, '/montage', 'modern');
@@ -53,7 +54,7 @@ test.describe('Montage', () => {
     await expect(page.getByText(/4 cells/i)).toBeVisible();
   });
 
-  test('modern montage ratio 1:1 squares the tiles @route:montage', async ({
+  test('modern montage ratio 1:1 squares the tiles @flow:montage.ratio @skin:modern @route:montage', async ({
     loggedInPage: page,
   }) => {
     await gotoSkin(page, '/montage', 'modern');
@@ -86,7 +87,7 @@ test.describe('Montage', () => {
     await expect(page.getByLabel(/^layout/i).first()).toBeVisible();
   });
 
-  test('classic: the group filter narrows the grid @route:montage', async ({
+  test('classic: the group filter narrows the grid @flow:montage.group-filter @skin:classic @route:montage', async ({
     loggedInPage: page,
   }) => {
     await gotoSkin(page, '/montage', 'classic');
@@ -99,7 +100,7 @@ test.describe('Montage', () => {
   });
 
   for (const skin of SKINS) {
-    test(`${skin}: Pause All stops every montage stream @route:montage`, async ({ loggedInPage: page }) => {
+    test(`${skin}: Pause All stops every montage stream @flow:montage.pause-all @skin:${skin} @route:montage`, async ({ loggedInPage: page }) => {
       const firstStart = page.waitForResponse((r) => isStart(r.request()), { timeout: 20_000 });
       await gotoSkin(page, '/montage', skin);
       // The wall is live: at least one tile asked for its stream.
@@ -121,6 +122,29 @@ test.describe('Montage', () => {
       await expect(toggle).toHaveAccessibleName('Pause All');
       await resumed;
       await expect(page.getByTestId(STOPPED_TILE[skin](SEED.monitors.frontDoor))).toHaveCount(0);
+    });
+  }
+
+  for (const skin of SKINS) {
+    // Montage row M24 (#107, #108). The seed sets no timeout, so this page
+    // alone is told the high-bandwidth profile's is 2 s.
+    test(`${skin}: the viewing timeout stops the wall and asks, and the answer starts it again @flow:montage.viewing-timeout @skin:${skin} @route:montage`, async ({ loggedInPage: page }) => {
+      await overrideConfig(page, { ZM_BANDWIDTH_DEFAULT: 'high', ZM_WEB_H_VIEWING_TIMEOUT: '2' });
+      const firstStart = page.waitForRequest(isStart, { timeout: 20_000 });
+      await gotoSkin(page, '/montage', skin);
+      await firstStart;
+
+      const dialog = page.getByRole('dialog', { name: 'Are you still watching?' });
+      await expect(dialog).toBeVisible({ timeout: 10_000 });
+      for (const id of SEED.monitors.all) {
+        await expect(page.getByTestId(STOPPED_TILE[skin](id))).toBeAttached();
+      }
+      await expectNoRequest(page, isStart, 3_000, 'stream start while the prompt is up');
+
+      const resumed = page.waitForRequest(isStart, { timeout: 20_000 });
+      await dialog.getByRole('button', { name: 'Yes', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await resumed;
     });
   }
 });
