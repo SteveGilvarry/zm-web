@@ -18,8 +18,16 @@
  * `failed`. The attempt counter is reset only after the peer connection has
  * stayed `connected` for a while, never on socket open, so a backend that
  * accepts the socket and then drops it cannot loop at 1 s forever.
+ *
+ * A `/start` the server refuses is the exception: three attempts (1 s, then
+ * 2 s apart), then `failed` with the server's message, the way legacy's
+ * MonitorStream gives a player two tries before it moves to the next one.
+ * The watch page and StreamCell fall back to HLS on `failed`. A 429 is not
+ * a refusal: it waits for the client's rate-limit gate and asks again
+ * without using up an attempt.
  */
 import { getWebRtcWebsocketUrl, startLiveStream } from '@/api/monitors';
+import { classifyApiError } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import type {
   StreamConnectionState,
@@ -37,6 +45,8 @@ export const WEBRTC_TIMING = {
   /** A ping with no pong inside this window means the socket is half-open. */
   PONG_TIMEOUT_MS: 10_000,
   MAX_RECONNECT_ATTEMPTS: 5,
+  /** POSTs of `/start` the server may refuse in a row before the session fails. */
+  MAX_START_ATTEMPTS: 3,
   BASE_RECONNECT_DELAY_MS: 1_000,
   MAX_RECONNECT_DELAY_MS: 16_000,
   /** How long a session lingers after its last consumer unmounts, so navigating
@@ -74,6 +84,8 @@ interface Session {
   disconnectTimer: ReturnType<typeof setTimeout> | null;
   stableTimer: ReturnType<typeof setTimeout> | null;
   reconnectAttempt: number;
+  /** Refused `/start` calls in a row; reset by one that succeeds. */
+  startFailures: number;
   graceTimer: ReturnType<typeof setTimeout> | null;
   /** Safari rejects addIceCandidate() before setRemoteDescription() resolves. */
   remoteReady: boolean;
@@ -195,6 +207,43 @@ function scheduleReconnect(session: Session, reason: string) {
   }
 }
 
+/** Run `connect` again after `delay`, without touching the backoff counter. */
+function retryStartAfter(session: Session, delay: number, error: string | null) {
+  clearTimers(session);
+  patchSnapshot(session.monitorId, { state: 'connecting', error });
+  session.reconnectTimer = setTimeout(() => {
+    session.reconnectTimer = null;
+    void connect(session);
+  }, delay);
+}
+
+/**
+ * `/start` failed. A 429 waits and asks again for free (the API client holds
+ * the request until the rate-limit gate opens). Anything else uses one of
+ * the session's start attempts; the last one leaves it in `failed` with the
+ * server's message, which is what the stage shows above Retry.
+ */
+function startFailed(session: Session, err: unknown) {
+  if (session.closing || sessions.get(session.monitorId) !== session) return;
+  if (classifyApiError(err) === 'rate_limited') {
+    retryStartAfter(session, WEBRTC_TIMING.BASE_RECONNECT_DELAY_MS, null);
+    return;
+  }
+  const message = err instanceof Error ? err.message : 'Failed to start WebRTC stream';
+  session.startFailures++;
+  const retries = WEBRTC_TIMING.MAX_START_ATTEMPTS - 1;
+  if (session.startFailures > retries) {
+    closeTransport(session);
+    patchSnapshot(session.monitorId, { state: 'failed', error: message, mediaStream: null });
+    return;
+  }
+  retryStartAfter(
+    session,
+    WEBRTC_TIMING.BASE_RECONNECT_DELAY_MS * 2 ** (session.startFailures - 1),
+    `${message}, retrying (${session.startFailures}/${retries})...`,
+  );
+}
+
 /** Drop a socket we consider dead and go straight to the retry path. */
 function dropTransport(session: Session, reason: string) {
   if (session.ws) {
@@ -217,13 +266,10 @@ async function connect(session: Session) {
     const resp = await startLiveStream(monitorId, { enable_webrtc: true });
     signalingPath = resp.webrtc_signaling ?? undefined;
   } catch (err) {
-    // A 401 that survived the client's refresh-and-retry means the session is
-    // gone; anything else is a transient backend problem. Both back off.
-    const message =
-      err instanceof Error ? err.message : 'Failed to start WebRTC stream';
-    scheduleReconnect(session, message);
+    startFailed(session, err);
     return;
   }
+  session.startFailures = 0;
 
   // The session may have been torn down (logout / stopHard / grace expiry)
   // while the start request was in flight — bail without resurrecting it.
@@ -437,6 +483,9 @@ function acquire(monitorId: number) {
       clearTimeout(existing.graceTimer);
       existing.graceTimer = null;
     }
+    // A failed session has no transport and no timer left; a new consumer
+    // is a fresh request for the stream, so try again.
+    restart(monitorId);
     return;
   }
   const session: Session = {
@@ -451,6 +500,7 @@ function acquire(monitorId: number) {
     disconnectTimer: null,
     stableTimer: null,
     reconnectAttempt: 0,
+    startFailures: 0,
     graceTimer: null,
     remoteReady: false,
     pendingCandidates: [],
@@ -468,6 +518,18 @@ function release(monitorId: number) {
   if (session.refCount === 0 && !session.graceTimer) {
     session.graceTimer = setTimeout(() => teardown(monitorId), WEBRTC_TIMING.GRACE_PERIOD_MS);
   }
+}
+
+/**
+ * Try a failed session again with a fresh budget (the stage's Retry, Play,
+ * or a new consumer). Does nothing to a session that is not `failed`.
+ */
+function restart(monitorId: number) {
+  const session = sessions.get(monitorId);
+  if (!session || getSnapshot(monitorId).state !== 'failed') return;
+  session.reconnectAttempt = 0;
+  session.startFailures = 0;
+  void connect(session);
 }
 
 /** Immediately tear down a monitor's stream regardless of reference count. */
@@ -497,6 +559,7 @@ useAuthStore.subscribe((state, prevState) => {
 export const webrtcManager = {
   acquire,
   release,
+  restart,
   stopHard,
   subscribe,
   getSnapshot,

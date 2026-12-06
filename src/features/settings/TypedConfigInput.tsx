@@ -3,7 +3,7 @@ import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff } from 'lucide-react';
 import type { ZmConfig } from '@/types';
-import { enumOptionsFromHint, humanizeIdent } from './configFormat';
+import { hintChoices, humanizeIdent } from './configFormat';
 import { configPickerOptions, type PickerOption } from './configPickers';
 
 interface Props {
@@ -15,6 +15,8 @@ interface Props {
   autoFocus?: boolean;
   /** Element id, so a `<label htmlFor>` can name the control. */
   id?: string;
+  /** Names the control when no `<label htmlFor>` does (modern's inline editor). */
+  label?: string;
   disabled?: boolean;
   /**
    * `legacy` draws the control the way `options.php:315-371` does: a bare
@@ -41,7 +43,7 @@ export interface ConfigSelectSlotProps {
 }
 
 export function TypedConfigInput({
-  config, value, onChange, onCommit, onCancel, autoFocus, id, disabled, variant = 'modern', inputClassName, renderSelect,
+  config, value, onChange, onCommit, onCancel, autoFocus, id, label, disabled, variant = 'modern', inputClassName, renderSelect,
 }: Props) {
   const { t } = useTranslation();
   const [revealed, setRevealed] = useState(false);
@@ -50,7 +52,7 @@ export function TypedConfigInput({
   // being edited, which is a state, not decoration.
   const baseInput = inputClassName
     ?? 'px-2 py-1 text-xs font-mono bg-surface border border-accent rounded text-fg focus:outline-none';
-  const common = { id, disabled, autoFocus };
+  const common = { id, disabled, autoFocus, 'aria-label': label };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && onCommit && !(e.target instanceof HTMLTextAreaElement)) onCommit();
@@ -58,21 +60,36 @@ export function TypedConfigInput({
   };
 
   // A list legacy builds on the server (time zones, languages, skins…),
-  // else a pipe-separated hint. Booleans are checkboxes whatever the hint.
+  // else a hint holding `|` choices, of any type (`options.php:339-370`).
+  // Booleans are checkboxes whatever the hint.
   const picker = configPickerOptions(config, t);
-  const hinted = config.type === 'string' ? enumOptionsFromHint(config.hint) : null;
-  const choices: PickerOption[] | null = picker
-    ?? (hinted
-      ? [
-        ...(hinted.includes(value) ? [] : [{ value, label: value || t('(unset)') }]),
-        ...hinted.map((o) => ({ value: o, label: legacy ? o : humanizeIdent(o) })),
-      ]
-      : null);
+  const hinted = picker ? null : hintChoices(config.hint);
+  let choices: PickerOption[] | null = picker;
+  let radios = !!picker && picker.length <= 3;
+  if (hinted) {
+    radios = hinted.kind === 'radio';
+    choices = hinted.options.map((o) => ({
+      value: o.value,
+      // Modern tidies a bare token (`hashed` reads `Hashed`); a `Name=value` label is kept.
+      label: legacy || o.label !== o.value ? o.label : humanizeIdent(o.label),
+    }));
+    // A stored value the hint does not list stays selectable, after the
+    // hint's own (`configSelectChoices`), so saving another option leaves it.
+    if (!choices.some((o) => o.value === value)) {
+      if (value !== '') choices.push({ value, label: value });
+      else if (!(legacy && radios)) choices.unshift({ value, label: t('(unset)') });
+    }
+  }
 
   if (config.type !== 'boolean' && choices) {
-    if (legacy && choices.length <= 3) {
+    if (legacy && radios) {
       return (
-        <span role="radiogroup" id={id} className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span
+          role="radiogroup"
+          id={id}
+          aria-label={label ?? config.name.replace(/^ZM_/, '')}
+          className="inline-flex flex-wrap items-center gap-x-4 gap-y-1"
+        >
           {choices.map((o) => (
             <label key={o.value} className="inline-flex items-center gap-1 text-sm font-semibold">
               <input

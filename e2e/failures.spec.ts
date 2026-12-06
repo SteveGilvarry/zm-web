@@ -186,8 +186,8 @@ test.describe('Failure paths — stream will not start', () => {
       await breakRoute(page, `**/api/v3/live/${SEED.monitors.frontDoor}/start`);
       await gotoSkin(page, `/monitors/${SEED.monitors.frontDoor}`, skin);
 
-      // HLS gives up on the first rejected /start (WebRTC retries with
-      // backoff first), so it is the deterministic path for this assertion.
+      // HLS is the last player, so its failure is final whatever WebRTC
+      // did first; the next check covers the WebRTC-to-HLS fallback.
       if (skin === 'classic') {
         await page.getByLabel(/^player/i).selectOption('hls');
       } else {
@@ -197,6 +197,40 @@ test.describe('Failure paths — stream will not start', () => {
       const tile = page.getByTestId('stream-error');
       await expect(tile).toBeVisible({ timeout: 40_000 });
       await expect(tile.getByRole('button', { name: /retry/i })).toBeVisible();
+    });
+
+    // Watch row 21: legacy MonitorStream tries each player twice, then shows
+    // its error. This page sat on "Loading" for a minute: five WebRTC
+    // retries, then five HLS ones. Now each player gets three attempts.
+    test(`${skin}: a failed live start shows an error and Retry @route:monitors.watch`, async ({
+      loggedInPage: page,
+    }) => {
+      const mon = SEED.monitors.frontDoor;
+      const startPath = `/api/v3/live/${mon}/start`;
+      const isStart = (url: URL) => url.pathname === startPath;
+      // Installed before navigating: the page auto-starts about 150 ms after load.
+      await page.route(isStart, (route) => route.abort());
+      await gotoSkin(page, `/monitors/${mon}`, skin);
+
+      // Default player (WebRTC), three attempts, the fallback to HLS, three
+      // more: seconds, well inside this timeout, not a minute.
+      const tile = page.getByTestId('stream-error');
+      await expect(tile).toBeVisible({ timeout: 20_000 });
+      await expect(tile).toContainText(/cannot reach the server/i);
+
+      // Retry starts over from WebRTC once /start is reachable again.
+      await page.unroute(isStart);
+      const retried = page.waitForRequest((r) => {
+        if (r.method() !== 'POST' || new URL(r.url()).pathname !== startPath) return false;
+        try {
+          return r.postDataJSON()?.enable_webrtc === true;
+        } catch {
+          return false;
+        }
+      }, { timeout: 10_000 });
+      await tile.getByRole('button', { name: /retry/i }).click();
+      await retried;
+      await expect(tile).toBeHidden();
     });
   }
 });

@@ -20,6 +20,11 @@ export const HLS_TIMING = {
   /** Give the transcoder time to write its first segment before loading. */
   STARTUP_DELAY_MS: 2_000,
   MAX_NETWORK_RETRIES: 5,
+  /**
+   * POSTs of `/start` the server may refuse in a row before the hook gives
+   * up with its message. Legacy MonitorStream gives a player two tries.
+   */
+  MAX_START_ATTEMPTS: 3,
   BASE_RETRY_DELAY_MS: 1_000,
   MAX_RETRY_DELAY_MS: 16_000,
 } as const;
@@ -44,7 +49,11 @@ export const HLS_TIMING = {
  * hls.js also fetches with its own XHRs, outside the API client's 429 gate.
  * A 429 seen here closes that gate for the whole client and the retry waits
  * out `Retry-After`, so four cells cannot keep extending zm-api's penalty
- * by polling through it.
+ * by polling through it. A 429 never uses up a retry: it only waits.
+ *
+ * A `/start` the server refuses (5xx, unreachable) gets three attempts,
+ * then `failed` with the server's message, so the stage shows the error and
+ * Retry within seconds instead of after half a minute of "Loading".
  */
 export function useHlsStream(monitorId: number): StreamHookResult {
   const { t } = useTranslation();
@@ -54,6 +63,7 @@ export function useHlsStream(monitorId: number): StreamHookResult {
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mediaRecoveryAttempts = useRef(0);
   const networkRetries = useRef(0);
+  const startFailures = useRef(0);
   /** Undo for the Safari native path: listeners + token subscription. */
   const nativeCleanup = useRef<(() => void) | null>(null);
   // Mirror of `state` for handlers, so `start` keeps one identity and the
@@ -108,6 +118,7 @@ export function useHlsStream(monitorId: number): StreamHookResult {
     setState('connecting');
     mediaRecoveryAttempts.current = 0;
     networkRetries.current = 0;
+    startFailures.current = 0;
 
     /**
      * Make sure the backend session exists, then play. zm-api reaps a
@@ -121,13 +132,26 @@ export function useHlsStream(monitorId: number): StreamHookResult {
         .then(() => {
           // stop() may have run while /start was in flight.
           if (stateRef.current === 'idle' || stateRef.current === 'failed') return;
+          startFailures.current = 0;
           if (hlsRef.current) hlsRef.current.startLoad();
           else buildPlayer();
         })
         .catch((err) => {
           if (stateRef.current === 'idle' || stateRef.current === 'failed') return;
-          if (isTransient(err)) {
-            scheduleNetworkRetry();
+          if (classifyApiError(err) === 'rate_limited') {
+            scheduleRateLimitedRetry();
+            return;
+          }
+          startFailures.current += 1;
+          const retries = HLS_TIMING.MAX_START_ATTEMPTS - 1;
+          if (isTransient(err) && startFailures.current <= retries) {
+            // Unless that retry was the one that ran out the network budget.
+            if (!scheduleNetworkRetry()) return;
+            setError(t('{{message}} Retrying ({{attempt}}/{{max}})...', {
+              message: err instanceof Error ? err.message : t('Failed to start HLS stream'),
+              attempt: startFailures.current,
+              max: retries,
+            }));
             return;
           }
           setState('failed');
@@ -136,8 +160,24 @@ export function useHlsStream(monitorId: number): StreamHookResult {
         });
     }
 
-    /** One more attempt at the network, with backoff, behind the 429 gate. */
-    function scheduleNetworkRetry() {
+    /**
+     * The server said slow down. Wait for the client's rate-limit gate and
+     * try again; this is not a failure and uses up no retry.
+     */
+    function scheduleRateLimitedRetry() {
+      const delay = Math.max(HLS_TIMING.BASE_RETRY_DELAY_MS, reserveRateLimitSlot());
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      retryTimer.current = setTimeout(() => {
+        retryTimer.current = null;
+        attemptSession();
+      }, delay);
+    }
+
+    /**
+     * One more attempt at the network, with backoff, behind the 429 gate.
+     * False when the retries are used up and the hook has failed.
+     */
+    function scheduleNetworkRetry(): boolean {
       networkRetries.current += 1;
       const attempt = networkRetries.current;
       if (attempt > HLS_TIMING.MAX_NETWORK_RETRIES) {
@@ -146,7 +186,7 @@ export function useHlsStream(monitorId: number): StreamHookResult {
           count: HLS_TIMING.MAX_NETWORK_RETRIES,
         }));
         destroyPlayer();
-        return;
+        return false;
       }
       setError(t('Network error - retrying ({{attempt}}/{{max}})...', {
         attempt,
@@ -162,6 +202,7 @@ export function useHlsStream(monitorId: number): StreamHookResult {
         retryTimer.current = null;
         attemptSession();
       }, delay);
+      return true;
     }
 
     /** Build the hls.js player (or Safari's native one) once the session is up. */
@@ -229,13 +270,15 @@ export function useHlsStream(monitorId: number): StreamHookResult {
           const code = data.response?.code;
           if (!data.fatal && data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR && (code === 404 || code === 429)) {
             hls.stopLoad();
-            scheduleNetworkRetry();
+            if (code === 429) scheduleRateLimitedRetry();
+            else scheduleNetworkRetry();
             return;
           }
           if (!data.fatal) return;
           switch (data.type) {
             case Hls.ErrorTypes.NETWORK_ERROR:
-              scheduleNetworkRetry();
+              if (code === 429) scheduleRateLimitedRetry();
+              else scheduleNetworkRetry();
               break;
             case Hls.ErrorTypes.MEDIA_ERROR:
               mediaRecoveryAttempts.current++;

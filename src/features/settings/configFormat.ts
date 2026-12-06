@@ -1,23 +1,41 @@
 import i18next from '@/i18n';
 import type { ZmConfig } from '@/types';
 
-// Backend Config rows carry a `type` discriminator and a `hint` field.
-// For string configs whose hint contains pipe-separated tokens
-// (e.g. "hashed|plain|none"), the hint IS the enum option list.
-
-const ENUM_HINT_RE = /^[A-Za-z0-9_-]+(\|[A-Za-z0-9_-]+)+$/;
-
-export function enumOptionsFromHint(hint?: string | null): string[] | null {
-  if (!hint) return null;
-  return ENUM_HINT_RE.test(hint) ? hint.split('|') : null;
+export interface HintOption {
+  value: string;
+  label: string;
 }
 
-// Display helper for the read-only value cell — booleans render as
+/**
+ * The choices a Config row's hint lists, as `options.php:339-370` reads it:
+ * any hint holding a `|` is a choice list, and each choice is either
+ * `Name=value` (the label, then what is stored) or a bare value that is its
+ * own label. Hints without a pipe (`integer`, `/path/to/file`, `hostname`,
+ * `email@address`) only describe the input, so this returns null.
+ */
+export function parseHint(hint?: string | null): HintOption[] | null {
+  if (!hint || !hint.includes('|')) return null;
+  return hint.split('|').map((choice) => {
+    const m = /^([^=]+)=(.+)$/.exec(choice);
+    return m ? { value: m[2], label: m[1] } : { value: choice, label: choice };
+  });
+}
+
+/** Legacy draws three or fewer hint choices as radios and more as a select. */
+export function hintChoices(hint?: string | null): { kind: 'radio' | 'select'; options: HintOption[] } | null {
+  const options = parseHint(hint);
+  if (!options) return null;
+  return { kind: options.length > 3 ? 'select' : 'radio', options };
+}
+
+// Display helper for the read-only value cell: booleans render as
 // enabled/disabled badges, passwords as "•••" so the secret doesn't leak.
 export function formatConfigValue(config: ZmConfig): string {
   if (config.type === 'boolean') return config.value === '1' ? i18next.t('enabled') : i18next.t('disabled');
   if (config.type === 'password' && config.value) return '•'.repeat(Math.min(config.value.length, 8));
-  return config.value;
+  // A log level reads as its name (`Warning`), not the stored `-1`.
+  const named = parseHint(config.hint)?.find((o) => o.value === config.value);
+  return named ? named.label : config.value;
 }
 
 // Acronyms that should stay all-caps when humanising a lowercase identifier.
