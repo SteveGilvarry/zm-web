@@ -17,6 +17,7 @@ import { useToastStore } from '@/components/common/toastStore';
 import { useUiStore } from '@/stores/ui';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import type { UserClaims } from '@/types';
+import { makePtzCapabilities } from '@/test/fixtures/ptz';
 
 const { routeSearch, routerNavigate } = vi.hoisted(() => ({
   routeSearch: { value: {} as Record<string, unknown> },
@@ -164,6 +165,8 @@ const actionRuns: string[] = [];
 /** `ptz: 'none'` makes the camera non-controllable (backend answers 400). */
 function stubOk(opts: {
   ptz?: 'ready' | 'none';
+  /** Capabilities served when `ptz` is ready; the old fixture otherwise. */
+  caps?: unknown;
   events?: unknown[];
   monitor?: Record<string, unknown>;
   /** `ZM_*` rows the page reads through the shared config table. */
@@ -189,7 +192,7 @@ function stubOk(opts: {
     ))),
     http.get('/api/v3/ptz/monitors/:id/capabilities', () =>
       ptz === 'ready'
-        ? HttpResponse.json(CAPS)
+        ? HttpResponse.json(opts.caps ?? CAPS)
         : HttpResponse.json({ kind: 'BAD_REQUEST', error_message: 'Monitor 3 has no PTZ control configured' }, { status: 400 })),
     http.get('/api/v3/monitors/:id', () => HttpResponse.json(monitor)),
     http.get('/api/v3/monitor-status', () => HttpResponse.json(paged([STATUS]))),
@@ -274,7 +277,8 @@ describe('ClassicMonitorWatchPage', () => {
     // Not controllable: the toggle is there, greyed, with legacy's title.
     expect(screen.getByRole('button', { name: 'PTZ Not available' })).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Scale' })).toHaveValue('0');
-    expect(screen.getByRole('combobox', { name: 'Player' })).toHaveValue('webrtc');
+    // No pick stored: Auto, as watch.php's empty `zmWatchPlayer`.
+    expect(screen.getByRole('combobox', { name: 'Player' })).toHaveValue('auto');
 
     // Commented out or never emitted by watch.php in 1.39.41.
     for (const name of ['Stream', 'Stills', 'Download Image', 'Cancel Alarm', 'Cycle']) {
@@ -372,6 +376,49 @@ describe('ClassicMonitorWatchPage', () => {
     expect(await screen.findByRole('combobox', { name: 'Player' })).toHaveValue('hls');
   });
 
+  it('offers Auto first, and picking Auto drops the stored player', async () => {
+    stubOk();
+    const user = userEvent.setup();
+    await mount();
+    const player = await screen.findByRole('combobox', { name: 'Player' });
+    expect(within(player).getAllByRole('option').map((o) => o.textContent)).toEqual(['Auto', 'WebRTC', 'HLS']);
+
+    await user.selectOptions(player, 'hls');
+    expect(useWatchPrefsStore.getState().player).toBe('hls');
+    await user.selectOptions(player, 'auto');
+    expect(useWatchPrefsStore.getState().player).toBeNull();
+    expect(player).toHaveValue('auto');
+    // Auto plays WebRTC first.
+    await waitFor(() => expect(screen.getByTestId('watch-stream-info')).toHaveTextContent('WebRTC'));
+  });
+
+  it('puts the player mode and track status at the right of the status line', async () => {
+    streamState.value = 'connected';
+    streamState.hasAudio = true;
+    stubOk();
+    await mount();
+    const runtime = await screen.findByTestId('watch-runtime');
+    const info = screen.getByTestId('watch-stream-info');
+    // MonitorStream's `.monitorStatus` is row-reverse: the info is the last thing on the line.
+    expect(runtime.lastElementChild).toBe(info);
+    expect(within(info).getByTestId('stream-info-mode')).toHaveTextContent('WebRTC');
+    expect(within(info).getByTestId('stream-info-track')).toHaveTextContent('Video + Audio');
+  });
+
+  it('says the stream is loading, and Error when it failed', async () => {
+    streamState.value = 'connecting';
+    stubOk();
+    const view = await mount();
+    await ready();
+    expect(screen.getByTestId('stream-info-status')).toHaveTextContent('loading');
+    view.unmount();
+    streamState.value = 'failed';
+    await mount();
+    await ready();
+    expect(screen.getByTestId('stream-info-status')).toHaveTextContent('Error');
+    expect(screen.getByTestId('stream-info-track')).toBeEmptyDOMElement();
+  });
+
   it('remembers the Scale per monitor', async () => {
     stubOk();
     const user = userEvent.setup();
@@ -455,6 +502,24 @@ describe('ClassicMonitorWatchPage', () => {
     await ready();
     await screen.findByRole('button', { name: 'Toggle PTZ Controls' });
     expect(screen.queryByRole('complementary', { name: 'Camera control' })).toBeNull();
+  });
+
+  it('draws the classic control panel: Pan/Tilt pad, Control group, presets with Set', async () => {
+    stubOk({
+      ptz: 'ready',
+      caps: makePtzCapabilities({
+        power: { can_wake: true, can_sleep: true, can_reset: false, can_reboot: false },
+        presets: { has_presets: true, num_presets: 4, can_set_presets: true, has_home_preset: true },
+      }),
+    });
+    server.use(http.get('/api/v3/control_presets', () => HttpResponse.json(paged([]))));
+    await mount();
+    const panel = await screen.findByRole('complementary', { name: 'Camera control' });
+    expect(await within(panel).findByRole('group', { name: 'Pan/Tilt' })).toBeInTheDocument();
+    expect(within(panel).getByRole('group', { name: 'Control' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Set' })).toBeInTheDocument();
+    expect(within(panel).queryByRole('slider')).toBeNull();
+    expect(within(panel).queryByText('Power')).toBeNull();
   });
 
   it('lists this monitor events in the legacy watch shape and deletes from the row icon', async () => {
@@ -988,6 +1053,19 @@ describe('ClassicMonitorWatchPage — Enable/Disable Alarms', () => {
     await waitFor(() => expect(bell).toBeEnabled());
     expect(bell).toHaveClass('opacity-65');
     expect(bell).toHaveAccessibleName('Enable Alarms');
+    expect(bell).toHaveAttribute('title', 'Disable Alarms');
+    await userEvent.click(bell);
+    await waitFor(() => expect(alarmCalls).toContainEqual({ action: 'enable_alarms' }));
+  });
+
+  it('greys the bell on an Analysing None monitor although zm-api says it is analysing', async () => {
+    // zm-api's /monitor-status answers analysing: true for Analysing None;
+    // the monitor row decides, as MonitorStream.js reads ANALYSING_NONE.
+    stubOk({ live: { ...LIVE_IDLE, analysing: true }, monitor: { ...MONITOR, analysing: 'None' } });
+    await mount();
+    const bell = await screen.findByTestId('alarms-toggle');
+    await waitFor(() => expect(bell).toBeEnabled());
+    expect(bell).toHaveClass('opacity-65');
     expect(bell).toHaveAttribute('title', 'Disable Alarms');
     await userEvent.click(bell);
     await waitFor(() => expect(alarmCalls).toContainEqual({ action: 'enable_alarms' }));

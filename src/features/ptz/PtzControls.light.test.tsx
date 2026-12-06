@@ -71,7 +71,7 @@ function caps(over: Partial<PtzCapabilities> = {}): PtzCapabilities {
   } as PtzCapabilities;
 }
 
-const mount = (c: PtzCapabilities) => renderWithProviders(<PtzControls monitorId={6} capabilities={c} variant="classic" />);
+const mount = (c: PtzCapabilities) => renderWithProviders(<PtzControls monitorId={6} capabilities={c} />);
 
 describe('PtzControls — light and indicator', () => {
   it('draws nothing for a control without them, and asks the camera nothing', () => {

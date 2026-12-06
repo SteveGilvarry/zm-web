@@ -110,6 +110,11 @@ export interface WatchPageState {
   /** Capture-process state + fps from the shared 5 s `/monitor-status` poll. */
   runtime: MonitorRuntime | undefined;
   protocol: StreamProtocol;
+  /**
+   * The player the operator picked by hand (`zmWatchPlayer`), or null for
+   * Auto: WebRTC first, HLS if it fails.
+   */
+  playerPick: StreamProtocol | null;
   /** The stream hook for the selected protocol. Both are always mounted. */
   activeStream: StreamHookResult;
   isStreaming: boolean;
@@ -166,7 +171,8 @@ export interface WatchPageState {
    * `stopPage`). It comes back on its own when the tab returns.
    */
   tabHidden: boolean;
-  changeProtocol: (next: StreamProtocol) => void;
+  /** A player picked by hand, or `auto` to drop the stored pick. */
+  changeProtocol: (next: StreamProtocol | 'auto') => void;
   toggleFullscreen: () => void;
   /**
    * Fullscreen just the picture (legacy hover block's fullscreen and the
@@ -459,6 +465,7 @@ export function useWatchPage(monitorId: number): WatchPageState {
       },
       onEnd: refreshEvents,
     },
+    monitor?.analysing,
   );
   const alarmsGreyed = alarmStatus.analysing === false || alarmStatus.alarmsDisabled === true;
   const alarmsToggle = useMutation({
@@ -510,7 +517,10 @@ export function useWatchPage(monitorId: number): WatchPageState {
     queryClient.invalidateQueries({ queryKey: ['liveSessions'] });
   };
 
-  const changeProtocol = (newProtocol: StreamProtocol) => {
+  const changeProtocol = (next: StreamProtocol | 'auto') => {
+    // Auto is what the page does with no stored pick: WebRTC, then HLS.
+    const newProtocol: StreamProtocol = next === 'auto' ? 'webrtc' : next;
+    prefs.setPlayer(next === 'auto' ? null : next);
     if (newProtocol === protocol) return;
     // Stop current stream before switching
     if (isActive) {
@@ -524,7 +534,6 @@ export function useWatchPage(monitorId: number): WatchPageState {
     setFellBackToHls(false);
     setIsPaused(false);
     setProtocol(newProtocol);
-    prefs.setPlayer(newProtocol);
   };
 
   const toggleFullscreen = () => {
@@ -721,6 +730,7 @@ export function useWatchPage(monitorId: number): WatchPageState {
     liveStats,
     runtime,
     protocol,
+    playerPick: prefs.player,
     activeStream,
     isStreaming,
     isConnecting,

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
 import {
@@ -16,13 +16,6 @@ import { useControlPresets } from './useControlPresets';
 interface PtzControlsProps {
   monitorId: number;
   capabilities: PtzCapabilities;
-  /**
-   * `classic` follows control_functions.php more literally: arrows the
-   * camera cannot drive are invisible rather than greyed, preset labels are
-   * tooltips on the number buttons, and Home sits with the preset buttons
-   * instead of in the pad's centre.
-   */
-  variant?: 'modern' | 'classic';
 }
 
 /** How long a failed command stays on screen before clearing itself. */
@@ -64,10 +57,9 @@ function soundRange(min: number | null | undefined, max: number | null | undefin
  * The d-pad and the zoom/focus rockers are physical controls — "left" means
  * the camera pans left — so they sit in `dir="ltr"` and never mirror.
  */
-export function PtzControls({ monitorId, capabilities: caps, variant = 'modern' }: PtzControlsProps) {
+export function PtzControls({ monitorId, capabilities: caps }: PtzControlsProps) {
   const { t } = useTranslation();
   const { can } = usePerms();
-  const classic = variant === 'classic';
   const [speed, setSpeed] = useState(50);
   const [presetSlot, setPresetSlot] = useState(1);
   const [presetName, setPresetName] = useState('');
@@ -190,7 +182,6 @@ export function PtzControls({ monitorId, capabilities: caps, variant = 'modern' 
     <div className="space-y-4">
       {/* D-pad cluster — the focal element of the panel. */}
       {pt.can_move && (
-        <InvisibleWhenDisabled.Provider value={classic}>
         <div className="flex justify-center" dir="ltr">
           <div className="grid grid-cols-3 gap-1.5" style={{ width: 196 }}>
             <DpadBtn aria-label={t('Move up-left')}    disabled={!pt.can_move_diag} {...holdMove('up-left')}>
@@ -205,10 +196,8 @@ export function PtzControls({ monitorId, capabilities: caps, variant = 'modern' 
             <DpadBtn aria-label={t('Move left')}       disabled={!pt.can_pan}       {...holdMove('left')}>
               <ArrowLeft size={20} strokeWidth={2.4} />
             </DpadBtn>
-            {/* Home only when the control has a home preset (`HasHomePreset`);
-                classic keeps it with the presets, as legacy does, and leaves
-                the centre empty since zm-api has no Center command. */}
-            {hasHome && !classic ? (
+            {/* Home only when the control has a home preset (`HasHomePreset`). */}
+            {hasHome ? (
               <DpadBtn aria-label={t('Home')} center onClick={homeCommand} title={t('Return to home position')}>
                 <Home size={18} strokeWidth={2.4} />
               </DpadBtn>
@@ -229,7 +218,6 @@ export function PtzControls({ monitorId, capabilities: caps, variant = 'modern' 
             </DpadBtn>
           </div>
         </div>
-        </InvisibleWhenDisabled.Provider>
       )}
 
       {/* Last command failure */}
@@ -433,7 +421,7 @@ export function PtzControls({ monitorId, capabilities: caps, variant = 'modern' 
       )}
 
       {/* Presets */}
-      {((caps.presets.has_presets && presetSlots > 0) || (classic && hasHome)) && (
+      {caps.presets.has_presets && presetSlots > 0 && (
         <Section
           label={t('Presets')}
           action={presetSlots > 0 ? (
@@ -442,7 +430,7 @@ export function PtzControls({ monitorId, capabilities: caps, variant = 'modern' 
             </span>
           ) : undefined}
         >
-          <div className={clsx('flex flex-wrap gap-1.5', classic && 'max-w-[calc(12*2.625rem)]')}>
+          <div className="flex flex-wrap gap-1.5">
             {Array.from({ length: presetSlots }, (_, i) => i + 1).map((n) => (
               <button
                 key={n}
@@ -450,26 +438,18 @@ export function PtzControls({ monitorId, capabilities: caps, variant = 'modern' 
                 onClick={() => run(t('Preset {{n}}', { n }), ptz.gotoPreset(monitorId, n))}
                 className={clsx(
                   'min-w-9 h-9 px-1.5 rounded border border-border bg-surface-2 text-fg font-mono tabular-nums text-xs select-none transition-colors hover:border-border hover:bg-surface-3',
-                  presetLabels[n] && !classic && 'flex flex-col items-center justify-center leading-none gap-0.5',
+                  presetLabels[n] && 'flex flex-col items-center justify-center leading-none gap-0.5',
                 )}
                 title={presetLabels[n] ? t('Go to preset {{n}}: {{label}}', { n, label: presetLabels[n] }) : t('Go to preset {{n}}', { n })}
                 aria-label={presetLabels[n] ? t('Go to preset {{n}}: {{label}}', { n, label: presetLabels[n] }) : t('Go to preset {{n}}', { n })}
               >
                 {n}
-                {presetLabels[n] && !classic && (
+                {presetLabels[n] && (
                   <span className="text-xs font-sans text-fg-dim max-w-16 truncate">{presetLabels[n]}</span>
                 )}
               </button>
             ))}
           </div>
-
-          {classic && hasHome && (
-            <div className="mt-2">
-              <RockerBtn className="px-3" onClick={homeCommand}>
-                <span>{t('Home')}</span>
-              </RockerBtn>
-            </div>
-          )}
 
           {canSetPresets && presetSlots > 0 && (
             <div className="mt-3 flex items-center gap-1.5">
@@ -545,16 +525,12 @@ function Tick({ value, highlight }: { value: number; highlight: boolean }) {
   );
 }
 
-/** control_functions.php marks an arrow the camera cannot drive `invisible`. */
-const InvisibleWhenDisabled = createContext(false);
-
 interface DpadBtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   center?: boolean;
   children: ReactNode;
 }
 
 function DpadBtn({ children, center, disabled, className, ...rest }: DpadBtnProps) {
-  const invisible = useContext(InvisibleWhenDisabled) && disabled;
   return (
     <button
       type="button"
@@ -563,7 +539,6 @@ function DpadBtn({ children, center, disabled, className, ...rest }: DpadBtnProp
         // Grey at rest; the accent only appears on `:active`, i.e. while the
         // key is actually driving the camera.
         'aspect-square flex items-center justify-center rounded border select-none touch-none transition-colors',
-        invisible && 'invisible',
         disabled
           ? 'border-border-subtle text-fg-faint cursor-not-allowed bg-surface'
           : center
