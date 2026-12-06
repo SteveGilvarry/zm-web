@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCanGoBack } from '@/features/nav/useCanGoBack';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
@@ -28,6 +29,7 @@ import { classicInput, classicLink, classicSelect } from '@/skins/classic/compon
  */
 export default function ClassicReportsListPage() {
   const { t } = useTranslation();
+  const canGoBack = useCanGoBack();
   useDocumentTitle(t('Reports'));
   const s = useReportsListPage();
   const { formatDateTime } = useDateTimeFormat();
@@ -55,7 +57,7 @@ export default function ClassicReportsListPage() {
               />
             )}
           >
-            <ClassicButton onClick={() => window.history.back()} aria-label={t('Back')} title={t('Back')}>←</ClassicButton>
+            <ClassicButton onClick={() => window.history.back()} disabled={!canGoBack} aria-label={t('Back')} title={t('Back')}>←</ClassicButton>
             <ClassicButton onClick={s.refetch} aria-label={t('Refresh')} title={t('Refresh')}>⟳</ClassicButton>
             <RequirePerm feature="events" level="Edit">
               <ClassicButton

@@ -14,6 +14,8 @@ import type { LogsSearchParams } from '@/features/logs/useLogsPage';
 
 let mockSearch: LogsSearchParams = {};
 const mockNavigate = vi.fn();
+let canGoBack = true;
+vi.mock('@/features/nav/useCanGoBack', () => ({ useCanGoBack: () => canGoBack }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to, ...rest }: { children: React.ReactNode; to?: string; [k: string]: unknown }) => (
     <a href={to ?? '#'} {...rest}>{children}</a>
@@ -108,7 +110,24 @@ function lastSearch(prev: LogsSearchParams = {}): LogsSearchParams {
   return arg.search(prev);
 }
 
-describe('LogsPage — classic skin', () => {
+describe('LogsPage — classic skin', () => {  it('greys Back on a direct load, as legacy does with no referrer', async () => {
+    canGoBack = false;
+    stub();
+    try {
+      await mount();
+      expect(await screen.findByRole('button', { name: 'Back' })).toBeDisabled();
+    } finally {
+      canGoBack = true;
+    }
+  });
+
+  it('keeps Back live when there is a page of ours behind this one', async () => {
+    stub();
+    await mount();
+    expect(await screen.findByRole('button', { name: 'Back' })).toBeEnabled();
+  });
+
+
   it('renders legacy\'s columns behind a checkbox column, every one but the box sortable', async () => {
     stub();
     await mount();
