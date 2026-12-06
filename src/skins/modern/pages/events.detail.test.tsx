@@ -877,6 +877,31 @@ describe('EventDetailPage — transport and toolbar parity', () => {
     expect(await screen.findByTestId('event-replay-message')).toHaveTextContent('No more events');
   });
 
+  it('drops "No more events" once the next event is known', async () => {
+    // Playback can end before the neighbour lookup answers. The notice it
+    // raised then must not outlive the answer.
+    const later = makeEvent({ id: 101, monitor_id: 1, start_date_time: '2026-01-01T12:00:00Z', end_date_time: '2026-01-01T12:01:00Z' });
+    const now = makeEvent({ id: 100, monitor_id: 1, start_date_time: '2026-01-01T10:00:00Z', end_date_time: '2026-01-01T10:01:00Z' });
+    stubBase({ event: now, neighbors: [now, later] });
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    server.use(http.get('/api/v3/events', async () => {
+      await held;
+      return HttpResponse.json({ items: [now, later], total: 2, per_page: 100, current_page: 1, last_page: 1 });
+    }));
+    useEventPlaybackStore.setState({ replayMode: 'all' });
+    await mount();
+    await screen.findByText('Event 100');
+
+    fireEvent.ended(document.querySelector('video')!);
+    expect(await screen.findByTestId('event-replay-message')).toHaveTextContent('No more events');
+
+    release();
+    await waitFor(() => expect(screen.queryByText('No more events')).toBeNull());
+    fireEvent.ended(document.querySelector('video')!);
+    expect(await screen.findByTestId('event-replay-message')).toHaveTextContent(/to next event\./);
+  });
+
   it('hides Download and blocks Delete for an archived event', async () => {
     stubBase({ event: makeEvent({ id: 100, monitor_id: 1, archived: 1, default_video: '' }) });
     await mount();
