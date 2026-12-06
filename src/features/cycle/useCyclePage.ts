@@ -57,13 +57,36 @@ export interface CycleRotationOptions {
    */
   skip?: boolean;
   /**
-   * Behave like legacy cycle.js, where every move is a page load
-   * (`window.location.replace`): Prev, Next and a nav-pill resume a paused
-   * cycle, and a filter change starts again from the first monitor.
-   * Without it a pause survives a manual step and the monitor on stage
-   * stays put while it survives the filter.
+   * Behave like legacy cycle.js, where a filter change is a page load: the
+   * rotation starts again from the first monitor. Without it the monitor on
+   * stage stays put while it survives the filter. A pause survives either
+   * way, as legacy keeps it in sessionStorage across the load (d179e5ab7).
    */
   reloadOnMove?: boolean;
+  /**
+   * Keep the pause in sessionStorage under this key, so it outlives leaving
+   * the page for the rest of the browser session (legacy `zmCyclePaused`).
+   */
+  pauseStorageKey?: string;
+}
+
+function readStoredPause(key: string | undefined): boolean | undefined {
+  if (!key) return undefined;
+  try {
+    return sessionStorage.getItem(key) === '1';
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStoredPause(key: string | undefined, paused: boolean) {
+  if (!key) return;
+  try {
+    if (paused) sessionStorage.setItem(key, '1');
+    else sessionStorage.removeItem(key);
+  } catch {
+    // sessionStorage unavailable; the pause just does not persist.
+  }
 }
 
 /**
@@ -73,7 +96,14 @@ export interface CycleRotationOptions {
 export function useCycleRotation(monitors: Monitor[], options: CycleRotationOptions = {}): CycleRotationState {
   const reloadOnMove = options.reloadOnMove ?? false;
   const [index, setIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(options.startPaused ?? false);
+  const pauseStorageKey = options.pauseStorageKey;
+  const [isPaused, setIsPausedState] = useState(
+    () => readStoredPause(pauseStorageKey) ?? options.startPaused ?? false,
+  );
+  const setIsPaused = (paused: boolean) => {
+    setIsPausedState(paused);
+    writeStoredPause(pauseStorageKey, paused);
+  };
   const canTick = options.canTick ?? true;
   const skip = options.skip ?? false;
   const defaultIntervalS = options.defaultIntervalS ?? CYCLE_DEFAULT_INTERVAL_S;
@@ -113,7 +143,6 @@ export function useCycleRotation(monitors: Monitor[], options: CycleRotationOpti
       setPendingStart(undefined);
       setIndex(kept >= 0 ? kept : 0);
       if (kept < 0) setCountdown(intervalS);
-      if (reloadOnMove) setIsPaused(false);
     }
   }
   // Clamp during render so a shrinking list never needs a corrective effect.
@@ -150,7 +179,6 @@ export function useCycleRotation(monitors: Monitor[], options: CycleRotationOpti
     setPendingStart(undefined);
     setIndex(((to % len) + len) % len);
     setCountdown(intervalS);
-    if (reloadOnMove) setIsPaused(false);
   };
 
   return {
@@ -162,10 +190,8 @@ export function useCycleRotation(monitors: Monitor[], options: CycleRotationOpti
     next: () => move(safeIndex + 1),
     prev: () => move(safeIndex - 1),
     togglePause: () => {
-      setIsPaused((p) => {
-        if (p) setCountdown(intervalS); // resuming: start the next tick fresh
-        return !p;
-      });
+      if (isPaused) setCountdown(intervalS); // resuming: start the next tick fresh
+      setIsPaused(!isPaused);
     },
     pause: () => setIsPaused(true),
     setInterval: (seconds) => { setOverrideIntervalS(seconds); setCountdown(seconds); },
@@ -182,6 +208,8 @@ export interface CyclePageOptions {
   monitors?: Monitor[];
   /** See `CycleRotationOptions.reloadOnMove` (the classic skin). */
   reloadOnMove?: boolean;
+  /** See `CycleRotationOptions.pauseStorageKey` (the classic skin). */
+  pauseStorageKey?: string;
   /**
    * Height left for the stage, measured by the page. With Width, Height and
    * Scale all on auto the stage then fits the window as legacy
@@ -280,6 +308,7 @@ export function useCyclePage(options: CyclePageOptions = {}): CyclePageState {
   const configIntervalS = useZmConfig('ZM_WEB_REFRESH_CYCLE', CYCLE_DEFAULT_INTERVAL_S);
   const rotation = useCycleRotation(monitors, {
     startMonitorId, defaultIntervalS: configIntervalS, reloadOnMove: options.reloadOnMove,
+    pauseStorageKey: options.pauseStorageKey,
   });
   const [viewMode, setViewMode] = useState<CycleViewMode>('stream');
   const size = useMontageStore((s) => s.cycleStage);

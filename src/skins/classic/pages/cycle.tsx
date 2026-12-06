@@ -36,9 +36,15 @@ export default function ClassicCyclePage() {
   // What is left of the window under the stage's top edge, less the
   // transport row: legacy `scaleToFit(…, $j('#buttons'))`.
   const [stageAreaRef, availableHeight] = useAvailableHeight<HTMLDivElement>(TRANSPORT_ROW_PX);
-  // The filter row's survivors are the rotation source. Every legacy move
-  // is a page load, so a move resumes a paused cycle.
-  const cycle = useCyclePage({ monitors: filter.filtered, reloadOnMove: true, availableHeightPx: availableHeight });
+  // The filter row's survivors are the rotation source. A filter change is a
+  // legacy page load, so it starts over from the first monitor; the pause
+  // lives in sessionStorage there and survives every move (d179e5ab7).
+  const cycle = useCyclePage({
+    monitors: filter.filtered,
+    reloadOnMove: true,
+    pauseStorageKey: 'zmCyclePaused',
+    availableHeightPx: availableHeight,
+  });
   useDocumentTitle(t('Cycle Watch'));
 
   if (!cycle.isAuthenticated) return null;
@@ -47,18 +53,19 @@ export default function ClassicCyclePage() {
   return (
     <AppShell title={t('Cycle')}>
       <div className="bg-[#485a6b] px-3 py-2 flex flex-col gap-2">
-        {/* `#headerButtons` (cycle.php:135-139): the PHP forces `mode=single`, so the
-            link always reads `Stream` and following it changes nothing. Kept as is. */}
-        <div className="flex items-start">
+        {/* `#headerButtons` (cycle.php:135-139) floats right on the filter row's
+            line. The PHP forces `mode=single`, so the link always reads `Stream`
+            and following it changes nothing. Kept as is. */}
+        <div className="flex items-start gap-2">
+          <ClassicFilterRow state={filter} tone="dark" />
           <button
             type="button"
             onClick={() => cycle.setViewMode('stream')}
-            className="text-sm text-cyan-200 hover:underline"
+            className="ms-auto shrink-0 text-sm text-cyan-200 hover:underline"
           >
             {t('Stream')}
           </button>
         </div>
-        <ClassicFilterRow state={filter} tone="dark" />
         <div className="flex justify-center">
           <StageSizeSelects stage={cycle.stage} monitors={monitors} tone="dark" />
         </div>
