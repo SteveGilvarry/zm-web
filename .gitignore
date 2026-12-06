@@ -41,6 +41,7 @@ dist-ssr
 !public/**/*.png
 !src/**/*.png
 !docs/**/*.png
+!e2e/visual.spec.ts-snapshots/*.png
 
 # Local-only reference docs for agent verification (never committed)
 legacy-requirements/
