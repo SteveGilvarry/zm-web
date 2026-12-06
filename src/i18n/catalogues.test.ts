@@ -20,8 +20,17 @@ const locales = readdirSync(LOCALES_DIR, { withFileTypes: true })
   .map((e) => e.name)
   .sort();
 
-const read = (code: string): Record<string, string> =>
-  JSON.parse(readFileSync(join(LOCALES_DIR, code, 'translation.json'), 'utf8'));
+// Each catalogue is parsed once: a dozen checks per locale reading 28 files
+// of a few thousand keys each is most of this file's run time otherwise.
+const parsed = new Map<string, Record<string, string>>();
+const read = (code: string): Record<string, string> => {
+  let cat = parsed.get(code);
+  if (!cat) {
+    cat = JSON.parse(readFileSync(join(LOCALES_DIR, code, 'translation.json'), 'utf8')) as Record<string, string>;
+    parsed.set(code, cat);
+  }
+  return cat;
+};
 
 /** `{{count}}` interpolations and `<2>` element indices, order-insensitive. */
 function placeholders(text: string): string[] {
@@ -74,9 +83,10 @@ describe('translation catalogues', () => {
   });
 
   it.each(locales.filter((l) => l !== 'en'))('%s covers every string in en', (code) => {
+    const ours = baseKeys(en);
     const theirs = baseKeys(read(code));
-    const missing = [...baseKeys(en)].filter((k) => !theirs.has(k));
-    const extra = [...theirs].filter((k) => !baseKeys(en).has(k));
+    const missing = [...ours].filter((k) => !theirs.has(k));
+    const extra = [...theirs].filter((k) => !ours.has(k));
     // `npm run i18n:extract` rewrites every catalogue; drift means it was not
     // run, and a translator would be working from a stale list.
     expect({ missing: missing.slice(0, 5), extra: extra.slice(0, 5) })

@@ -856,18 +856,25 @@ describe('modern Watch page — stage controls, pause and idle', () => {
   });
 
   it('asks whether anyone is watching after ZM_WEB_VIEWING_TIMEOUT and resumes on the answer', async () => {
-    server.use(configListHandler({ ZM_WEB_H_VIEWING_TIMEOUT: '1' }));
-    stream.state = 'connected';
-    const user = userEvent.setup();
-    renderRoute('/monitors/1');
-    await findWatch('Front Door');
-    await settleAutoStart();
+    // Fake timers that follow the real clock, jumped past the 1 s timeout.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.use(configListHandler({ ZM_WEB_H_VIEWING_TIMEOUT: '1' }));
+      stream.state = 'connected';
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderRoute('/monitors/1');
+      await findWatch('Front Door');
+      await settleAutoStart();
+      await vi.advanceTimersByTimeAsync(1_200);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Are you still watching?' }, { timeout: 4_000 });
-    expect(streamCalls).toContain('webrtc:stop');
-    await user.click(within(dialog).getByRole('button', { name: 'Continue watching' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(streamCalls).toContain('webrtc:start');
+      const dialog = await screen.findByRole('dialog', { name: 'Are you still watching?' }, { timeout: 4_000 });
+      expect(streamCalls).toContain('webrtc:stop');
+      await user.click(within(dialog).getByRole('button', { name: 'Continue watching' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(streamCalls).toContain('webrtc:start');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

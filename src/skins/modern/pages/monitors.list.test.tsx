@@ -621,19 +621,26 @@ describe('Monitors list — pages', () => {
 
   it('loads every page of a fleet larger than one API page', async () => {
     const seen: string[] = [];
-    const all = fleet(501);
+    const sizes: string[] = [];
+    // The client asks for pages of 500 and walks until `last_page`. A server
+    // that pages by two exercises the same walk without rendering 501 rows,
+    // which made this the slowest test in the file on a busy machine.
+    const all = fleet(3);
     server.use(
       http.get('/api/v3/monitors', ({ request }) => {
-        const page = Number(new URL(request.url).searchParams.get('page') ?? 1);
+        const params = new URL(request.url).searchParams;
+        const page = Number(params.get('page') ?? 1);
         seen.push(String(page));
-        const items = page === 1 ? all.slice(0, 500) : all.slice(500);
-        return HttpResponse.json(paginated(items, { total: 501, per_page: 500, current_page: page, last_page: 2 }));
+        sizes.push(params.get('page_size') ?? '');
+        const items = page === 1 ? all.slice(0, 2) : all.slice(2);
+        return HttpResponse.json(paginated(items, { total: 3, per_page: 2, current_page: page, last_page: 2 }));
       }),
     );
     useMonitorsTableStore.getState().setPageSize(0);
     await renderList();
-    await tile(501);
+    await tile(3);
     expect(seen).toEqual(expect.arrayContaining(['1', '2']));
+    expect(new Set(sizes)).toEqual(new Set(['500']));
   });
 });
 

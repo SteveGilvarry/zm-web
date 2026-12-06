@@ -11,6 +11,7 @@ import { setupServer } from 'msw/node';
 import { renderWithProviders } from '@/test/render';
 import { useAuthStore } from '@/stores/auth';
 import { MONITOR_CREATE_DEFAULTS } from '@/api/monitors-crud';
+import { AUDIO_LEVEL_POLL_MS } from '@/features/monitors/editor/audioLevel';
 import type { Monitor } from '@/types';
 
 const page = <T,>(items: T[]) => ({ items, total: items.length, per_page: 500, current_page: 1, last_page: 1 });
@@ -191,14 +192,21 @@ describe('ClassicMonitorEditor — Current Level', () => {
       calls.push('audio-level');
       return HttpResponse.json({ level: null, alarm: null, threshold: 0, detection: false });
     }));
-    const user = userEvent.setup();
-    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
-    await user.click(tab('Analysis'));
-    expect(await screen.findByText('no reading')).toBeInTheDocument();
-    await user.click(tab('Misc'));
-    const seen = calls.length;
-    await new Promise((r) => setTimeout(r, 2300));
-    expect(calls.length).toBe(seen);
+    // Fake timers from the start, so the poll interval is a fake one and a
+    // poll that kept running off the tab would fire inside the jump below.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+      await user.click(tab('Analysis'));
+      expect(await screen.findByText('no reading')).toBeInTheDocument();
+      await user.click(tab('Misc'));
+      const seen = calls.length;
+      await vi.advanceTimersByTimeAsync(AUDIO_LEVEL_POLL_MS * 2 + 300);
+      expect(calls.length).toBe(seen);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
