@@ -757,13 +757,46 @@ Two of these points rest on unit tests, not a browser: watch row 60 in modern (t
 
 Row-weighted over 747 scored rows: classic 664.5 / 747 = 89.0; modern 688.5 / 747 = 92.2. At 85 or above: classic 7 of 7, modern 6 of 7 (watch is at 84.9; W-3 in wave 6 is planned to add 6.5).
 
-Still open from the re-measure and waves 4 and 5:
+**Merged in R2 wave 6 and the last three tasks** (#116 to #123), scored the same way. Every build task in the R2 plan is now merged.
+
+- #116 (OPT-4): classic drops the API Enabled column from the API tab and the Users list, as legacy did; the This Session hint and the failed-login message read as legacy's; option rows follow legacy's order in both skins.
+- #117 (OPT-5): options whose hint lists choices are radios (three or fewer) or a select of names, in both skins. All 19 such options on the tabs classic draws match legacy for widget, choices and value.
+- #118 (MZ-3): the classic monitor editor shows and hides the analysis, audio detection, Show and RTSP restream fields on legacy's conditions. A save on a monitor that is not a camera writes the Go2RTC back channel flag as 0, as legacy does.
+- #119 (CON-5): a Sort mode on the modern Monitors table (drag, or move up and down) that saves the order by legacy's rule, which classic now shares. The monitor export uses ZoneMinder's key names in both skins; `Pass`, `ONVIF_Password`, `OutputCodecName` and `initial_scale` are absent because zm-api has no field for them.
+- #120 (W-3): modern watch lists the monitor's newest 20 events in legacy's table (links, delete with confirm, column chooser, export, the open event marked), has the monitor filter and a monitor list behind a disclosure, and its footer shows the stream's real state.
+- #121 (CON-6): the modern sidebar follows Options, Menu (order, hidden and renamed entries) inside its three groups; the help links show when `ZM_HOME_ABOUT` is on; the header version has legacy's title.
+- #122 (W-4): classic watch has the greyed alarm bell on an Analysing None monitor, Auto in the player select, the player and tracks on the status line, legacy's PTZ panel with a centre stop button and a Control group, and the Set Preset modal.
+- #123 (EV-2): double-click opens an event in both skins; the events strip remembers Monitor, Group, start bounds, Notes, Tags and Archived per browser, and a link that carries terms wins. The modern export writes cells as its table shows them.
+
+| Area | Classic | Modern | Scored rows | Gained (classic / modern) |
+|---|---|---|---|---|
+| Console | 91.2 (67.5) | 91.9 (68) | 74 | +0.5 / +4.5 |
+| Watch | 96.8 (61) | 96.8 (61) | 63 | +3 / +7.5 |
+| Events list + Filter + Timeline | 89.9 (89) | 92.4 (91.5) | 99 | +2 / +1.5 |
+| Event view + Frames + Stats | 91.8 (90) | 94.9 (93) | 98 | 0 / 0 |
+| Montage + Cycle + Review | 92.2 (71) | 90.9 (70) | 77 | 0 / 0 |
+| Monitor editor + Zones + Groups | 88.4 (183) | 95.2 (197) | 207 | +2 / 0 |
+| Options + admin | 88.4 (114) | 95.0 (122.5) | 129 | +3.5 / +1 |
+
+Row-weighted over 747 scored rows: classic 675.5 / 747 = 90.4; modern 703 / 747 = 94.1. Every area is at 87 or above in both skins by these sums. They are still the builders' own per-row checks; the independent re-measure at R2 exit decides whether the bar is met.
+
+Known weak points in these sums, for the re-measure to look at first:
+
+- Modern console H4: the sidebar keeps its groups where legacy's navbar is one flat list. Scored 1 because the plan asked for the groups to stay.
+- Watch row 60 in modern and the modern half of monitor row 144 rest on unit tests.
+- The viewing timeout (montage M24 and watch) is fixed but unscored: the box has no timeout set.
+- A real Restart has never been sent to the box.
+
+Open defect: the seeded check `modern watch lists 20 events with delete and export` crashes the page in CI's Firefox on every run since #120 ("Page crashed", on the seeded monitor that is rotated 270 degrees and holds the open event). Chromium, WebKit and mobile Chrome pass. It does not reproduce in Firefox on macOS. It blocks making `e2e (firefox)` a required check.
+
+Still open from the re-measure and waves 4 to 6:
 
 - WebSite monitors: a `default-src 'self'` policy with no `frame-src` blocks the embedded page, so the frame stays blank on the box.
 - Log Advanced search has no PID, File or Line: zm-api cannot filter logs by them (no ticket yet). Options L23 stays at 0.5 in both skins.
 - zm-api ignores `null` for `manufacturer_id` and `model_id` in a monitor PATCH, so a monitor cannot be set back to Unknown (no ticket yet).
+- zm-api's `/monitor-status/{id}` answers `analysing: true` for a monitor whose row says Analysing None (no ticket yet). The watch page reads the monitor row.
 - The modern scan wizard offers "Add camera" but not "Edit first".
-- The modern events export still writes ISO UTC times and sizes in bytes.
+- The sidebar's collapse chevron shows inside the phone-width drawer.
 
 Fixtures added on the box, removed when R2 exits: monitor 77 `zz-r2-website`, monitor action 1 on monitor 72, user 9 `zz_r2_noevents`, manufacturer 26 and model 29 (linked to monitor 73).
 
