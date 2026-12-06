@@ -94,6 +94,7 @@ afterEach(() => {
   useMonitorFilterStore.getState().reset();
   useMonitorFilterRowStore.getState().reset();
   useMontageStore.setState({ cycleStage: { ...DEFAULT_STAGE_SIZE } });
+  sessionStorage.clear();
 });
 afterAll(() => { server.close(); useAuthStore.getState().clearAuth(); });
 
@@ -204,20 +205,52 @@ describe('ClassicCyclePage', () => {
     expect(screen.getByRole('button', { name: 'Pause Cycle' })).toBeEnabled();
   });
 
-  it('a step or a nav-pill resumes a paused cycle, as legacy\'s page load does', async () => {
+  it('stays paused across Next, Previous and a nav-pill, as legacy keeps the pause (d179e5ab7)', async () => {
+    vi.useFakeTimers();
+    try {
+      stub();
+      await mount();
+      await vi.waitFor(() => expect(screen.getByTestId('stream-cell')).toHaveTextContent('stream:1'));
+      const click = async (name: string) => {
+        act(() => { screen.getByRole('button', { name }).click(); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      };
+
+      await click('Pause Cycle');
+      await click('Next Monitor');
+      expect(screen.getByTestId('stream-cell')).toHaveTextContent('stream:2');
+      expect(screen.getByRole('button', { name: 'Pause Cycle' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Play Cycle' })).toBeEnabled();
+      // Past the 10 s dwell: still on the monitor Next chose.
+      await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+      expect(screen.getByTestId('stream-cell')).toHaveTextContent('stream:2');
+
+      await click('Previous Monitor');
+      expect(screen.getByTestId('stream-cell')).toHaveTextContent('stream:1');
+      expect(screen.getByRole('button', { name: 'Play Cycle' })).toBeEnabled();
+
+      act(() => { within(screen.getByRole('navigation', { name: 'Monitors' })).getByRole('button', { name: 'Driveway' }).click(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+      expect(screen.getByTestId('stream-cell')).toHaveTextContent('stream:2');
+      expect(screen.getByRole('button', { name: 'Pause Cycle' })).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the pause for the browser session, as legacy\'s zmCyclePaused does', async () => {
     const user = userEvent.setup();
     stub();
+    const first = await mount();
+    await pills();
+    await user.click(screen.getByRole('button', { name: 'Pause Cycle' }));
+    first.unmount();
+
     await mount();
     await pills();
-
-    await user.click(screen.getByRole('button', { name: 'Pause Cycle' }));
-    await user.click(screen.getByRole('button', { name: 'Next Monitor' }));
-    expect(screen.getByTestId('stream-cell')).toHaveTextContent('stream:2');
-    expect(screen.getByRole('button', { name: 'Pause Cycle' })).toBeEnabled();
-
-    await user.click(screen.getByRole('button', { name: 'Pause Cycle' }));
-    await user.click((await pills())[0]);
-    expect(screen.getByRole('button', { name: 'Pause Cycle' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Pause Cycle' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Play Cycle' }));
+    expect(sessionStorage.getItem('zmCyclePaused')).toBeNull();
   });
 
   it('auto-advances on the interval timer', async () => {
@@ -234,9 +267,10 @@ describe('ClassicCyclePage', () => {
     }
   });
 
-  it('keeps legacy\'s dead Stream link above the filter row', async () => {
+  it('keeps legacy\'s dead Stream link at the right end of the filter header', async () => {
     // cycle.php forces `mode=single`, so `#headerButtons` always reads
-    // `Stream` and following it changes nothing on screen.
+    // `Stream` and following it changes nothing on screen. It floats right
+    // on the filter row's line (skin.css `#headerButtons { float: right }`).
     const user = userEvent.setup();
     stub();
     await mount();
@@ -244,8 +278,10 @@ describe('ClassicCyclePage', () => {
 
     expect(screen.queryByRole('button', { name: 'Stills' })).toBeNull();
     const link = screen.getByRole('button', { name: 'Stream' });
-    expect(link.compareDocumentPosition(screen.getByRole('group', { name: 'Monitor filter bar' })))
-      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const bar = screen.getByRole('group', { name: 'Monitor filter bar' });
+    expect(link.parentElement).toBe(bar.parentElement);
+    expect(bar.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(link).toHaveClass('ms-auto');
     await user.click(link);
     expect(screen.getByTestId('stream-cell')).toBeInTheDocument();
   });
@@ -318,10 +354,11 @@ describe('ClassicCyclePage', () => {
     expect(screen.getByTestId('stream-cell')).toHaveTextContent('stream:2');
     await user.click(screen.getByRole('button', { name: 'Pause Cycle' }));
     // Driveway (2) records nothing; Front Door survives and goes on stage,
-    // and the reload legacy does here leaves the cycle playing.
+    // and the pause outlives the reload legacy does here (initCycle reads
+    // zmCyclePaused).
     await pickChosen(user, 'Recording', 'On Motion');
     await waitFor(() => expect(screen.getByTestId('stream-cell')).toHaveTextContent('stream:1'));
-    expect(screen.getByRole('button', { name: 'Pause Cycle' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Pause Cycle' })).toBeDisabled();
   });
 
   it('shows the legacy empty message when nothing is capturing', async () => {
