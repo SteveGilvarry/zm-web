@@ -331,16 +331,23 @@ describe('MontagePage (modern) — toolbar', () => {
   });
 
   it('stops the wall after the profile viewing timeout and asks before starting it again', async () => {
-    const user = userEvent.setup();
-    // Legacy reads ZM_WEB_<H|M|L>_VIEWING_TIMEOUT by ZM_BANDWIDTH_DEFAULT.
-    server.use(configListHandler({ ZM_BANDWIDTH_DEFAULT: 'medium', ZM_WEB_M_VIEWING_TIMEOUT: '1' }));
-    renderRoute('/montage');
-    await findWall();
+    // Fake timers that follow the real clock, jumped past the 1 s timeout.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      // Legacy reads ZM_WEB_<H|M|L>_VIEWING_TIMEOUT by ZM_BANDWIDTH_DEFAULT.
+      server.use(configListHandler({ ZM_BANDWIDTH_DEFAULT: 'medium', ZM_WEB_M_VIEWING_TIMEOUT: '1' }));
+      renderRoute('/montage');
+      await findWall();
+      await vi.advanceTimersByTimeAsync(1_200);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Are you still watching?' }, { timeout: 3000 });
-    expect(screen.getByTestId('montage-stopped-1')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
-    await waitFor(() => expect(screen.queryByTestId('montage-stopped-1')).toBeNull());
+      const dialog = await screen.findByRole('dialog', { name: 'Are you still watching?' }, { timeout: 3000 });
+      expect(screen.getByTestId('montage-stopped-1')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
+      await waitFor(() => expect(screen.queryByTestId('montage-stopped-1')).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('Pause All stops every tile and Resume All starts them again', async () => {
