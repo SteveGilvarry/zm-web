@@ -32,7 +32,12 @@ function archiveButton(p: Page) {
   return p.getByRole('button', { name: /^(archive|unarchive)$/i }).first();
 }
 
+// Each describe below is its own unit: the describes run side by side, the
+// tests inside one stay in order on one worker (several write the same rows).
+test.describe.configure({ mode: 'parallel' });
+
 test.describe('Event detail', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
@@ -190,6 +195,7 @@ function shiftStamp(stamp: string, ms: number): string {
 }
 
 test.describe('Event detail, end of an event', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   // On Front Door, 9002 is the next event after 9006, about six hours later.
@@ -271,6 +277,7 @@ test.describe('Event detail, end of an event', () => {
 });
 
 test.describe('Event frames', () => {
+  test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {

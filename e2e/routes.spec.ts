@@ -102,6 +102,10 @@ const ANCHORS: Record<PageKey, Anchor> = {
   'settings.cron': (p) => p.getByRole('button', { name: 'Add a scheduled task' }),
 };
 
+// Nothing here writes to the stack, so its tests run side by side instead of
+// one after another on a single worker.
+test.describe.configure({ mode: 'parallel' });
+
 test.describe('Route happy paths', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 

@@ -59,6 +59,14 @@ jobs:
           repository: ZoneMinder/zm-api
           ref: ${{ inputs.zm-api-sha }}
           path: zm_api
+      # Started here and left running: pulling MariaDB and loading the schema
+      # takes about 25 s, which the installs below would otherwise wait for.
+      - name: MariaDB + schema + seed (in the background)
+        run: |
+          (bash e2e/seed/up.sh > "$RUNNER_TEMP/seed.log" 2>&1; echo $? > "$RUNNER_TEMP/seed.status") &
+        working-directory: zm-web
+        env:
+          ZM_API_DIR: ${{ github.workspace }}/zm_api
       - uses: actions/setup-node@v7
         with:
           node-version-file: zm-web/.nvmrc
@@ -84,11 +92,14 @@ jobs:
       - run: npx playwright install --with-deps ${{ inputs.install }}
         working-directory: zm-web
 
-      - name: MariaDB + schema + seed
-        run: npm run e2e:seed:up
-        working-directory: zm-web
-        env:
-          ZM_API_DIR: ${{ github.workspace }}/zm_api
+      - name: MariaDB + schema + seed (finished)
+        run: |
+          for _ in $(seq 1 150); do
+            [ -f "$RUNNER_TEMP/seed.status" ] && break
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/seed.log"
+          [ "$(cat "$RUNNER_TEMP/seed.status" 2>/dev/null)" = 0 ]
 
       - name: Start zm-api against the seeded database
         run: |

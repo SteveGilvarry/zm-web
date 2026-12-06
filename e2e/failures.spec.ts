@@ -32,6 +32,10 @@ async function breakRoute(page: Page, pattern: string) {
   );
 }
 
+// Nothing here writes to the stack, so its tests run side by side instead of
+// one after another on a single worker.
+test.describe.configure({ mode: 'parallel' });
+
 test.describe('Failure paths — backend down', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
