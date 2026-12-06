@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, gotoSkin } from './fixtures';
 
 /**
  * Skin switcher — modern <-> classic round-trip. The choice persists via
@@ -60,4 +60,41 @@ test.describe('Skin switching', () => {
 
   // No cleanup needed: every test gets its own browser context, so the
   // persisted skin cannot leak into the next one.
+});
+
+/**
+ * The modern sidebar follows the operator's menu (Options → Menu, legacy
+ * `MenuItems`). The menu is answered in the browser so nothing is written
+ * to the stack: Montage hidden, Events relabelled, Review before Cycle.
+ */
+test.describe('Modern sidebar and MenuItems', () => {
+  test('modern sidebar follows the menu order @route:console', async ({ loggedInPage: page }) => {
+    const row = (id: number, menu_key: string, sort_order: number, over: Record<string, unknown> = {}) => ({
+      id, menu_key, enabled: true, label: null, link: null, icon: null, icon_type: 'material', sort_order, ...over,
+    });
+    // /system/menu returns enabled rows only, so a hidden row is simply absent.
+    const menu = [
+      row(1, 'Console', 10),
+      row(4, 'MontageReview', 20),
+      row(2, 'Watch', 30),
+      row(5, 'Events', 40, { label: 'zz-r2-Recordings' }),
+      row(6, 'Options', 50),
+      row(7, 'Log', 60),
+    ];
+    await page.route(
+      (url) => url.pathname === '/api/v3/system/menu',
+      (route) => route.fulfill({ json: menu }),
+    );
+    await gotoSkin(page, '/', 'modern');
+    // Read from the DOM, so the check holds whether the sidebar is docked or
+    // an off-canvas drawer on a narrow project.
+    const links = page.locator('#app-sidebar nav[aria-label="Main"] a');
+    await expect.poll(async () => (await links.allTextContents()).map((s) => s.trim()).slice(0, 6))
+      .toEqual(['Console', 'Monitors', 'Review', 'Cycle', 'zz-r2-Recordings', 'Log']);
+    const names = (await links.allTextContents()).map((s) => s.trim());
+    expect(names).not.toContain('Montage');
+    expect(names).not.toContain('Events');
+    // No MenuItems row: still listed, so the menu can be put back.
+    expect(names).toContain('Menu');
+  });
 });
