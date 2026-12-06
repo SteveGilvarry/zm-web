@@ -32,7 +32,11 @@ test.describe('Timeline', () => {
       loggedInPage: page,
     }) => {
       await gotoSkin(page, '/timeline', skin);
-      const bar = page.locator('[data-testid^="timeline-event-"]').first();
+      // A closed event: the open one's bar is redrawn as it grows, and a
+      // hover on a moving bar can wait out the whole test in Firefox.
+      const bar = page
+        .locator(`[data-testid^="timeline-event-"]:not([data-testid="timeline-event-${SEED.events.open}"])`)
+        .first();
       await expect(bar).toBeVisible({ timeout: 15_000 });
       const id = Number((await bar.getAttribute('data-testid'))?.replace('timeline-event-', ''));
       expect(SEED.events.first <= id && id <= SEED.events.last).toBe(true);

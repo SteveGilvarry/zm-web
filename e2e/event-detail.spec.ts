@@ -178,6 +178,17 @@ test.describe('Event detail', () => {
   }
 });
 
+/**
+ * `stamp` moved by `ms`, written the way it came: with its zone suffix when
+ * it has one, otherwise as the same zoneless form the API sent.
+ */
+function shiftStamp(stamp: string, ms: number): string {
+  const zone = /(Z|[+-]\d\d:?\d\d)$/.exec(stamp)?.[1];
+  if (zone) return new Date(Date.parse(stamp) + ms).toISOString();
+  const moved = new Date(Date.parse(`${stamp.replace(' ', 'T')}Z`) + ms).toISOString();
+  return moved.slice(0, 19).replace('T', stamp.includes('T') ? 'T' : ' ');
+}
+
 test.describe('Event detail, end of an event', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
@@ -188,22 +199,46 @@ test.describe('Event detail, end of an event', () => {
   for (const skin of SKINS) {
     // Event view H3 (#77): Replay All waits out the real gap to the next
     // event, then plays it. The seeded events have no video, so the end of
-    // playback is the player's own `ended` event, sent here, and the six-hour
-    // gap passes on Playwright's clock.
+    // playback is the player's own `ended` event, sent here. The seeded gap
+    // is about six hours; jumping the page clock that far makes every token
+    // look expired and the app goes to the login page, so the older event's
+    // end is answered here as 20 seconds before the next one starts and the
+    // clock only moves that far.
     test(`${skin}: Replay All moves on to the next event once the gap has passed @flow:event.replay-all @skin:${skin} @route:events.detail`, async ({
       loggedInPage: page,
     }) => {
+      const GAP_MS = 20_000;
+      await page.route((url) => url.pathname === `/api/v3/events/${OLDER}`, async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const headers = route.request().headers();
+        const [older, newer] = await Promise.all([
+          route.fetch(),
+          page.request.get(route.request().url().replace(`/events/${OLDER}`, `/events/${NEWER}`), { headers }),
+        ]);
+        const body = await older.json() as { end_date_time: string };
+        const nextStart = (await newer.json() as { start_date_time: string }).start_date_time;
+        body.end_date_time = shiftStamp(nextStart, -GAP_MS);
+        return route.fulfill({ response: older, json: body });
+      });
       await page.clock.install();
       await gotoSkin(page, `/events/${OLDER}`, skin);
       await expect(page.locator('video')).toHaveCount(1);
       await page.getByLabel(/replay/i).first().selectOption('all');
 
+      // The next event is looked up after the page opens. An `ended` sent
+      // before that answer lands reads as "No more events", and that line
+      // then stays up, so wait until the page knows its next event.
+      const knowsNext = skin === 'modern'
+        ? page.getByRole('button', { name: 'Next event' }).first()
+        : page.getByRole('button', { name: 'Apply the last tag, then play the next event' });
+      await expect(knowsNext).toBeEnabled();
       await page.locator('video').dispatchEvent('ended');
+      await expect(page.getByText(/to next event\./)).toBeVisible();
       // Still here: All counts the gap down, where Gapless would go at once.
       await page.clock.runFor(5_000);
       await expectPath(page, `/events/${OLDER}`);
 
-      await page.clock.fastForward('07:00:00');
+      await page.clock.runFor(GAP_MS);
       await expectPath(page, `/events/${NEWER}`);
     });
 
