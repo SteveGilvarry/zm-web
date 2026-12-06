@@ -80,7 +80,7 @@ test.describe('Groups', () => {
       await dialog.getByLabel('Name', { exact: true }).fill(name);
 
       const created = page.waitForResponse(
-        (r) => r.url().endsWith('/api/v3/groups') && r.request().method() === 'POST',
+        (r) => new URL(r.url()).pathname === '/api/v3/groups' && r.request().method() === 'POST',
         { timeout: 15_000 },
       );
       await dialog.getByRole('button', { name: /^save$/i }).click();
@@ -92,7 +92,7 @@ test.describe('Groups', () => {
         await expect(page.getByText(name).first()).toBeVisible({ timeout: 10_000 });
 
         const deleted = page.waitForResponse(
-          (r) => r.url().endsWith(`/api/v3/groups/${id}`) && r.request().method() === 'DELETE',
+          (r) => new URL(r.url()).pathname === `/api/v3/groups/${id}` && r.request().method() === 'DELETE',
           { timeout: 15_000 },
         );
         await UI[skin].del(page, name);

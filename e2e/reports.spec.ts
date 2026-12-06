@@ -69,7 +69,7 @@ test.describe('Reports', () => {
       await nameField.fill(name);
 
       const created = page.waitForResponse(
-        (r) => r.url().endsWith('/api/v3/reports') && r.request().method() === 'POST',
+        (r) => new URL(r.url()).pathname === '/api/v3/reports' && r.request().method() === 'POST',
         { timeout: 15_000 },
       );
       // Modern labels the submit "Create report"; classic's legacy form

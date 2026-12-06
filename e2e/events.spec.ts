@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import type { Page, Response } from '@playwright/test';
 import { test, expect, eventLink, gotoSkin, SKINS, seededOnly, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { expectNoRequest } from './helpers/requests';
+import { expectPath } from './helpers/url';
 
 /**
  * Events list — the highest-traffic page, in both skins. Every assertion is
@@ -106,8 +108,13 @@ test.describe('Events list', () => {
       );
       await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
       expect((await total(await listed))).toBe(SEED.events.count);
-      // Give a second request time to show up if the page were still sending one.
-      await page.waitForTimeout(1_500);
+      // A second request would show up within this window if the page were still sending one.
+      await expectNoRequest(
+        page,
+        (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview'),
+        1_500,
+        'second preview request',
+      );
       expect(previews).toBe(1);
     });
 
@@ -290,8 +297,11 @@ test.describe('Events list', () => {
       await gotoSkin(page, '/events', skin);
       await restored;
       await expect(page).toHaveURL(new RegExp(`monitor_id=${SEED.monitors.driveway}`));
-      // One list request, already narrowed: not a bare one first.
-      await page.waitForTimeout(1_500);
+      // One list request, already narrowed: not a bare one first, nor a second after it.
+      await expectNoRequest(page, (r) => {
+        const path = new URL(r.url()).pathname;
+        return path === '/api/v3/events' || path === '/api/v3/filters/preview';
+      }, 1_500, 'second list request');
       expect(lists.map((u) => `${u.pathname}?monitor_id=${u.searchParams.get('monitor_id')}`))
         .toEqual([`/api/v3/events?monitor_id=${SEED.monitors.driveway}`]);
 
@@ -309,7 +319,7 @@ test.describe('Events list', () => {
       const row = page.locator('tbody tr', { has: eventLink(page, SEED.events.last) }).first();
       // A cell with no link or control in it: those keep their own clicks.
       await row.locator('td').filter({ hasNot: page.locator('a, button, input') }).first().dblclick();
-      await expect.poll(() => new URL(page.url()).pathname).toBe(`/events/${SEED.events.last}`);
+      await expectPath(page, `/events/${SEED.events.last}`);
     });
   }
 });

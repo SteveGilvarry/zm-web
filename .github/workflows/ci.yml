@@ -52,6 +52,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run lint:e2e
 
   timezone:
     # Every timestamp in this UI comes from a server in one zone and is read
