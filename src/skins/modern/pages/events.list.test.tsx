@@ -912,6 +912,7 @@ describe('EventsListPage — modern skin', () => {
       makeEvent({
         id: 101, monitor_id: 1, name: 'Event-101',
         start_date_time: '2026-08-21T12:00:00Z', end_date_time: '2026-08-21T12:00:30Z', disk_space: 596_010_598,
+        length: 350,
       }),
     ]))));
     const user = userEvent.setup();
@@ -929,6 +930,10 @@ describe('EventsListPage — modern skin', () => {
     const csv = await createObjectURL.mock.calls[0][0].text();
     expect(csv).toContain(shownTime!);
     expect(csv).toContain(shownSize!);
+    // Duration as the table shows it (5:50), not the classic HH:MM:SS.
+    expect(cells).toContain('5:50');
+    expect(csv).toContain(',5:50,');
+    expect(csv).not.toContain('00:05:50');
     expect(csv).not.toContain('2026-08-21T12:00:00Z');
     expect(csv).not.toContain('596010598');
   });

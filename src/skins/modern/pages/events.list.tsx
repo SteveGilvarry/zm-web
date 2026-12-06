@@ -71,9 +71,10 @@ export default function EventsListPage() {
     selectedIds, toggleSelected, clearSelection, showThumbs, monitorLookup,
     filterLinkSearch, exportTable, detailSearch, openEvent, termsMode, clearTerms, timelineSearch,
   } = state;
-  // The export writes each cell as the table shows it: server-zone times, sizes in units.
+  // The export writes each cell as the table shows it: server-zone times,
+  // sizes in units, the table's duration.
   const { formatDateTime } = useDateTimeFormat();
-  const exportCells = { formatTime: formatDateTime, formatSize: formatBytes };
+  const exportCells = { formatTime: formatDateTime, formatSize: formatBytes, formatDuration };
   const noteTypes = useNoteTypeOptions();
   const view = useEventsColumnsStore((st) => st.view);
   const setView = useEventsColumnsStore((st) => st.setView);
