@@ -83,19 +83,25 @@ describe('PtzControls — light and indicator', () => {
 
   it('starts from the camera\'s state and sends the opposite, then asks again', async () => {
     ptzMock.getLightStatus.mockResolvedValue({ light: 'off', indicator_light: 'On' });
-    const user = userEvent.setup();
-    mount(caps({ light: { can_light: true, can_indicator_light: true } }));
-    const light = screen.getByRole('button', { name: 'Light' });
-    const indicator = screen.getByRole('button', { name: 'Indicator' });
-    await waitFor(() => expect(indicator).toHaveAttribute('aria-pressed', 'true'));
-    expect(light).toHaveAttribute('aria-pressed', 'false');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      mount(caps({ light: { can_light: true, can_indicator_light: true } }));
+      const light = screen.getByRole('button', { name: 'Light' });
+      const indicator = screen.getByRole('button', { name: 'Indicator' });
+      await waitFor(() => expect(indicator).toHaveAttribute('aria-pressed', 'true'));
+      expect(light).toHaveAttribute('aria-pressed', 'false');
 
-    await user.click(light);
-    expect(ptzMock.light).toHaveBeenCalledWith(6, 'on');
-    await user.click(indicator);
-    expect(ptzMock.indicatorLight).toHaveBeenCalledWith(6, 'off');
-    // watch.js re-queries 800 ms after each click: once on load, once per click.
-    await waitFor(() => expect(ptzMock.getLightStatus).toHaveBeenCalledTimes(3), { timeout: 2_000 });
+      await user.click(light);
+      expect(ptzMock.light).toHaveBeenCalledWith(6, 'on');
+      await user.click(indicator);
+      expect(ptzMock.indicatorLight).toHaveBeenCalledWith(6, 'off');
+      // watch.js re-queries 800 ms after each click: once on load, once per click.
+      await vi.advanceTimersByTimeAsync(900);
+      await waitFor(() => expect(ptzMock.getLightStatus).toHaveBeenCalledTimes(3), { timeout: 2_000 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sends On while the state is unknown, as legacy\'s untouched button does', async () => {

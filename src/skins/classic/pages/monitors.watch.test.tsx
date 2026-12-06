@@ -924,44 +924,63 @@ describe('ClassicMonitorWatchPage — cycle sidebar', () => {
 
 describe('ClassicMonitorWatchPage — WebSite monitor', () => {
   it('frames the site, reloads it on the Refresh period, and starts no stream or events table', async () => {
-    stubOk({ monitor: { ...MONITOR, type: 'WebSite', path: 'https://example.test/status', refresh: 1 } });
-    await mount();
-    await ready();
-    const frame = screen.getByTitle('Driveway');
-    expect(frame.tagName).toBe('IFRAME');
-    expect(frame).toHaveAttribute('src', 'https://example.test/status');
-    expect(screen.queryByRole('heading', { name: 'Events' })).toBeNull();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      stubOk({ monitor: { ...MONITOR, type: 'WebSite', path: 'https://example.test/status', refresh: 1 } });
+      await mount();
+      await ready();
+      const frame = screen.getByTitle('Driveway');
+      expect(frame.tagName).toBe('IFRAME');
+      expect(frame).toHaveAttribute('src', 'https://example.test/status');
+      expect(screen.queryByRole('heading', { name: 'Events' })).toBeNull();
 
-    // `reloadWebSite` every Refresh seconds: a fresh frame replaces the old.
-    await waitFor(() => expect(screen.getByTitle('Driveway')).not.toBe(frame), { timeout: 2_500 });
-    expect(streamCalls).not.toContain('webrtc:start');
+      // `reloadWebSite` every Refresh seconds: a fresh frame replaces the old.
+      await vi.advanceTimersByTimeAsync(1_100);
+      await waitFor(() => expect(screen.getByTitle('Driveway')).not.toBe(frame), { timeout: 2_500 });
+      expect(streamCalls).not.toContain('webrtc:start');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
 describe('ClassicMonitorWatchPage — idle timeout and hidden tab', () => {
+  // Both idle tests run on fake timers that also follow the real clock, and
+  // jump it past the 1 s timeout instead of sleeping through it.
   it('stops the stream and asks whether anyone is watching after ZM_WEB_VIEWING_TIMEOUT', async () => {
-    const user = userEvent.setup();
-    streamState.value = 'connected';
-    stubOk({ configs: { ZM_WEB_H_VIEWING_TIMEOUT: '1' } });
-    await mount();
-    await ready();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      streamState.value = 'connected';
+      stubOk({ configs: { ZM_WEB_H_VIEWING_TIMEOUT: '1' } });
+      await mount();
+      await ready();
+      await vi.advanceTimersByTimeAsync(1_200);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Are you still watching?' }, { timeout: 4000 });
-    expect(within(dialog).getByText('Video paused. Continue watching?')).toBeInTheDocument();
-    expect(streamCalls).toContain('webrtc:stop');
+      const dialog = await screen.findByRole('dialog', { name: 'Are you still watching?' }, { timeout: 4000 });
+      expect(within(dialog).getByText('Video paused. Continue watching?')).toBeInTheDocument();
+      expect(streamCalls).toContain('webrtc:stop');
 
-    await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Are you still watching?' })).toBeNull());
-    expect(streamCalls.filter((c) => c === 'webrtc:start').length).toBeGreaterThan(0);
+      await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Are you still watching?' })).toBeNull());
+      expect(streamCalls.filter((c) => c === 'webrtc:start').length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('never asks with the setting off', async () => {
-    streamState.value = 'connected';
-    stubOk();
-    await mount();
-    await ready();
-    await new Promise((r) => setTimeout(r, 1200));
-    expect(screen.queryByRole('dialog', { name: 'Are you still watching?' })).toBeNull();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      streamState.value = 'connected';
+      stubOk();
+      await mount();
+      await ready();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(screen.queryByRole('dialog', { name: 'Are you still watching?' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lets go of the stream after 15 s in a hidden tab and picks it back up on return', async () => {

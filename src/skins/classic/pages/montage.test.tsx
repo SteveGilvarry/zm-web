@@ -571,23 +571,30 @@ describe('ClassicMontagePage — old-format layouts', () => {
 
 describe('ClassicMontagePage — viewing timeout', () => {
   it('stops every stream after the profile viewing timeout and asks, then starts them again', async () => {
-    const user = userEvent.setup();
-    stub();
-    // Legacy defines ZM_WEB_VIEWING_TIMEOUT from ZM_WEB_H_VIEWING_TIMEOUT when
-    // ZM_BANDWIDTH_DEFAULT is high; there is no row by the short name.
-    server.use(http.get('/api/v3/configs', () => HttpResponse.json(paged([
-      { id: 1, name: 'ZM_BANDWIDTH_DEFAULT', value: 'high' },
-      { id: 2, name: 'ZM_WEB_H_VIEWING_TIMEOUT', value: '1' },
-    ]))));
-    await mount();
-    await screen.findByTestId('stream-1');
+    // Fake timers that follow the real clock, jumped past the 1 s timeout.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      stub();
+      // Legacy defines ZM_WEB_VIEWING_TIMEOUT from ZM_WEB_H_VIEWING_TIMEOUT when
+      // ZM_BANDWIDTH_DEFAULT is high; there is no row by the short name.
+      server.use(http.get('/api/v3/configs', () => HttpResponse.json(paged([
+        { id: 1, name: 'ZM_BANDWIDTH_DEFAULT', value: 'high' },
+        { id: 2, name: 'ZM_WEB_H_VIEWING_TIMEOUT', value: '1' },
+      ]))));
+      await mount();
+      await screen.findByTestId('stream-1');
+      await vi.advanceTimersByTimeAsync(1_200);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Are you still watching?' }, { timeout: 3000 });
-    expect(screen.queryByTestId('stream-1')).toBeNull();
-    expect(screen.getByTestId('montage-classic-stopped-1')).toBeInTheDocument();
+      const dialog = await screen.findByRole('dialog', { name: 'Are you still watching?' }, { timeout: 3000 });
+      expect(screen.queryByTestId('stream-1')).toBeNull();
+      expect(screen.getByTestId('montage-classic-stopped-1')).toBeInTheDocument();
 
-    await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
-    await waitFor(() => expect(screen.getByTestId('stream-1')).toBeInTheDocument());
+      await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
+      await waitFor(() => expect(screen.getByTestId('stream-1')).toBeInTheDocument());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

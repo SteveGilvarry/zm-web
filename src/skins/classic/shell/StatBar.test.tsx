@@ -204,8 +204,16 @@ describe('ClassicStatBar', () => {
     stub({ running: true, daemons: [], stats: FULL_STATS }, { version: '1.37.64' }, { ZM_WEB_H_REFRESH_NAVBAR: '1' });
     let calls = 0;
     server.use(http.get('/api/v3/system/status', () => { calls++; return HttpResponse.json({ running: true, daemons: [], stats: FULL_STATS }); }));
-    renderWithProviders(<ClassicStatBar />);
-    await waitFor(() => expect(calls).toBeGreaterThanOrEqual(2), { timeout: 2500 });
+    // Fake timers that follow the real clock, jumped one period ahead.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderWithProviders(<ClassicStatBar />);
+      await waitFor(() => expect(calls).toBe(1));
+      await vi.advanceTimersByTimeAsync(1_100);
+      await waitFor(() => expect(calls).toBeGreaterThanOrEqual(2), { timeout: 2500 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('links each storage entry to Options → Storage', async () => {

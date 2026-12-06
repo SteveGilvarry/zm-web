@@ -25,6 +25,15 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx}', 'scripts/**/*.test.mjs'],
     exclude: ['node_modules', 'dist', 'e2e'],
     css: false,
+    // Several full runs on one laptop (parallel agents) starved each other:
+    // three at once on 14 cores timed out about 50 tests each at the default
+    // 5 s. Locally a test gets 15 s and the run takes half the cores, so a
+    // second run has room. CI runs alone on a small runner, so it keeps
+    // Vitest's default worker count and the 5 s timeout, and a test that
+    // got slow on its own still fails there. Both names are Vitest 5's
+    // (`maxWorkers` accepts a percentage of `os.availableParallelism()`).
+    testTimeout: process.env.CI ? 5_000 : 15_000,
+    maxWorkers: process.env.CI ? undefined : '50%',
     // Hooks run in registration order, so the request drain in vitest.setup.ts
     // (registered first) finishes before a file's own afterEach resets its
     // MSW handlers: a late request meets the handlers its test installed.
