@@ -20,13 +20,13 @@ import { useAuthStore } from '@/stores/auth';
 import { useEventPlaybackStore } from '@/stores/eventPlayback';
 import { useEventsColumnsStore, EVENTS_COLUMNS, type EventsColumnKey } from '@/stores/eventsColumns';
 import { useZmConfig } from '@/features/config/useZmConfig';
-import { useServerTimeZone } from '@/features/config/useDateTimeFormat';
+import { useServerTimeZoneStatus } from '@/features/config/useDateTimeFormat';
 import { sumEventDurations, sumEventDiskSpace } from '@/features/events/duration';
 import { downloadRows, exportStamp, type ExportFormat } from '@/lib/tableExport';
 import { toLocalDatetime } from '@/features/reports/datetime';
 import i18next from '@/i18n';
 import type { Monitor, ZmEvent } from '@/types';
-import { eventsExportTable } from './eventsCsv';
+import { eventsExportTable, type EventsExportCells } from './eventsCsv';
 import {
   groupIdsFromSearch,
   groupIdsToSearch,
@@ -217,7 +217,8 @@ export interface EventsListPageState {
    */
   detailSearch: EventNavSearch;
   /** Download the visible page in one of legacy's six formats (bootstrap-table "Export"). */
-  exportTable: (format: ExportFormat) => void;
+  /** Download the visible page; `cells` writes times and sizes as the skin's table shows them. */
+  exportTable: (format: ExportFormat, cells?: EventsExportCells) => void;
 
   /**
    * Set when the list was opened with a term list or a saved filter (the
@@ -325,7 +326,7 @@ export function searchRule(q: string): FilterAstExpr {
 export function useEventsListPage(): EventsListPageState {
   const { isAuthenticated, accessToken } = useAuthStore();
   // A term list's dates are wall clocks in ZM_TIMEZONE (else the viewer's).
-  const filterTimeZone = useServerTimeZone();
+  const { timeZone: filterTimeZone, settled: zoneSettled } = useServerTimeZoneStatus();
   const search = useSearch({ from: '/events/' }) as EventsSearchParams;
   const navigate = useNavigate({ from: '/events/' });
 
@@ -574,7 +575,9 @@ export function useEventsListPage(): EventsListPageState {
         totals: true,
       });
     },
-    enabled: isAuthenticated && groupReady && termsReady,
+    // A term list's dates resolve in the zone, so it waits for it rather
+    // than asking once in the viewer's zone and again in the server's.
+    enabled: isAuthenticated && groupReady && termsReady && (!termsMode || zoneSettled),
     // No polling: legacy reloads the table on demand and when the page is
     // shown again (`pageshow`, events.js:540) — Refresh, and a fresh fetch
     // whenever the list mounts (coming back from an event, say). A poll
@@ -744,11 +747,12 @@ export function useEventsListPage(): EventsListPageState {
   }, [search, dateFilter]);
 
   const hidden = useEventsColumnsStore((s) => s.hidden);
-  const exportTable = (format: ExportFormat) => {
+  const exportTable = (format: ExportFormat, cells?: EventsExportCells) => {
     const columns: EventsColumnKey[] = EVENTS_COLUMNS.map((c) => c.key).filter((k) => !hidden.includes(k));
     const table = eventsExportTable(events, columns, {
       monitorName: (id) => monitorLookup[id] ?? String(id),
       storageName,
+      ...cells,
     });
     downloadRows(table.rows, table.columns, format, `zm-events-${exportStamp()}`, 'Events');
   };
@@ -756,7 +760,8 @@ export function useEventsListPage(): EventsListPageState {
   return {
     isAuthenticated,
     accessToken,
-    isLoading,
+    // Waiting for the zone reads as loading, not as an empty list.
+    isLoading: isLoading || (termsMode !== null && !zoneSettled),
     isFetching,
     error: (error as Error | null) ?? null,
     refetch: () => { refetch(); },

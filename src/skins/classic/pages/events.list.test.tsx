@@ -516,7 +516,8 @@ describe('ClassicEventsListPage — filters', () => {
     stub();
     await mountAndSettle();
 
-    const link = screen.getByTitle('Save these conditions as a filter');
+    // Legacy's #filterBtn is titled "Filter" (events.php:118).
+    const link = screen.getByTitle('Filter');
     // The href carries the conditions as ZoneMinder filter terms, JSON-encoded.
     const terms = decodeURIComponent(link.getAttribute('href')!.replace('/filters?terms=', ''));
     expect(JSON.parse(terms)).toEqual(expect.arrayContaining([
@@ -719,5 +720,49 @@ describe('ClassicEventsListPage — legacy chrome', () => {
 
     await user.click(screen.getByRole('button', { name: 'Toggle fullscreen' }));
     expect(requestFullscreen).toHaveBeenCalled();
+  });
+});
+
+describe('ClassicEventsListPage: legacy toolbar and export cells (EV-3)', () => {
+  it('orders the left buttons Back, Refresh, Show Timeline, Filter, flip, as events.php:115-120 does', async () => {
+    stub();
+    await mountAndSettle();
+    const left = screen.getByTestId('events-left-buttons');
+    const titles = Array.from(left.querySelectorAll('a, button')).map((el) => el.getAttribute('title'));
+    // Manage Tags (#tagsBtn) needs the tags page, which does not exist yet: no slot.
+    expect(titles).toEqual(['Back', 'Refresh', 'Show Timeline', 'Filter', 'Hide filter bar']);
+    // Reset filters is not a legacy button; it stays, at the end of the filter bar.
+    expect(within(screen.getByTestId('events-filter-bar')).getByRole('button', { name: 'Reset filters' })).toBeInTheDocument();
+  });
+
+  it('exports the time and size cells as the table shows them, not ISO and bytes', async () => {
+    const user = userEvent.setup();
+    const blobs: Blob[] = [];
+    const original = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: (b: Blob) => { blobs.push(b); return 'blob:events'; }, configurable: true, writable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true, writable: true });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      stub({ events: [event(1, { disk_space: 596_010_598 })] });
+      await mountAndSettle();
+      const row = screen.getByRole('link', { name: 'Event-1' }).closest('tr')!;
+      const cells = within(row).getAllByRole('cell').map((c) => c.textContent ?? '');
+      const shownTime = cells.find((c) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(c));
+      expect(shownTime).toBeDefined();
+      expect(cells).toContain('568.40MB');
+
+      await user.click(screen.getByRole('button', { name: 'Export data' }));
+      await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
+      const csv = await blobs.at(-1)!.text();
+      expect(csv).toContain(shownTime!);
+      expect(csv).toContain('568.40MB');
+      expect(csv).not.toContain('2026-08-21T12:00:00Z');
+      expect(csv).not.toContain('596010598');
+    } finally {
+      click.mockRestore();
+      if (original) Object.defineProperty(URL, 'createObjectURL', original);
+    }
   });
 });

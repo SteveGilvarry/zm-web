@@ -743,3 +743,76 @@ describe('useEventsListPage', () => {
     expect(result.current.showDefaultHourHint).toBe(false);
   });
 });
+
+describe('useEventsListPage: one preview per load (waits for the server zone)', () => {
+  const localeBody = (timezone: string) => ({
+    timezone, utc_offset: '+14:00', utc_offset_seconds: 50400,
+    date_format: '', datetime_format: '', time_format: '',
+  });
+  const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val: '2026-06-01 10:00:00' }]);
+
+  it('sends a term list once, with the date read in ZM_TIMEZONE, after the zone arrives', async () => {
+    mockSearch = { terms };
+    stub();
+    const sent: unknown[] = [];
+    let releaseLocale: () => void = () => {};
+    const localeGate = new Promise<void>((resolve) => { releaseLocale = resolve; });
+    server.use(
+      http.get('/api/v3/system/locale', async () => {
+        await localeGate;
+        return HttpResponse.json(localeBody('Pacific/Kiritimati'));
+      }),
+      http.post('/api/v3/filters/preview', async ({ request }) => {
+        const body = (await request.json()) as { where: { rules: Array<{ value: unknown }> } };
+        sent.push(body.where.rules[0].value);
+        return HttpResponse.json({ items: [event(7)], total: 1, per_page: 25, current_page: 1, last_page: 1 });
+      }),
+    );
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    // The terms are read, but nothing goes out until the zone is known.
+    await waitFor(() => expect(result.current.termsMode?.terms).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(sent).toEqual([]);
+    expect(result.current.isLoading).toBe(true);
+    releaseLocale();
+    await waitFor(() => expect(result.current.events.map((e) => e.id)).toEqual([7]));
+    // 10:00 on 1 June at UTC+14 is 20:00 UTC the day before.
+    expect(sent).toEqual(['2026-05-31T20:00:00Z']);
+  });
+
+  it('falls back to the viewer\'s zone, still once, when the zone cannot be read', async () => {
+    mockSearch = { terms };
+    stub();
+    const sent: unknown[] = [];
+    server.use(
+      http.get('/api/v3/system/locale', () => HttpResponse.json({ error: 'not found' }, { status: 404 })),
+      http.post('/api/v3/filters/preview', async ({ request }) => {
+        const body = (await request.json()) as { where: { rules: Array<{ value: unknown }> } };
+        sent.push(body.where.rules[0].value);
+        return HttpResponse.json({ items: [event(8)], total: 1, per_page: 25, current_page: 1, last_page: 1 });
+      }),
+    );
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events.map((e) => e.id)).toEqual([8]));
+    const viewer = new Date(2026, 5, 1, 10, 0, 0).toISOString().replace('.000', '');
+    expect(sent).toEqual([viewer]);
+  });
+
+  it('lists several monitors through one preview request', async () => {
+    mockSearch = { monitor_id: [1, 2] };
+    stub();
+    let previews = 0;
+    server.use(
+      http.get('/api/v3/system/locale', () => HttpResponse.json(localeBody('Pacific/Kiritimati'))),
+      http.post('/api/v3/filters/preview', () => {
+        previews += 1;
+        return HttpResponse.json({ items: [event(9)], total: 1, per_page: 25, current_page: 1, last_page: 1 });
+      }),
+    );
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events.map((e) => e.id)).toEqual([9]));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(previews).toBe(1);
+  });
+});
+

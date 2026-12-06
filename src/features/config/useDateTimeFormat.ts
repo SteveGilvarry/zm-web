@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getLocale } from '@/api/locale';
@@ -24,8 +24,22 @@ function useLocaleQuery() {
  * server's zone (strtotime and MySQL).
  */
 export function useServerTimeZone(): string | undefined {
-  const { data } = useLocaleQuery();
-  return data?.timezone?.trim() || undefined;
+  return useServerTimeZoneStatus().timeZone;
+}
+
+/**
+ * The filter zone and whether it is settled: the locale answered, failed
+ * (an older zm-api 404s; the viewer's zone stands in) or is not being asked
+ * for. A query whose dates depend on the zone waits for `settled`, so it
+ * goes out once instead of once per zone.
+ */
+export function useServerTimeZoneStatus(): { timeZone: string | undefined; settled: boolean } {
+  const { data, isPending, fetchStatus } = useLocaleQuery();
+  // Latched: a failed locale is asked again when another reader mounts, and
+  // the caller must not drop back to waiting while that retry runs.
+  const [settled, setSettled] = useState(false);
+  if (!settled && (!isPending || fetchStatus === 'idle')) setSettled(true);
+  return { timeZone: data?.timezone?.trim() || undefined, settled: settled || !isPending };
 }
 
 /**
