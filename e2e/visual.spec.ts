@@ -155,10 +155,12 @@ async function markVolatileText(page: Page): Promise<void> {
       const hits: Text[] = [];
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const text = node.textContent;
-        if (text && text !== PLACEHOLDER && volatile(text)) hits.push(node as Text);
+        if (text && volatile(text)) hits.push(node as Text);
       }
       for (const node of hits) {
-        if (mark(node.parentElement)) node.textContent = PLACEHOLDER;
+        // The app can print "00:00" itself (midnight on an axis): mask it,
+        // and skip the rewrite so the observer does not wake again.
+        if (mark(node.parentElement) && node.textContent !== PLACEHOLDER) node.textContent = PLACEHOLDER;
       }
       for (const input of Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))) {
         const value = input instanceof HTMLSelectElement ? (input.selectedOptions[0]?.text ?? '') : input.value;
