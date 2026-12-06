@@ -64,13 +64,13 @@ describe('RuleBuilder — the value cell writes back per attribute kind', () => 
     expect(firstTerm(onChange)).toMatchObject({ attr: 'Emailed', val: '1' });
   });
 
-  it('Archived reads "equal to" Unarchived / Archived, as legacy does', async () => {
+  it('Archived reads "equal to" Unarchived Only / Archived Only, as legacy does', async () => {
     const user = userEvent.setup();
     const onChange = mount([{ attr: 'Archived', op: '=', val: '0' }]);
     expect(screen.queryByLabelText('Operator')).toBeNull();
     expect(screen.getByTestId('fixed-operator')).toHaveTextContent('equal to');
     const cell = valueCell();
-    expect(within(cell).getAllByRole('option').map((o) => o.textContent)).toEqual(['Unarchived', 'Archived']);
+    expect(within(cell).getAllByRole('option').map((o) => o.textContent)).toEqual(['Unarchived Only', 'Archived Only']);
     await user.selectOptions(cell, '1');
     expect(firstTerm(onChange)).toMatchObject({ attr: 'Archived', op: '=', val: '1' });
   });

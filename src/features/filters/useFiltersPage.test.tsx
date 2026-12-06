@@ -175,7 +175,7 @@ describe('useFiltersPage', () => {
 
     await waitFor(() => expect(result.current.selectedId).toBe(8));
     expect(body.name).toBe('New one');
-    expect(body.query_json).toBe('{"terms":[{"attr":"Archived","op":"=","val":"0"}],"sort_field":"StartDateTime","sort_asc":"0","limit":"0","skip_locked":"0"}');
+    expect(body.query_json).toBe('{"terms":[{"attr":"Archived","op":"=","val":"0"}],"sort_field":"StartDateTime","sort_asc":"1","limit":"0","skip_locked":"0"}');
     expect(body).toMatchObject({ auto_delete: 1, background: 1, execute_interval: 300, auto_copy_to: 1, auto_copy: 0 });
   });
 });

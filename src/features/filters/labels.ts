@@ -81,7 +81,8 @@ export function useFilterSortFieldLabels(): Record<FilterSortField, string> {
     Name:          t('Name'),
     Cause:         t('Cause'),
     Tags:          t('Tags'),
-    DiskSpace:     t('Event Disk Space'),
+    // Legacy's sort list says AttrDiskSpace, where its term list says AttrEventDiskSpace.
+    DiskSpace:     t('File System Disk Space'),
     Notes:         t('Notes'),
     MonitorName:   t('Monitor Name'),
     StartDateTime: t('Start Date/Time'),
