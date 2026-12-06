@@ -17,6 +17,8 @@ import type { UserClaims } from '@/types';
 
 let mockSearch: LogsSearchParams = {};
 const mockNavigate = vi.fn();
+// These tests arrive from inside the app, so Back has somewhere to go.
+vi.mock('@/features/nav/useCanGoBack', () => ({ useCanGoBack: () => true }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to, ...rest }: { children: ReactNode; to?: string; [k: string]: unknown }) => (
     <a href={to ?? '#'} {...rest}>{children}</a>
