@@ -8,7 +8,7 @@ import { useZmConfig } from '@/features/config/useZmConfig';
 import { WATCH_EVENT_COLUMNS, type EventsColumnKey } from '@/stores/eventsColumns';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import { downloadRows, exportStamp, type ExportFormat } from '@/lib/tableExport';
-import { eventsExportTable } from '@/features/events/eventsCsv';
+import { eventsExportTable, type EventsExportCells } from '@/features/events/eventsCsv';
 import type { ColumnChooserSource } from '@/features/events/ColumnChooser';
 import type { ZmEvent } from '@/types';
 
@@ -49,8 +49,11 @@ export interface MonitorEventsState {
   columns: EventsColumnKey[];
   /** Feeds the table's Columns menu (bootstrap-table `showColumns`). */
   columnSource: ColumnChooserSource;
-  /** bootstrap-table Export: the rows on screen, visible columns, in one of legacy's six formats. */
-  exportTable: (format: ExportFormat, monitorName: string) => void;
+  /**
+   * bootstrap-table Export: the rows on screen, visible columns, in one of
+   * legacy's six formats. `cells` writes times as the page shows them.
+   */
+  exportTable: (format: ExportFormat, monitorName: string, cells?: EventsExportCells) => void;
 }
 
 /**
@@ -177,10 +180,11 @@ export function useMonitorEvents(monitorId: number, enabled = true): MonitorEven
       toggle: toggleColumn,
       showAll: showAllColumns,
     },
-    exportTable: (format, monitorName) => {
+    exportTable: (format, monitorName, cells) => {
       const table = eventsExportTable(q.data?.items ?? [], columns, {
         monitorName: () => monitorName,
         storageName: (id) => String(id),
+        ...cells,
       });
       downloadRows(table.rows, table.columns, format, `zm-events-${exportStamp()}`, 'Events');
     },

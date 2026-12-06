@@ -5,7 +5,6 @@ import { useNavigate } from '@tanstack/react-router';
 import { getMonitor, getAllMonitors, updateMonitor, getLiveStats, controlMonitorAlarm, getMonitorSnapshotUrl } from '@/api/monitors';
 import { getAuthToken } from '@/api/client';
 import { discardBody } from '@/api/base';
-import { getEvents } from '@/api/events';
 import { useAuthStore } from '@/stores/auth';
 import { usePerms } from '@/features/auth/usePerms';
 import { useToast } from '@/components/common/toastStore';
@@ -28,7 +27,7 @@ import { useAlarmSound } from '@/features/alarms/useAlarmSound';
 import type { AlarmState } from '@/features/alarms/alarmWatch';
 import { useManualActions, type ManualActionsState } from '@/features/ptz/useManualActions';
 import { watchCycleMonitors } from '@/features/cycle/useWatchCycle';
-import type { LiveStats, Monitor, StreamProtocol, ZmEvent } from '@/types';
+import type { LiveStats, Monitor, StreamProtocol } from '@/types';
 
 export interface WatchModeUpdate {
   capturing?: string;
@@ -101,8 +100,6 @@ export interface WatchPageState {
   isAuthenticated: boolean;
   monitor: Monitor | undefined;
   monitorLoading: boolean;
-  /** Most recent events for this monitor (5); empty without events:View. */
-  events: ZmEvent[];
   /**
    * The user may view events (legacy `canView('Events')`). Without it the
    * page asks for none and shows no events controls.
@@ -233,6 +230,17 @@ function flipMuted(video: HTMLVideoElement | null): boolean | null {
   if (!video) return null;
   video.muted = !video.muted;
   return video.muted;
+}
+
+/**
+ * The monitor `step` places from `currentId` in `list`, wrapping, so the
+ * last camera's Next is the first: an operator stepping through a wall
+ * should not hit a dead end at either end. Null when there is nowhere to go.
+ */
+export function neighbourMonitorId(list: Monitor[], currentId: number, step: number): number | null {
+  const at = list.findIndex((m) => m.id === currentId);
+  if (at < 0 || list.length < 2) return null;
+  return list[(at + step + list.length) % list.length].id;
 }
 
 /**
@@ -390,14 +398,6 @@ export function useWatchPage(monitorId: number): WatchPageState {
   useEffect(() => {
     if (fellBackToHls) releaseWebRtc();
   }, [fellBackToHls, releaseWebRtc]);
-
-  // Fetch recent events for this monitor
-  const { data: eventsData } = useQuery({
-    queryKey: ['monitorEvents', id],
-    queryFn: () => getEvents({ monitor_id: id, page: 1, page_size: 5 }),
-    enabled: isAuthenticated && !isNaN(id) && canViewEvents,
-    refetchInterval: 30000,
-  });
 
   // Update monitor mutation
   const updateMonitorMutation = useMutation({
@@ -710,19 +710,13 @@ export function useWatchPage(monitorId: number): WatchPageState {
   );
   const cycleMonitors = watchCycleMonitors(siblings, siblings, id);
   const siblingIndex = cycleMonitors.findIndex((m) => m.id === id);
-  // Wrap, so the last camera's Next is the first — an operator stepping
-  // through a wall should not hit a dead end at either end.
-  const neighbour = (step: number): number | null => {
-    if (siblingIndex < 0 || cycleMonitors.length < 2) return null;
-    return cycleMonitors[(siblingIndex + step + cycleMonitors.length) % cycleMonitors.length].id;
-  };
+  const neighbour = (step: number) => neighbourMonitorId(cycleMonitors, id, step);
 
   return {
     monitorId: id,
     isAuthenticated,
     monitor,
     monitorLoading,
-    events: (canViewEvents && eventsData?.items) || [],
     canViewEvents,
     liveStats,
     runtime,
