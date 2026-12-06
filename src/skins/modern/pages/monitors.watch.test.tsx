@@ -428,7 +428,8 @@ describe('modern Watch page', () => {
 
     await findWatch('Front Door');
     const force = await screen.findByRole('button', { name: 'Force Alarm' });
-    await waitFor(() => expect(bodies).toEqual([{ action: 'status' }]));
+    // Nothing is PATCHed to read the alarm state.
+    expect(bodies).toEqual([]);
 
     await user.click(force);
     expect(confirm).toHaveBeenCalledWith(
@@ -456,9 +457,8 @@ describe('modern Watch page', () => {
     renderRoute('/monitors/1');
 
     await findWatch('Front Door');
-    await waitFor(() => expect(bodies).toEqual([{ action: 'status' }]));
-    await user.click(screen.getByRole('button', { name: 'Force Alarm' }));
-    expect(bodies).toEqual([{ action: 'status' }]);
+    await user.click(await screen.findByRole('button', { name: 'Force Alarm' }));
+    expect(bodies).toEqual([]);
   });
 
   it('reports an alarm command that the backend rejects', async () => {

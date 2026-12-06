@@ -157,6 +157,12 @@ test.describe('Failure paths — not permitted', () => {
     test(`${skin}: a view-only account is not offered the edit affordances @route:monitors.watch`, async ({
       viewerPage: page,
     }) => {
+      // Reading the alarm state is a GET on /monitor-status; a PATCH to
+      // /alarm would answer 403 to this grant.
+      const alarmPatches: string[] = [];
+      page.on('request', (r) => {
+        if (r.method() === 'PATCH' && new URL(r.url()).pathname.endsWith('/alarm')) alarmPatches.push(r.url());
+      });
       await gotoSkin(page, `/monitors/${SEED.monitors.frontDoor}`, skin);
       await expect(page.getByTestId('watch-runtime')).toBeVisible({ timeout: 20_000 });
 
@@ -172,6 +178,7 @@ test.describe('Failure paths — not permitted', () => {
       } else {
         await expect(force).toHaveCount(0);
       }
+      expect(alarmPatches).toEqual([]);
     });
   }
 });

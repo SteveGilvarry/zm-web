@@ -19,4 +19,11 @@ describe('/montagereview validateSearch', () => {
     expect(out.live).toBeUndefined();
     expect(out.monitor_id).toBeUndefined();
   });
+
+  it('keeps a positive integer group (legacy `GroupId=`) and drops anything else', () => {
+    expect(validate({ group: 3 }).group).toBe(3);
+    expect(validate({ group: '4' }).group).toBe(4);
+    expect(validate({ group: 'x' }).group).toBeUndefined();
+    expect(validate({ group: 0 }).group).toBeUndefined();
+  });
 });

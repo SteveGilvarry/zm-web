@@ -104,6 +104,22 @@ describe('useRestartMonitors', () => {
     expect(result.current.isPending).toBe(false);
   });
 
+  it('restart posts at once with no confirm (the classic console, as legacy)', async () => {
+    stub();
+    const confirm = vi.spyOn(window, 'confirm');
+    const { result } = mount();
+    act(() => result.current.restart([mon(1, 'Front')]));
+    expect(confirm).not.toHaveBeenCalled();
+    await waitFor(() => expect(posted).toEqual(['/api/v3/daemons/zmc%20-m%201/restart']));
+  });
+
+  it('restart does nothing with no monitor selected', () => {
+    const { result } = mount();
+    act(() => result.current.restart([]));
+    expect(posted).toEqual([]);
+    expect(result.current.isPending).toBe(false);
+  });
+
   it('does nothing with no monitor selected', () => {
     const confirm = vi.spyOn(window, 'confirm');
     const { result } = mount();
