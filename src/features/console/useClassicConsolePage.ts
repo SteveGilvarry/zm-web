@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { getMonitor, updateMonitor } from '@/api/monitors';
+import { getMonitor } from '@/api/monitors';
 import { deleteMonitor, type MonitorCreatePayload } from '@/api/monitors-crud';
 import { listManufacturers } from '@/api/manufacturers';
 import { listModels } from '@/api/models';
@@ -19,11 +19,11 @@ import { cloneSeed, newMonitorSeed } from '@/features/monitors/editor/newMonitor
 import type { MonitorEditorSeed } from '@/features/monitors/editor/useMonitorEditor';
 import type { Monitor } from '@/types';
 import { monitorIdsToSearch } from '@/features/events/eventsSearch';
-import { fetchMonitorsExport, MONITORS_EXPORT_FILENAME } from './exportMonitors';
+import { useExportMonitors } from './exportMonitors';
+import { useSaveMonitorOrder } from './monitorOrder';
 import { useConsoleData, lookupSummary, type ConsoleData } from './useConsoleData';
 import { useConsoleColumnsStore, type ConsoleColumnKey } from './consoleColumns';
 import {
-  downloadText,
   pageSlice,
   searchRows,
   sortRows,
@@ -278,17 +278,7 @@ export function useClassicConsolePage(): ClassicConsolePageState {
     onSuccess: (n) => { invalidate(); clearSelection(); toast.success(t('{{count}} monitor deleted', { count: n })); },
     onError: (err) => { invalidate(); toast.apiError(err); },
   });
-  const reorderMutation = useMutation({
-    mutationFn: async (orderedIds: number[]) => {
-      const current = new Map(data.monitors.map((m) => [m.id, m.sequence ?? null]));
-      const changes = orderedIds
-        .map((id, i) => ({ id, seq: i + 1 }))
-        .filter((c) => current.get(c.id) !== c.seq);
-      await Promise.all(changes.map((c) => updateMonitor(c.id, { sequence: c.seq } as Partial<Monitor>)));
-    },
-    onSettled: invalidate,
-    onError: toast.apiError,
-  });
+  const order = useSaveMonitorOrder(data.monitors);
 
   const cloneSelected = () => { const m = firstSelected(); if (m) cloneMutation.mutate(m); };
   const editSelected = () => {
@@ -319,13 +309,7 @@ export function useClassicConsolePage(): ClassicConsolePageState {
     qc.invalidateQueries({ queryKey: ['monitorStatuses'] });
   };
 
-  // console.js `exportMonitors` → ajax/console.php `exportMonitorsJSON`:
-  // the whole fleet's config, not the table's visible cells.
-  const exportMutation = useMutation({
-    mutationFn: () => fetchMonitorsExport(),
-    onSuccess: (doc) => downloadText(MONITORS_EXPORT_FILENAME, JSON.stringify(doc, null, 4), 'application/json'),
-    onError: toast.apiError,
-  });
+  const exporter = useExportMonitors();
 
   return {
     isAuthenticated,
@@ -350,7 +334,7 @@ export function useClassicConsolePage(): ClassicConsolePageState {
     resetSort,
     sortMode,
     toggleSortMode,
-    reorder: (ids) => reorderMutation.mutate(ids),
+    reorder: (ids) => order.save(ids, { descending: sortKey === 'sequence' && sortDir === 'desc' }),
     page,
     setPage,
     pageSize,
@@ -375,8 +359,8 @@ export function useClassicConsolePage(): ClassicConsolePageState {
     deleteSelected,
     narrowToSelected,
     reviewGroup: (groupId) => filter.set('groupId', String(groupId)),
-    busy: cloneMutation.isPending || deleteMutation.isPending || reorderMutation.isPending,
+    busy: cloneMutation.isPending || deleteMutation.isPending || order.isPending,
     refresh,
-    exportMonitors: () => exportMutation.mutate(),
+    exportMonitors: exporter.exportMonitors,
   };
 }

@@ -1,4 +1,5 @@
 import { useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
+import { moveId } from '@/features/console/monitorOrder';
 import { Link } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
@@ -103,13 +104,7 @@ export default function ClassicConsolePage() {
 
   const dropOn = (targetId: number) => {
     if (draggingId == null || draggingId === targetId) return;
-    const ids = allRows.map((r) => r.monitor.id);
-    const from = ids.indexOf(draggingId);
-    const to = ids.indexOf(targetId);
-    if (from < 0 || to < 0) return;
-    const next = ids.slice();
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
+    const next = moveId(allRows.map((r) => r.monitor.id), draggingId, targetId);
     setDraggingId(null);
     page.reorder(next);
   };
