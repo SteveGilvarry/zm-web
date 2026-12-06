@@ -20,6 +20,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    // scripts/**/*.test.mjs covers the CI helper scripts; each such file opts
+    // into the node environment with a `@vitest-environment node` comment.
     include: ['src/**/*.{test,spec}.{ts,tsx}', 'scripts/**/*.test.mjs'],
     exclude: ['node_modules', 'dist', 'e2e'],
     css: false,

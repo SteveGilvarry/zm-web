@@ -1,0 +1,40 @@
+name: UI change has test
+
+# Its own workflow, not a job in ci.yml, for one reason: the `no-ui-change`
+# label has to rerun this check. A rerun replays the original event payload,
+# labels included, so adding the label and pressing "Re-run" would still see
+# no label. Listening for `labeled` and `unlabeled` here gives a fresh payload
+# without making every label change rerun the whole of ci.yml.
+#
+# Works on pull requests from forks: `pull_request` (not `pull_request_target`),
+# a read-only token, no secrets, and the labels come from the event payload.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-change-has-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ui-change-has-test:
+    # Not a required check yet: decide after a week of runs.
+    name: ui-change-has-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # The script uses only Node built-ins and git, so no npm ci.
+      - name: A changed UI file comes with a test change
+        run: node scripts/changed-ui-needs-test.mjs "$BASE_SHA" "$HEAD_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
