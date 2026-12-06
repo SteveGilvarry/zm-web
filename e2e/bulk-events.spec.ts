@@ -89,4 +89,40 @@ test.describe('Bulk events', () => {
       }
     });
   }
+
+  // The modern bar is centred with a CSS translate, which makes it the
+  // containing block for fixed children. Dialogs rendered inside it sat
+  // against the bar and their buttons fell below the window with no way to
+  // scroll to them. Opening each one is read-only: the primary button is
+  // only trial-clicked, then the dialog is closed.
+  for (const skin of SKINS) {
+    test(`${skin}: every bulk dialog keeps its buttons inside the window @route:events.list`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      const [id] = scratchEvents(testInfo.project.name, skin, 2);
+
+      await gotoSkin(page, '/events', skin);
+      await page.getByTestId('default-hour-hint').getByRole('button', { name: /clear/i }).click();
+      await page.getByLabel(/(rows )?per page/i).first().selectOption('50');
+      await expect(eventLink(page, id).first()).toBeVisible({ timeout: 15_000 });
+      await selectEvent(page, skin, id);
+
+      const bar = page.getByRole('region', { name: 'Bulk event actions' });
+      const dialogs: Array<{ open: RegExp; primary: RegExp; close: RegExp }> = [
+        { open: /^edit$/i, primary: /^save$/i, close: /^cancel$/i },
+        { open: /^export$/i, primary: /^export$/i, close: /^close$/i },
+        { open: /^download( video)?$/i, primary: /^generate download$/i, close: /^close$/i },
+        { open: /^delete$/i, primary: /^delete$/i, close: /^cancel$/i },
+      ];
+      for (const d of dialogs) {
+        await bar.getByRole('button', { name: d.open }).click();
+        const dialog = page.getByRole('dialog');
+        const primary = dialog.getByRole('button', { name: d.primary });
+        await expect(primary, `${d.open} dialog`).toBeInViewport({ ratio: 1 });
+        await primary.click({ trial: true });
+        await dialog.getByRole('button', { name: d.close }).last().click();
+        await expect(dialog).toHaveCount(0);
+      }
+    });
+  }
 });
