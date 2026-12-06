@@ -517,6 +517,10 @@ export function useWatchPage(monitorId: number): WatchPageState {
       activeStream.stop();
       queryClient.invalidateQueries({ queryKey: ['liveSessions'] });
     }
+    // A WebRTC session that failed lingers through the manager's grace
+    // period; drop it, or picking WebRTC again would read that old failure
+    // and fall straight back to HLS.
+    if (newProtocol === 'webrtc') webrtc.stop();
     setFellBackToHls(false);
     setIsPaused(false);
     setProtocol(newProtocol);

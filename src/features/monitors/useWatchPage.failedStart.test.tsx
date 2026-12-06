@@ -30,6 +30,7 @@ vi.mock('hls.js', () => {
   return { default: HlsCtor };
 });
 import { useWatchPage } from './useWatchPage';
+import { webrtcManager } from '@/streaming/webrtcManager';
 
 const starts: string[] = [];
 let startOk = false;
@@ -55,7 +56,7 @@ beforeAll(() => {
   useAuthStore.setState({ accessToken: 'test', refreshToken: 'test', user: null, isAuthenticated: true });
   server.listen({ onUnhandledFrame: 'error' });
 });
-afterEach(() => { server.resetHandlers(); starts.length = 0; startOk = false; vi.useRealTimers(); useWatchPrefsStore.setState(useWatchPrefsStore.getInitialState()); });
+afterEach(() => { webrtcManager.stopHard(7); server.resetHandlers(); starts.length = 0; startOk = false; vi.useRealTimers(); useWatchPrefsStore.setState(useWatchPrefsStore.getInitialState()); });
 afterAll(() => { server.close(); useAuthStore.getState().clearAuth(); });
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -110,6 +111,28 @@ describe('useWatchPage — a live start that fails', () => {
     expect(result.current.fellBackToHls).toBe(false);
     expect(starts).toEqual([WEBRTC]);
     expect(result.current.activeStream.state).not.toBe('failed');
+    unmount();
+  });
+
+  it('picking WebRTC by hand right after a fallback tries WebRTC, not the old failure', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    const { result, unmount } = renderHook(() => useWatchPage(7), { wrapper });
+    result.current.activeStream.videoRef.current = document.createElement('video');
+    // Stop as soon as the page has fallen back: the failed WebRTC session
+    // is still inside the manager's grace period.
+    for (let s = 0; s < 40 && !result.current.fellBackToHls; s++) await tick(250);
+    expect(result.current.protocol).toBe('hls');
+    // Let the HLS player's own auto-start run, as it has by the time anyone clicks.
+    await tick(500);
+
+    startOk = true;
+    starts.length = 0;
+    act(() => result.current.changeProtocol('webrtc'));
+    await tick(1000);
+
+    expect(result.current.protocol).toBe('webrtc');
+    expect(result.current.fellBackToHls).toBe(false);
+    expect(starts).toContain(WEBRTC);
     unmount();
   });
 
