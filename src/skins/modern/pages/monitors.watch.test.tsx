@@ -21,9 +21,10 @@ import { delay } from 'msw/utils/delay';
 import { renderRoute } from '@/test/renderRoute';
 import { setupMockServer, server, db } from '@/test/msw/server';
 import { configListHandler } from '@/test/msw/handlers';
-import { makeMonitor, makePtzCapabilities } from '@/test/fixtures';
+import { makeEvent, makeMonitor, makePtzCapabilities } from '@/test/fixtures';
 import { useToastStore } from '@/components/common/toastStore';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
+import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { watchUnreadBodies } from '@/test/unreadBodies';
 import type { StreamConnectionState } from '@/types';
 
@@ -66,6 +67,7 @@ beforeEach(() => {
 afterEach(() => {
   useToastStore.getState().clear();
   useWatchPrefsStore.setState(useWatchPrefsStore.getInitialState());
+  useMonitorFilterStore.getState().reset();
 });
 
 /** The page is a lazy chunk; the header <h1> is the first thing it names. */
@@ -106,7 +108,7 @@ describe('modern Watch page', () => {
     expect(screen.getByText('Server: Local')).toBeInTheDocument();
 
     // Panels.
-    for (const panel of ['Controls', 'Status', 'Connection', 'Recent Events', 'Motion zones']) {
+    for (const panel of ['Controls', 'Status', 'Connection', 'Events', 'Motion zones']) {
       expect(screen.getByRole('heading', { name: panel })).toBeInTheDocument();
     }
     expect(screen.getByText('rtsp://camera.local:554/stream1')).toBeInTheDocument();
@@ -115,28 +117,6 @@ describe('modern Watch page', () => {
     // Nothing is playing yet.
     expect(screen.getByText('Stream not active')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start Stream' })).toBeInTheDocument();
-  });
-
-  it('lists this monitor recent events and links to each one', async () => {
-    renderRoute('/monitors/1');
-    await findWatch('Front Door');
-
-    const events = screen.getByRole('heading', { name: 'Recent Events' }).closest('div')
-      ?.parentElement?.parentElement as HTMLElement;
-    expect(within(events).getByRole('link', { name: 'View all' })).toHaveAttribute(
-      'href',
-      '/events?monitor_id=1',
-    );
-    expect(screen.getByRole('link', { name: /Event-101/ })).toHaveAttribute('href', '/events/101');
-    expect(screen.getByRole('link', { name: /Event-103/ })).toHaveAttribute('href', '/events/103');
-  });
-
-  it('says so when the monitor has no events yet', async () => {
-    db.events = [];
-    renderRoute('/monitors/1');
-
-    await findWatch('Front Door');
-    expect(screen.getByText('No recent events')).toBeInTheDocument();
   });
 
   it('shows the loading skeleton while the monitor record is in flight', async () => {
@@ -217,7 +197,7 @@ describe('modern Watch page', () => {
     renderRoute('/monitors/1');
 
     await findWatch('Front Door');
-    expect(screen.getByText(/LIVE/)).toBeInTheDocument();
+    expect(screen.getByTestId('watch-stream-state')).toHaveTextContent('LIVE');
     const runtime = await screen.findByTestId('watch-runtime');
     await waitFor(() => expect(runtime).toHaveTextContent('Connected'));
     expect(runtime).toHaveTextContent('Capture: 15.0 fps');
@@ -334,7 +314,7 @@ describe('modern Watch page', () => {
     await user.click(stills);
     await waitFor(() => expect(stills).toHaveAttribute('aria-pressed', 'true'));
     expect(streamCalls).toContain('webrtc:stop');
-    expect(screen.queryByText(/LIVE/)).toBeNull();
+    expect(screen.queryByTestId('watch-stream-state')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Stream' }));
     await waitFor(() => expect(stills).toHaveAttribute('aria-pressed', 'false'));
@@ -1079,8 +1059,198 @@ describe('modern Watch page — arrow keys and zones (#8195, #8199)', () => {
     renderRoute('/monitors/1', { perms: { events: 'None' } });
     await findWatch('Front Door');
     await screen.findByRole('heading', { name: 'Connection' });
-    expect(screen.queryByRole('heading', { name: 'Recent Events' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Events' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Events' })).toBeNull();
     await new Promise((r) => setTimeout(r, 50));
     expect(eventCalls).toEqual([]);
+  });
+});
+
+describe('modern Watch page: events table (watch rows 61 to 69)', () => {
+  /** The table under the stage, found by its accessible name. */
+  async function eventsTable() {
+    return screen.findByRole('table', { name: 'Events' });
+  }
+  const bodyRows = (table: HTMLElement) => within(table).getAllByRole('row').slice(1);
+
+  it('asks for the newest 20 by id and shows all of them, legacy columns in order', async () => {
+    db.events = Array.from({ length: 25 }, (_, i) =>
+      makeEvent({ id: 200 + i, monitor_id: 1, name: `Event-${200 + i}`, max_score_frame_id: 7 }));
+    const asked: URL[] = [];
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname === '/api/v3/events') asked.push(url);
+    });
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    const table = await eventsTable();
+    await waitFor(() => expect(bodyRows(table)).toHaveLength(20));
+    expect(asked.length).toBeGreaterThan(0);
+    for (const url of asked) {
+      expect(url.searchParams.get('monitor_id')).toBe('1');
+      expect(url.searchParams.get('page_size')).toBe('20');
+      expect(url.searchParams.get('sort')).toBe('id');
+      expect(url.searchParams.get('direction')).toBe('desc');
+    }
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Delete', 'Id', 'Name', 'Cause', 'Tags', 'Notes', 'Start', 'End', 'Duration',
+      'Frames', 'Alarm frames', 'Avg score', 'Max score', 'Thumbnail',
+    ]);
+    server.events.removeAllListeners();
+  });
+
+  it('links id and name to the event, frames to the frames list and max score to its frame', async () => {
+    db.events = [makeEvent({ id: 300, monitor_id: 1, name: 'Event-300', frames: 90, alarm_frames: 4, max_score: 77, max_score_frame_id: 42 })];
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    const table = await eventsTable();
+    const row = await within(table).findByRole('row', { name: /Event-300/ });
+    expect(within(row).getByRole('link', { name: '300' })).toHaveAttribute('href', '/events/300');
+    expect(within(row).getByRole('link', { name: 'Event-300' })).toHaveAttribute('href', '/events/300');
+    expect(within(row).getByRole('link', { name: '90' })).toHaveAttribute('href', '/events/300/frames');
+    expect(within(row).getByRole('link', { name: '4' })).toHaveAttribute('href', '/events/300/frames');
+    expect(within(row).getByRole('link', { name: '77' })).toHaveAttribute('href', '/events/300/frames/42');
+  });
+
+  it('asks before deleting: Cancel sends nothing, Delete sends DELETE /events/{id}', async () => {
+    db.events = [makeEvent({ id: 301, monitor_id: 1, name: 'Event-301' })];
+    const deletes: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'DELETE') deletes.push(new URL(request.url).pathname);
+    });
+    const user = userEvent.setup();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    await eventsTable();
+    await user.click(await screen.findByRole('button', { name: 'Delete event 301' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Confirmation' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete Confirmation' })).toBeNull());
+    expect(deletes).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete event 301' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Delete Confirmation' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deletes).toEqual(['/api/v3/events/301']));
+    server.events.removeAllListeners();
+  });
+
+  it('gives a user without events:Edit no delete control', async () => {
+    renderRoute('/monitors/1', { perms: { events: 'View' } });
+    await findWatch('Front Door');
+    const table = await eventsTable();
+    await within(table).findByRole('link', { name: '101' });
+    expect(within(table).queryByRole('button', { name: /^Delete event/ })).toBeNull();
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).not.toContain('Delete');
+  });
+
+  it('marks the event still recording', async () => {
+    db.events = [
+      makeEvent({ id: 401, monitor_id: 1, name: 'New Event', end_date_time: null }),
+      makeEvent({ id: 400, monitor_id: 1, name: 'Event-400' }),
+    ];
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    const table = await eventsTable();
+    const live = await within(table).findByRole('row', { name: /New Event/ });
+    expect(live).toHaveAttribute('data-in-progress', 'true');
+    expect(within(live).getByText('In progress')).toBeInTheDocument();
+    const done = within(table).getByRole('row', { name: /Event-400/ });
+    expect(done).not.toHaveAttribute('data-in-progress');
+  });
+
+  it('drops a column from the chooser, remembered, and exports in the six legacy formats', async () => {
+    const created: Blob[] = [];
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: (b: Blob) => { created.push(b); return 'blob:x'; } });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: () => {} });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const user = userEvent.setup();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    const table = await eventsTable();
+    await within(table).findByRole('link', { name: '101' });
+
+    await user.click(screen.getByRole('button', { name: /Columns/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'Toggle column Notes' }));
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).not.toContain('Notes');
+    expect(useWatchPrefsStore.getState().eventColumnsHidden).toEqual(['notes']);
+
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
+    expect(created).toHaveLength(1);
+    const csv = await created[0].text();
+    expect(csv).toContain('101');
+    expect(csv).not.toMatch(/Notes/);
+    click.mockRestore();
+  });
+
+  it('links to every event of this monitor', async () => {
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    await eventsTable();
+    expect(screen.getByRole('link', { name: 'All events' })).toHaveAttribute('href', '/events?monitor_id=1');
+  });
+
+  it('says so when the monitor has no events yet', async () => {
+    db.events = [];
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    expect(await screen.findByText('No events for this monitor')).toBeInTheDocument();
+  });
+});
+
+describe('modern Watch page: monitor filter and pick list (watch rows 1 and 43)', () => {
+  beforeEach(() => {
+    db.monitors.push(makeMonitor({ id: 3, name: 'Back Yard', sequence: 3 }));
+  });
+
+  it('lists the monitors to switch to behind the Filters disclosure', async () => {
+    const user = userEvent.setup();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    await user.click(screen.getByRole('button', { name: /^Filters/ }));
+    const list = await screen.findByRole('list', { name: 'Monitors' });
+    await waitFor(() => expect(within(list).getAllByRole('link').map((a) => a.textContent)).toEqual(['Front Door', 'Driveway', 'Back Yard']));
+    expect(within(list).getByRole('link', { name: 'Front Door' })).toHaveAttribute('aria-current', 'page');
+    expect(within(list).getByRole('link', { name: 'Back Yard' })).toHaveAttribute('href', '/monitors/3');
+  });
+
+  it('narrows the pick list, prev and next, and the arrow keys to the filtered monitors', async () => {
+    // Name is a regular expression in the shared filter: Front Door and Back Yard pass, Driveway does not.
+    useMonitorFilterStore.getState().setName('Door|Yard');
+    const { router } = renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Next monitor' })).toHaveAttribute('href', '/monitors/3'));
+    expect(screen.getByRole('link', { name: 'Previous monitor' })).toHaveAttribute('href', '/monitors/3');
+    expect(screen.getByRole('button', { name: /^Filters/ })).toHaveTextContent('1');
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /^Filters/ }));
+    const list = await screen.findByRole('list', { name: 'Monitors' });
+    expect(within(list).getAllByRole('link').map((a) => a.textContent)).toEqual(['Front Door', 'Back Yard']);
+    await user.keyboard('{Escape}');
+
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/monitors/3'));
+  });
+});
+
+describe('modern Watch page: stage footer state', () => {
+  it('reads LIVE while connected', async () => {
+    stream.state = 'connected';
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    expect(screen.getByTestId('watch-stream-state')).toHaveTextContent('LIVE');
+  });
+
+  it('reads Failed, not LIVE, once the stream has failed', async () => {
+    useWatchPrefsStore.setState({ player: 'hls' });
+    stream.state = 'failed';
+    stream.error = 'Cannot reach the server.';
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    const state = screen.getByTestId('watch-stream-state');
+    expect(state).toHaveTextContent('Failed');
+    expect(state).not.toHaveTextContent('LIVE');
   });
 });

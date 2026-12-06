@@ -103,4 +103,23 @@ describe('useMonitorEvents', () => {
     expect(deleted).toEqual([]);
     expect(result.current.selectedIds.has(11)).toBe(true);
   });
+
+  it('exports the rows with the page time format when the page passes one', async () => {
+    server.use(http.get('/api/v3/events', () => HttpResponse.json({
+      items: [{ id: 7, monitor_id: 1, name: 'Event-7', start_date_time: '2026-08-21T09:00:00Z', end_date_time: null }],
+      total: 1, per_page: 20, current_page: 1, last_page: 1,
+    })));
+    const created: Blob[] = [];
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: (b: Blob) => { created.push(b); return 'blob:x'; } });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: () => {} });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const { result } = renderHook(() => useMonitorEvents(1), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events).toHaveLength(1));
+    act(() => result.current.exportTable('csv', 'Front Door', { formatTime: (iso) => `shown ${iso.slice(11, 16)}` }));
+    expect(created).toHaveLength(1);
+    const csv = await created[0].text();
+    expect(csv).toContain('shown 09:00');
+    expect(csv).not.toContain('2026-08-21T09:00:00Z');
+    click.mockRestore();
+  });
 });

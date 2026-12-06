@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, gotoSkin, SKINS, seededOnly, type Skin } from './fixtures';
+import { test, expect, gotoSkin, SKINS, seededOnly, apiFetch, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
 
 /**
@@ -149,6 +149,63 @@ test.describe('Console', () => {
     await expect(wall.locator(`a[href="/monitors/${SEED.monitors.driveway}"]`).first()).toBeVisible();
     for (const id of SEED.monitors.all.filter((m) => m !== SEED.monitors.driveway)) {
       await expect(wall.locator(`a[href="/monitors/${id}"]`)).toHaveCount(0);
+    }
+  });
+  // Legacy's SORT on the modern Monitors page: the move buttons (the
+  // keyboard and touch path beside the drag) save each moved monitor's
+  // sequence. It swaps the last two seeded monitors, so the first rows other
+  // checks read stay put, and puts both sequences back however it ends.
+  test('modern sort mode saves the new monitor order @route:monitors.list', async ({
+    loggedInPage: page,
+  }) => {
+    const [upper, lower] = [SEED.monitors.garage, SEED.monitors.ptzDome];
+    const lowerName = SEED.monitors.names[lower];
+    const firstList = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v3/monitors');
+    await gotoSkin(page, '/monitors', 'modern');
+    await firstList;
+
+    const sequenceOf = async (id: number) =>
+      ((await apiFetch(page, `/api/v3/monitors/${id}`)).body as { sequence: number | null }).sequence;
+    const before = { [upper]: await sequenceOf(upper), [lower]: await sequenceOf(lower) };
+    const patches: Array<{ path: string; body: unknown }> = [];
+    const monitorRow = (url: URL) => /^\/api\/v3\/monitors\/\d+$/.test(url.pathname);
+    await page.route(monitorRow, (route) => {
+      const req = route.request();
+      if (req.method() !== 'PATCH') return route.fallback();
+      patches.push({ path: new URL(req.url()).pathname, body: req.postDataJSON() });
+      return route.continue();
+    });
+
+    try {
+      const table = page.getByRole('table');
+      await expect(table.locator(`tbody tr[data-monitor-id="${lower}"]`)).toBeVisible({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'Sort', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Sort', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+      const ids = async () =>
+        (await table.locator('tbody tr[data-monitor-id]').evaluateAll((rows) => rows.map((r) => Number(r.getAttribute('data-monitor-id')))))
+          .filter((id) => id === upper || id === lower);
+      await expect.poll(ids).toEqual([upper, lower]);
+
+      const saved = page.waitForResponse((r) =>
+        r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/v3/monitors/${lower}`);
+      await table.getByRole('button', { name: `Move ${lowerName} up`, exact: true }).click();
+      expect((await saved).status()).toBe(200);
+      await expect.poll(() => patches.map((p) => p.path).sort()).toEqual(
+        [`/api/v3/monitors/${upper}`, `/api/v3/monitors/${lower}`].sort());
+      // Each takes the sequence the other held.
+      expect(patches.find((p) => p.path.endsWith(`/${lower}`))?.body).toEqual({ sequence: before[upper] });
+      expect(patches.find((p) => p.path.endsWith(`/${upper}`))?.body).toEqual({ sequence: before[lower] });
+
+      // The box kept it: a reload reads the new order back.
+      await page.reload();
+      await expect(table.locator(`tbody tr[data-monitor-id="${lower}"]`)).toBeVisible({ timeout: 15_000 });
+      await expect.poll(async () => [await sequenceOf(lower), await sequenceOf(upper)]).toEqual([before[upper], before[lower]]);
+    } finally {
+      await page.unroute(monitorRow);
+      for (const id of [upper, lower]) {
+        await apiFetch(page, `/api/v3/monitors/${id}`, { method: 'PATCH', body: { sequence: before[id] } });
+      }
     }
   });
 });
