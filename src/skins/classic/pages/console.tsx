@@ -4,7 +4,7 @@ import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDownUp, Columns3, Copy, Download, Filter, FilterX, ListChecks, Pencil, Plus,
-  RefreshCw, Settings, Trash2, Video,
+  RefreshCw, RotateCw, Settings, Trash2, Video, Wifi,
 } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
@@ -12,6 +12,7 @@ import { RequirePerm } from '@/features/auth/RequirePerm';
 import { MonitorPreview } from '@/components/monitors/MonitorPreview';
 import { ClassicMonitorEditor } from '@/skins/classic/components/monitor/ClassicMonitorEditor';
 import { ScanNetworkButton } from '@/features/console/ScanNetworkButton';
+import { useRestartMonitors } from '@/features/console/restartMonitors';
 import { useClassicConsolePage, type ClassicConsolePageState, type EventsScope } from '@/features/console/useClassicConsolePage';
 import { CONSOLE_COLUMNS, consoleColumnLabel, type ConsoleColumnKey } from '@/features/console/consoleColumns';
 import {
@@ -56,6 +57,7 @@ export default function ClassicConsolePage() {
   const setShowFilters = useUiStore((s) => s.setClassicFilterPanelOpen);
   const groupPathsFor = useMonitorGroupPaths(can('groups', 'View'));
   const [draggingId, setDraggingId] = useState<number | null>(null);
+  const restart = useRestartMonitors();
 
   if (!page.isAuthenticated) return null;
 
@@ -169,7 +171,14 @@ export default function ClassicConsolePage() {
             </span>
           )}
           <RequirePerm feature="monitors" level="Edit">
-            <ScanNetworkButton onEditFirst={page.openAddWith} />
+            <ScanNetworkButton
+              onEditFirst={page.openAddWith}
+              trigger={(open) => (
+                <ClassicButton tone="primary" icon={<Wifi size={14} />} onClick={open} title={t('Network Scan')}>
+                  {t('Scan Network')}
+                </ClassicButton>
+              )}
+            />
           </RequirePerm>
           {/* console.php:184-215: the verb group renders for everyone. Add is
               disabled without Monitors Create; the others are disabled until
@@ -187,6 +196,15 @@ export default function ClassicConsolePage() {
           <ClassicButton icon={<Copy size={14} />} disabled={selectedIds.size !== 1 || page.busy} disabledReason={viewOnly(t('Clone'))} onClick={page.cloneSelected}>{t('Clone')}</ClassicButton>
           <ClassicButton icon={<Pencil size={14} />} disabled={!hasSelection} disabledReason={viewOnly(t('Edit'))} onClick={page.editSelected}>{t('Edit')}</ClassicButton>
           <ClassicButton icon={<Trash2 size={14} />} disabled={!hasSelection || page.busy} disabledReason={viewOnly(t('Delete'))} onClick={page.deleteSelected}>{t('Delete')}</ClassicButton>
+          {/* console.js `restartMonitor`: restart each ticked monitor's capture daemon. */}
+          <ClassicButton
+            icon={<RotateCw size={14} />}
+            disabled={!hasSelection || restart.isPending}
+            disabledReason={viewOnly(t('Restart'))}
+            onClick={() => restart.requestRestart(allRows.filter((r) => selectedIds.has(r.monitor.id)).map((r) => r.monitor))}
+          >
+            {t('Restart')}
+          </ClassicButton>
           <ClassicButton icon={<ListChecks size={14} />} disabled={!hasSelection} disabledReason={viewOnly(t('Select'))} onClick={page.narrowToSelected} title={t('Show only the selected monitors')}>{t('Select')}</ClassicButton>
           <ClassicButton tone={sortMode ? 'primary' : 'default'} icon={<ArrowDownUp size={14} />} aria-pressed={sortMode} onClick={page.toggleSortMode} title={t('Drag rows to change the sequence')}>
             {t('Sort')}
