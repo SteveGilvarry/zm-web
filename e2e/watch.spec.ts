@@ -274,6 +274,50 @@ test.describe('Watch', () => {
     await page.keyboard.press('Escape');
   });
 
+  // control_functions.php `controlPanTilt`: the pad's centre on a
+  // continuous camera is `moveStop`. The seeded dome is Pelco-D with
+  // CanMoveCon; every PTZ command is answered here, so nothing reaches the
+  // backend, and the Set Preset modal is only opened and cancelled.
+  test(`classic PTZ centre button sends stop @route:monitors.watch`, async ({
+    loggedInPage: page,
+  }) => {
+    const dome = SEED.monitors.ptzDome;
+    // Camera control follows ZM_OPT_CONTROL; make sure the seed's table has it on.
+    await page.route((url) => url.pathname === '/api/v3/configs', async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      for (const row of body.items ?? []) if (row.name === 'ZM_OPT_CONTROL') row.value = '1';
+      await route.fulfill({ response: res, json: body });
+    });
+    const commands: string[] = [];
+    await page.route((url) => url.pathname.startsWith(`/api/v3/ptz/monitors/${dome}/`) && !url.pathname.endsWith('/capabilities'), async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      commands.push(new URL(route.request().url()).pathname);
+      await route.fulfill({ json: { success: true, message: 'ok' } });
+    });
+    await gotoSkin(page, `/monitors/${dome}`, 'classic');
+
+    const panel = page.getByRole('complementary', { name: 'Camera control' });
+    const pad = panel.getByRole('group', { name: 'Pan/Tilt' });
+    await expect(pad).toBeVisible({ timeout: 15_000 });
+    const stop = page.waitForRequest((r) =>
+      r.method() === 'POST' && new URL(r.url()).pathname === `/api/v3/ptz/monitors/${dome}/move/stop`);
+    await pad.getByRole('button', { name: 'Stop moving' }).click();
+    await stop;
+    expect(commands).toEqual([`/api/v3/ptz/monitors/${dome}/move/stop`]);
+
+    // The power buttons sit under legacy's "Control" heading.
+    await expect(panel.getByRole('group', { name: 'Control' }).getByRole('button', { name: 'Wake' })).toBeVisible();
+
+    // SET opens the Set Preset modal; Cancel sends nothing.
+    await panel.getByRole('button', { name: 'Set', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Set Preset' });
+    await expect(dialog.getByLabel('New Label')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    expect(commands).toHaveLength(1);
+  });
+
   // Classic has no Stream/Stills toggle: 1.39.41's watch page has none.
   test(`modern: the stills view stops asking for a live stream @route:monitors.watch`, async ({
     loggedInPage: page,
