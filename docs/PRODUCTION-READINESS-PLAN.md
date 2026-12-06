@@ -737,12 +737,33 @@ Row-weighted over 747 scored rows: classic 656.5 / 747 = 87.9; modern 685 / 747 
 
 Two of these points rest on unit tests, not a browser: watch row 60 in modern (the fixture user's password was not at hand) and the modern half of monitor row 144 (clone colour, shared code).
 
-Still open from the re-measure and wave 4:
+**Merged in R2 wave 5** (#110 to #114), scored the same way.
+
+- #110 (MON-3): the classic cycle stays paused across Next, Previous, a filter change and a reload; the Stream link sits at the right end of the filter header. A saved modern montage layout keeps each tile's ratio.
+- #111 (OPT-6): Clone on the control list in both skins, opening the form as "Clone of <name>" as legacy does; the classic toolbar and columns match legacy. The clear buttons on classic Chosen boxes no longer show through a modal's backdrop.
+- #112 (CON-2): Restart for the selected monitors and Scan Network in both skins. Restart asks first, where legacy does not. The scan finds ONVIF cameras only; legacy's uses arp. A real restart has not been sent to the box; the request is checked against a stub.
+- #113 (EV-3): the classic events toolbar and filter form wording follow legacy; Execute is always shown and disabled until an action is ticked. The events list sends one filter preview per load, not two. The classic events export writes times and sizes as the table shows them.
+- #114 (W-2): a live start that fails shows the server's error and Retry after about 7.5 s in both skins (three tries on WebRTC, three on HLS). It used to take about a minute. A 429 never counts as a failure.
+
+| Area | Classic | Modern | Scored rows | Gained (classic / modern) |
+|---|---|---|---|---|
+| Console | 90.5 (67) | 85.8 (63.5) | 74 | +2 / +2 |
+| Watch | 92.1 (58) | 84.9 (53.5) | 63 | +0.5 / +0.5 |
+| Events list + Filter + Timeline | 87.9 (87) | 90.9 (90) | 99 | +2.5 / 0 |
+| Event view + Frames + Stats | 91.8 (90) | 94.9 (93) | 98 | 0 / 0 |
+| Montage + Cycle + Review | 92.2 (71) | 90.9 (70) | 77 | +1 / 0 |
+| Monitor editor + Zones + Groups | 87.4 (181) | 95.2 (197) | 207 | 0 / 0 |
+| Options + admin | 85.7 (110.5) | 94.2 (121.5) | 129 | +2 / +1 |
+
+Row-weighted over 747 scored rows: classic 664.5 / 747 = 89.0; modern 688.5 / 747 = 92.2. At 85 or above: classic 7 of 7, modern 6 of 7 (watch is at 84.9; W-3 in wave 6 is planned to add 6.5).
+
+Still open from the re-measure and waves 4 and 5:
 
 - WebSite monitors: a `default-src 'self'` policy with no `frame-src` blocks the embedded page, so the frame stays blank on the box.
 - Log Advanced search has no PID, File or Line: zm-api cannot filter logs by them (no ticket yet). Options L23 stays at 0.5 in both skins.
 - zm-api ignores `null` for `manufacturer_id` and `model_id` in a monitor PATCH, so a monitor cannot be set back to Unknown (no ticket yet).
-- The clear buttons on classic Chosen boxes show through a modal's backdrop.
+- The modern scan wizard offers "Add camera" but not "Edit first".
+- The modern events export still writes ISO UTC times and sizes in bytes.
 
 Fixtures added on the box, removed when R2 exits: monitor 77 `zz-r2-website`, monitor action 1 on monitor 72, user 9 `zz_r2_noevents`, manufacturer 26 and model 29 (linked to monitor 73).
 
