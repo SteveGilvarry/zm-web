@@ -834,12 +834,29 @@ Rows that had only a unit test behind them now hold in a browser: watch 60 in mo
 
 Still unscored: watch 71 (the viewing timeout on the watch page) needs the option set on the box, and a real Restart has not been sent to the box.
 
-Fixes after the re-measure (not yet re-scored):
+Fixes after the re-measure, checked on the box at 5ddebe6 by a measurer who built none of them (`r2-exit/fix-check-5ddebe6.md`, local):
 
 - #126: the sidebar's collapse chevron no longer shows in the phone-width drawer.
-- #127: classic Back on the Log and Reports pages (L3, P1).
-- #128: a pick from the modern monitor list stops the cycle (watch 43).
-- In progress: the modern bulk dialogs and Export Matches (B5 to B7, F27); console C5, the classic Restart confirm (T20), Clone and Delete shown enabled to a view-only user on modern Monitors, group links that drop the group, alarm state read with a PATCH; montage R33, monitor 201, the frames list order and its export time, the classic alarm bell's names, the modern Storage Server cell.
+- #127: classic Back on the Log and Reports pages is greyed on a direct load (options L3 and P1, 0.5 to 1).
+- #128: a pick from the modern monitor list stops the cycle (watch 43, 0.5 to 1).
+- #130: modern Monitors links only monitors with a stream (console C5, 0.5 to 1); classic Restart posts at once (T20, 0.5 to 1, seen from the stopped request); Clone and Delete are hidden from a view-only user; group links carry the group to Montage Review; alarm state is read from `GET /monitor-status/{id}`, so nothing is PATCHed to read it.
+- #131: the shared dialog renders at the top of the document, so the modern bulk Edit, Export and Download dialogs are centred and usable (events B5, B6 and B7, 0.5 to 1).
+- #132: frames list newest first and the frames export writes local time; the classic alarm bell's tooltip and name agree; classic Add New Control greys with a row ticked; the modern Storage Server cell is blank with no server. Monitor 201 in classic is now blue but still sits in the right-hand group, so it stays at 0.5.
+- #125: the Firefox crash in the seeded watch check was the test, not the app. Playwright 1.65's Firefox 159 segfaults on two role-and-name queries against a table named through `aria-labelledby`; the check now locates the table by attribute. `e2e (firefox)` passes again.
+
+Two disputed rows were settled without a code change. Events F27 in modern could not be reproduced by any route at 5ddebe6 or on seeded data, and the code had not changed, so it is back at 1; how the first measurer got 562 events is unexplained. Montage R33 in classic is at 1: the toolbar Events button always carried the window, and the first measurer most likely pressed the navigation bar's Events link.
+
+| Area | Classic | Modern | Scored rows |
+|---|---|---|---|
+| Console | 90.5 (67) | 91.2 (67.5) | 74 |
+| Watch | 96.8 (61) | 96.0 (60.5) | 63 |
+| Events list + Filter + Timeline | 89.9 (89) | 92.4 (91.5) | 99 |
+| Event view + Frames + Stats | 91.8 (90) | 94.9 (93) | 98 |
+| Montage + Cycle + Review | 93.5 (72) | 92.2 (71) | 77 |
+| Monitor editor + Zones + Groups | 88.2 (182.5) | 95.2 (197) | 207 |
+| Options + admin | 88.8 (114.5) | 95.0 (122.5) | 129 |
+
+Row-weighted over 747 scored rows at 5ddebe6: classic 676 / 747 = 90.5; modern 703 / 747 = 94.1. No regression was found on the pages visited, across fifteen dialogs in both skins.
 
 Defects the measurers saw that no row covers and that are not in a fix yet:
 
