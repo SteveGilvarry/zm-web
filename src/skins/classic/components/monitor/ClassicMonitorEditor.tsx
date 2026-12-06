@@ -22,7 +22,7 @@ import type { Monitor } from '@/types';
 import { ClassicButton, ClassicIconButton } from '../Button';
 import { ClassicHeader, ClassicPage } from '../Page';
 import { ClassicChosen } from '../Chosen';
-import { classicButtonClass } from '../buttonClass';
+import { classicButtonClass, classicIconSquareClass } from '../buttonClass';
 import { ClassicMonitorActions } from './ClassicMonitorActions';
 
 interface ClassicMonitorEditorProps {
@@ -148,33 +148,31 @@ function ClassicMonitorEditorBody({
             onBack={onBack ?? onClose}
             backDisabled={backDisabled}
             onRefresh={onRefresh}
-            end={(canEdit || showEvents) ? (
+            end={canEdit ? (
               <>
-                {/* Legacy #eventsBtn: this monitor's events, for a saved monitor and Events view. */}
-                {showEvents && monitor && (
-                  <Link
-                    to="/events"
-                    search={{ monitor_id: monitor.id }}
-                    aria-label={t('Events')}
-                    title={t('Events')}
-                    className={clsx(classicButtonClass('default'), 'w-9 h-8 px-0 py-0')}
-                  >
-                    <Calendar size={16} aria-hidden />
-                  </Link>
-                )}
-                {canEdit && (
-                  <>
-                    <ClassicIconButton aria-label={t('ONVIF')} onClick={() => setDialog('onvif')}>
-                      <Rss size={16} aria-hidden />
-                    </ClassicIconButton>
-                    <ClassicIconButton aria-label={t('Presets')} onClick={() => setDialog('preset')}>
-                      <ListOrdered size={16} aria-hidden />
-                    </ClassicIconButton>
-                  </>
-                )}
+                <ClassicIconButton aria-label={t('ONVIF')} onClick={() => setDialog('onvif')}>
+                  <Rss size={16} aria-hidden />
+                </ClassicIconButton>
+                <ClassicIconButton aria-label={t('Presets')} onClick={() => setDialog('preset')}>
+                  <ListOrdered size={16} aria-hidden />
+                </ClassicIconButton>
               </>
             ) : undefined}
           >
+            {/* Legacy #eventsBtn (monitor.php:490-503): this monitor's events,
+                for a saved monitor and Events view. A blue btn-normal in its
+                own slot between the title and the right-hand buttons. */}
+            {showEvents && monitor && (
+              <Link
+                to="/events"
+                search={{ monitor_id: monitor.id }}
+                aria-label={t('Events')}
+                title={t('Events')}
+                className={classicIconSquareClass}
+              >
+                <Calendar size={16} aria-hidden />
+              </Link>
+            )}
             {canEdit && ed.clonedFrom && (
               <div role="status" className="px-3 py-1.5 text-sm rounded-sm border border-[#bce8f1] bg-[#d9edf7] text-[#31708f]">
                 {t('Configuration cloned from Monitor: {{name}}', { name: ed.clonedFrom })}

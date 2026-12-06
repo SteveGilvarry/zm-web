@@ -164,6 +164,9 @@ test.describe('Event detail', () => {
       // The seed gives 9002 ten frames, of which 4-6 are Alarm.
       await expect(table.locator('tbody tr')).toHaveCount(10);
       await expect(page.getByTestId('frame-row-5')).toContainText('Alarm');
+      // Newest first, legacy's FrameId DESC default (ajax/frames.php).
+      await expect(table.locator('tbody tr').first()).toHaveAttribute('data-testid', 'frame-row-10');
+      await expect(table.locator('tbody tr').last()).toHaveAttribute('data-testid', 'frame-row-1');
 
       // And back where the operator came from. Legacy's Back is history, not
       // a link to the event, so both skins render a button that pops the

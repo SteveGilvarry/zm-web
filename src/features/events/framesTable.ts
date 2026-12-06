@@ -69,12 +69,18 @@ export function sortFrames(frames: Frame[], key: FramesSortKey | null, dir: Sort
  * English labels in the header so the file is stable whatever the UI
  * language is. The thumbnail is an image and is left out.
  */
-export function framesExportTable(frames: Frame[], visible: FramesColumnKey[]): { rows: ExportRow[]; columns: ExportColumn[] } {
+export function framesExportTable(
+  frames: Frame[],
+  visible: FramesColumnKey[],
+  /** How the table prints Time Stamp, so the file matches the screen. */
+  formatTime?: (iso: string) => string,
+): { rows: ExportRow[]; columns: ExportColumn[] } {
   const keys = visible.filter((k) => k !== 'thumbnail');
   const labelOf = (k: FramesColumnKey) => FRAMES_COLUMNS.find((c) => c.key === k)?.label ?? k;
+  const cell = (f: Frame, k: FramesColumnKey) => (k === 'time_stamp' && formatTime ? formatTime(f.time_stamp) : frameField(f, k));
   return {
     columns: keys.map((key) => ({ key, label: labelOf(key) })),
-    rows: frames.map((f) => Object.fromEntries(keys.map((k) => [k, frameField(f, k)]))),
+    rows: frames.map((f) => Object.fromEntries(keys.map((k) => [k, cell(f, k)]))),
   };
 }
 

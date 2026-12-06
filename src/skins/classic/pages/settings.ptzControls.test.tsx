@@ -283,8 +283,11 @@ describe('ClassicSettingsPtzControlsPage', () => {
     expect(screen.getByRole('button', { name: 'Edit Control' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
 
+    expect(screen.getByRole('button', { name: 'Add New Control' })).toBeEnabled();
     await user.click(screen.getByRole('checkbox', { name: 'Mark Amcrest HTTP' }));
     expect(screen.getByRole('button', { name: 'Edit Control' })).toBeEnabled();
+    // controlcaps.js greys Add New while any row is marked.
+    expect(screen.getByRole('button', { name: 'Add New Control' })).toBeDisabled();
 
     await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
     expect(screen.getByRole('checkbox', { name: 'Mark Onvif PTZ' })).toBeChecked();
@@ -295,6 +298,7 @@ describe('ClassicSettingsPtzControlsPage', () => {
     // Select-all again clears.
     await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add New Control' })).toBeEnabled();
   });
 
   it('delete confirms and DELETEs a profile no monitor references', async () => {

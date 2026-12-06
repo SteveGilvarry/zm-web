@@ -63,8 +63,10 @@ export default function ClassicSettingsPtzControlsPage() {
                     <ClassicButton onClick={p.refetch} aria-label={t('Refresh')} title={t('Refresh')}>
                       <RefreshCw size={14} aria-hidden />
                     </ClassicButton>
-                    {/* Shown to everyone, disabled without Control edit. */}
+                    {/* Shown to everyone, disabled without Control edit, and
+                        while any row is marked (controlcaps.js). */}
                     <ClassicButton
+                      disabled={p.selectedRows.length > 0}
                       onClick={p.openCreate}
                       aria-label={t('Add New Control')}
                       title={t('Add New Control')}

@@ -74,8 +74,10 @@ describe('Storage page', () => {
 
     expect(within(dflt).getByText('1')).toBeInTheDocument();
     expect(within(dflt).getByText('Medium')).toBeInTheDocument();
-    // ServerId 0 is ZoneMinder's "every server can reach this path".
-    expect(within(dflt).getByText('Local')).toBeInTheDocument();
+    // ServerId 0 is ZoneMinder's "every server can reach this path"; legacy
+    // and classic leave its Server cell blank.
+    expect(within(dflt).queryByText('Local')).toBeNull();
+    expect(within(dflt).getByTestId('storage-server')).toBeEmptyDOMElement();
 
     expect(within(archive).getByText('Deep')).toBeInTheDocument();
     await waitFor(() => expect(within(archive).getByText('zm-edge-01')).toBeInTheDocument());

@@ -1032,14 +1032,16 @@ describe('ClassicMonitorWatchPage — Enable/Disable Alarms', () => {
     const bell = screen.getByTestId('alarms-toggle');
     expect(bell).toBeDisabled();
     expect(bell).toHaveAttribute('title', 'Disable Alarms');
+    expect(bell).toHaveAccessibleName('Disable Alarms');
   });
 
-  it('disables alarms from a lit bell, with legacy\'s back-to-front title', async () => {
+  it('disables alarms from a lit bell, with legacy\'s back-to-front title as its name too', async () => {
     stubOk({ live: LIVE_IDLE });
     await mount();
     const bell = await screen.findByTestId('alarms-toggle');
     await waitFor(() => expect(bell).toBeEnabled());
-    expect(bell).toHaveAccessibleName('Disable Alarms');
+    // Tooltip and name agree, and say what legacy's title says (MonitorStream.js).
+    expect(bell).toHaveAccessibleName('Enable Alarms');
     expect(bell).toHaveAttribute('title', 'Enable Alarms');
     expect(bell).not.toHaveClass('opacity-65');
     await userEvent.click(bell);
@@ -1052,7 +1054,7 @@ describe('ClassicMonitorWatchPage — Enable/Disable Alarms', () => {
     const bell = await screen.findByTestId('alarms-toggle');
     await waitFor(() => expect(bell).toBeEnabled());
     expect(bell).toHaveClass('opacity-65');
-    expect(bell).toHaveAccessibleName('Enable Alarms');
+    expect(bell).toHaveAccessibleName('Disable Alarms');
     expect(bell).toHaveAttribute('title', 'Disable Alarms');
     await userEvent.click(bell);
     await waitFor(() => expect(alarmCalls).toContainEqual({ action: 'enable_alarms' }));
@@ -1087,6 +1089,7 @@ describe('ClassicMonitorWatchPage — Enable/Disable Alarms', () => {
     const bell = screen.getByTestId('alarms-toggle');
     expect(bell).toBeDisabled();
     expect(bell).toHaveAttribute('title', 'Disable Alarms: disabled because cannot edit Monitors');
+    expect(bell).toHaveAccessibleName('Disable Alarms: disabled because cannot edit Monitors');
   });
 });
 

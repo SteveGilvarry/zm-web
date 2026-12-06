@@ -26,3 +26,15 @@ export function classicButtonClass(
     className,
   );
 }
+
+/**
+ * Legacy's square icon button (`btn btn-normal` holding a Font Awesome icon):
+ * blue, 36 × 32. `ClassicIconButton` uses it; a link styled as that button
+ * (the monitor editor's calendar) can too.
+ */
+export const classicIconSquareClass = clsx(
+  'inline-flex items-center justify-center w-9 h-8 rounded-sm border',
+  'bg-[#337ab7] border-[#2e6da4] text-white hover:bg-[#286090] transition-colors',
+  'disabled:opacity-50 disabled:cursor-not-allowed',
+  'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#337ab7]',
+);
