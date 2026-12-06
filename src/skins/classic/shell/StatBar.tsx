@@ -11,7 +11,7 @@ import { consoleRefreshInterval } from '@/features/console/refreshInterval';
 import { useStorageAreas } from '@/features/storage/useStorageAreas';
 import { DB_THRESHOLDS, RAM_THRESHOLDS, STAT_TONE_CLASS, statTone } from './statTone';
 import { ClassicStorageStats } from './StorageStats';
-import { versionState } from './versionState';
+import { useVersionState } from '@/features/nav/useVersionState';
 import { ClassicVersionReminder } from './VersionReminder';
 
 /**
@@ -53,6 +53,8 @@ export function ClassicStatBar() {
     refetchInterval: 60_000,
   });
 
+  const ver = useVersionState(version?.version);
+
   if (!enabled || !flippedOpen) return null;
 
   const stats = showStats ? status?.stats : undefined;
@@ -70,19 +72,7 @@ export function ClassicStatBar() {
   const dbMax = stats?.db_max_connections;
   const dbPct = dbCount != null && dbMax ? (100 * dbCount) / dbMax : null;
 
-  const ver = versionState({
-    version: version?.version,
-    dbVersion: configs?.ZM_DYN_DB_VERSION,
-    lastVersion: configs?.ZM_DYN_LAST_VERSION,
-    checkForUpdates: configs?.ZM_CHECK_FOR_UPDATES === '1',
-    nextReminder: Number(configs?.ZM_DYN_NEXT_REMINDER ?? 0) || 0,
-  });
-
-  const versionTitle = ver.status === 'db-upgrade'
-    ? t('Please run zmupdate.pl to update')
-    : ver.status === 'update-available'
-      ? t('An update to ZoneMinder is available.')
-      : t('No update is necessary.');
+  const versionTitle = ver.title;
 
   return (
     <div
@@ -129,7 +119,7 @@ export function ClassicStatBar() {
       {ver.status === 'update-available' && can('system', 'Edit') && version?.version ? (
         <ClassicVersionReminder
           version={version.version}
-          lastVersion={configs?.ZM_DYN_LAST_VERSION ?? ''}
+          lastVersion={ver.lastVersion}
           title={versionTitle}
           className={clsx('ms-auto opacity-80', STAT_TONE_CLASS[ver.tone])}
         />

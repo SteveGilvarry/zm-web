@@ -8,6 +8,8 @@ import { SystemRunningToggle } from '@/components/system/SystemRunningToggle';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { usePerms } from '@/features/auth/usePerms';
 import { Button } from '@/components/common/Button';
+import { useVersionState } from '@/features/nav/useVersionState';
+import { clsx } from 'clsx';
 
 interface HeaderProps {
   title?: string;
@@ -63,6 +65,9 @@ export function Header({ title, onMenu, menuOpen = false }: HeaderProps) {
     enabled: isAuthenticated,
     refetchInterval: 60_000,
   });
+  // Legacy's version tooltip and colour (`getZMVersionHTML`): plain while
+  // current, warn with an update due, danger while the database lags.
+  const ver = useVersionState(version?.version);
 
   return (
     <header className="h-12 bg-surface border-b border-border-subtle flex items-center justify-between px-3 sm:px-4 gap-3">
@@ -118,8 +123,16 @@ export function Header({ title, onMenu, menuOpen = false }: HeaderProps) {
               month: 'short',
               day: 'numeric',
             })}
-            {version?.version ? ` · v${version.version}` : ''}
           </span>
+          {version?.version && (
+            <span
+              className={clsx('text-xs', ver.tone === 'danger' ? 'text-danger' : ver.tone === 'warn' ? 'text-warn' : 'text-fg-dim')}
+              title={ver.title}
+              data-testid="header-version"
+            >
+              v{version.version}
+            </span>
+          )}
         </span>
       </div>
     </header>

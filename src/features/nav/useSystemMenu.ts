@@ -16,6 +16,11 @@ export interface SystemMenuEntry {
   /** The custom label when set, else the entry's own caption. */
   label: string;
   /**
+   * The operator's own label exactly as stored, or null when the row has
+   * none. A shell with its own captions uses this, not `label`.
+   */
+  customLabel: string | null;
+  /**
    * Where the entry goes: the operator's Link when set, a built-in's route,
    * or `?view=<key>` for a custom entry without one. Null when a built-in
    * has no page in this dashboard (Devices, Intel GPU, Snapshots, Map).
@@ -59,6 +64,7 @@ export function useSystemMenu() {
           // The navbar captions the `Watch` row "Cycle" (`getCycleHTML`), while
           // Options → Menu names it by its key; a custom label wins in both.
           label: item.label == null && item.menu_key === 'Watch' ? t('Cycle') : menuItemLabel(t, item),
+          customLabel: item.label != null && item.label !== '' ? item.label : null,
           link,
           external: link != null && /^https?:\/\//i.test(link),
           icon,

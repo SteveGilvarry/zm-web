@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  LayoutDashboard, Monitor, Video, LayoutGrid, Film, RefreshCcw, Settings, Shield, HardDrive, Users, UsersRound, ScrollText, Filter as FilterIcon, FileText, ShieldCheck, Power, KeyRound, Brain, LogOut, ChevronLeft, ChevronRight, X, List,
+  LayoutDashboard, Monitor, Video, LayoutGrid, Film, RefreshCcw, Settings, Shield, HardDrive, Users, UsersRound, ScrollText, Filter as FilterIcon, FileText, ShieldCheck, Power, KeyRound, Brain, LogOut, ChevronLeft, ChevronRight, X, List, Link2, Globe, BookOpen, LifeBuoy,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useAuthStore } from '@/stores/auth';
@@ -14,6 +14,10 @@ import { AccountDialog } from './AccountDialog';
 import { useCurrentUsername } from '@/features/auth/useMe';
 import { canSeeNav } from '@/features/nav/navPerms';
 import { useLogState, type LogState } from '@/features/logs/useLogState';
+import { useSystemMenu, type SystemMenuEntry } from '@/features/nav/useSystemMenu';
+import { menuLinks, orderByMenu } from '@/features/nav/menuOrder';
+import { HELP_LINKS, homeAboutOn } from '@/features/nav/helpLinks';
+import { useZmConfigTable } from '@/features/config/useZmConfig';
 import { Button } from '@/components/common/Button';
 
 interface NavItem {
@@ -25,6 +29,10 @@ interface NavItem {
   state?: 'warn' | 'danger';
   /** Accessible text for `state`. */
   stateLabel?: string;
+  /** The `MenuItems` row (Options → Menu) that orders, hides and relabels it. */
+  menuKey?: string;
+  /** Leaves the dashboard: opens in a new tab. */
+  external?: boolean;
 }
 
 interface NavSection {
@@ -40,8 +48,17 @@ interface NavSection {
  * grouped by what an operator came to do — watch something live, look into
  * something that happened, change how the system runs — with the console
  * standing alone above them because it is where everyone starts.
+ *
+ * Entries legacy puts on its navbar carry their `MenuItems` key: the
+ * operator's menu orders them within their group, hides them and relabels
+ * them (`orderByMenu`). Within each group they are listed in the default
+ * menu's order, so the list does not move when that menu arrives. Pages
+ * legacy keeps off the navbar (Monitors, Storage, Users, Roles, Menu…) have
+ * no row and always show, which keeps Settings → Menu one click away for
+ * an admin who hid Options. A hidden entry's page stays reachable by URL,
+ * as in legacy.
  */
-function useNavSections(logState: LogState): NavSection[] {
+function useNavSections(logState: LogState, entries: SystemMenuEntry[] | null, homeAbout: boolean): NavSection[] {
   const { t } = useTranslation();
   // Legacy colours its Log item by `logState()`; here a small state mark,
   // since a green "nothing wrong" would be decoration (docs/DESIGN.md).
@@ -49,36 +66,46 @@ function useNavSections(logState: LogState): NavSection[] {
     logState === 'alarm' ? { state: 'danger', stateLabel: t('Log has errors') }
       : logState === 'alert' ? { state: 'warn', stateLabel: t('Log has warnings') }
         : {};
-  return [
+  const helpLabel: Record<string, string> = {
+    ZoneMinder: t('ZoneMinder'),
+    Documentation: t('Documentation'),
+    Support: t('Support'),
+  };
+  const helpIcon: Record<string, React.ReactNode> = {
+    ZoneMinder: <Globe size={16} />,
+    Documentation: <BookOpen size={16} />,
+    Support: <LifeBuoy size={16} />,
+  };
+  const sections: NavSection[] = [
     {
       items: [
-        { label: t('Console'), icon: <LayoutDashboard size={16} />, path: '/' },
+        { label: t('Console'), icon: <LayoutDashboard size={16} />, path: '/', menuKey: 'Console' },
       ],
     },
     {
       heading: t('Watch'),
       items: [
         { label: t('Monitors'), icon: <Monitor size={16} />, path: '/monitors' },
-        { label: t('Montage'), icon: <LayoutGrid size={16} />, path: '/montage' },
-        { label: t('Review'), icon: <Film size={16} />, path: '/montagereview' },
-        { label: t('Cycle'), icon: <RefreshCcw size={16} />, path: '/cycle' },
+        { label: t('Cycle'), icon: <RefreshCcw size={16} />, path: '/cycle', menuKey: 'Watch' },
+        { label: t('Montage'), icon: <LayoutGrid size={16} />, path: '/montage', menuKey: 'Montage' },
+        { label: t('Review'), icon: <Film size={16} />, path: '/montagereview', menuKey: 'MontageReview' },
       ],
     },
     {
       heading: t('Investigate'),
       items: [
-        { label: t('Events'), icon: <Video size={16} />, path: '/events' },
-        { label: t('Reports'), icon: <FileText size={16} />, path: '/reports' },
-        { label: t('Audit'), icon: <ShieldCheck size={16} />, path: '/audit' },
-        { label: t('Log'), icon: <ScrollText size={16} />, path: '/logs', ...logMark },
+        { label: t('Events'), icon: <Video size={16} />, path: '/events', menuKey: 'Events' },
+        { label: t('Log'), icon: <ScrollText size={16} />, path: '/logs', menuKey: 'Log', ...logMark },
+        { label: t('Reports'), icon: <FileText size={16} />, path: '/reports', menuKey: 'Reports' },
+        { label: t('Audit'), icon: <ShieldCheck size={16} />, path: '/audit', menuKey: 'ReportEventAudit' },
       ],
     },
     {
       heading: t('Configure'),
       items: [
-        { label: t('Groups'), icon: <UsersRound size={16} />, path: '/groups' },
-        { label: t('Filters'), icon: <FilterIcon size={16} />, path: '/filters' },
-        { label: t('Settings'), icon: <Settings size={16} />, path: '/settings' },
+        { label: t('Settings'), icon: <Settings size={16} />, path: '/settings', menuKey: 'Options' },
+        { label: t('Groups'), icon: <UsersRound size={16} />, path: '/groups', menuKey: 'Groups' },
+        { label: t('Filters'), icon: <FilterIcon size={16} />, path: '/filters', menuKey: 'Filters' },
         { label: t('Storage'), icon: <HardDrive size={16} />, path: '/settings/storage' },
         { label: t('Users'), icon: <Users size={16} />, path: '/settings/users' },
         { label: t('Roles'), icon: <ShieldCheck size={16} />, path: '/settings/roles' },
@@ -91,6 +118,18 @@ function useNavSections(logState: LogState): NavSection[] {
       ],
     },
   ];
+  const ordered = sections.map((section) => ({ ...section, items: orderByMenu(section.items, entries) }));
+  // Rows the operator added, then legacy's help links (`ZM_HOME_ABOUT`,
+  // under the sidebar's "Other" heading in legacy too).
+  const other: NavItem[] = [
+    ...menuLinks(entries).map((e) => ({
+      label: e.label, icon: <Link2 size={16} />, path: e.link!, external: e.external,
+    })),
+    ...(homeAbout
+      ? HELP_LINKS.map((l) => ({ label: helpLabel[l.label], icon: helpIcon[l.label], path: l.href, external: true }))
+      : []),
+  ];
+  return other.length > 0 ? [...ordered, { heading: t('Other'), items: other }] : ordered;
 }
 
 /** Settings paths are prefix-matched; everything else is exact. */
@@ -138,7 +177,9 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const logState = useLogState(canSeeNav(perms, '/logs'));
-  const sections = useNavSections(logState);
+  const { entries } = useSystemMenu();
+  const { data: configs } = useZmConfigTable();
+  const sections = useNavSections(logState, entries, homeAboutOn(configs));
   const asideRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -163,7 +204,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   // Legacy canView() rules: hide what the user cannot open. A section with
   // nothing left in it disappears, heading and all.
   const visibleSections = sections
-    .map((section) => ({ ...section, items: section.items.filter((i) => canSeeNav(perms, i.path)) }))
+    .map((section) => ({ ...section, items: section.items.filter((i) => i.external || canSeeNav(perms, i.path)) }))
     .filter((section) => section.items.length > 0);
 
   const handleLogout = async () => {
@@ -246,7 +287,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
             )}
             <ul className="space-y-0.5">
               {section.items.map((item) => (
-                <li key={item.path}>
+                <li key={`${item.path}:${item.label}`}>
                   <NavLink
                     item={item}
                     isActive={isActivePath(item.path, currentPath)}
@@ -336,19 +377,16 @@ function NavLink({
   isActive: boolean;
   collapsed: boolean;
 }) {
-  return (
-    <Link
-      to={item.path}
-      aria-current={isActive ? 'page' : undefined}
-      className={clsx(
-        'flex items-center gap-2.5 px-3 py-1.5 rounded',
-        'transition-colors duration-fast',
-        'group relative',
-        isActive
-          ? 'bg-accent/10 text-accent'
-          : 'text-fg-muted hover:text-fg hover:bg-surface-2'
-      )}
-    >
+  const className = clsx(
+    'flex items-center gap-2.5 px-3 py-1.5 rounded',
+    'transition-colors duration-fast',
+    'group relative',
+    isActive
+      ? 'bg-accent/10 text-accent'
+      : 'text-fg-muted hover:text-fg hover:bg-surface-2'
+  );
+  const body = (
+    <>
       {/* Active indicator */}
       {isActive && (
         <div className="absolute start-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-accent rounded-e" />
@@ -403,6 +441,18 @@ function NavLink({
           {item.label}
         </div>
       )}
+    </>
+  );
+  if (item.external) {
+    return (
+      <a href={item.path} target="_blank" rel="noopener noreferrer" className={className}>
+        {body}
+      </a>
+    );
+  }
+  return (
+    <Link to={item.path} aria-current={isActive ? 'page' : undefined} className={className}>
+      {body}
     </Link>
   );
 }
