@@ -129,8 +129,9 @@ jobs:
           number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title \
             --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
           if [ -n "$number" ]; then
+            # The body carries the latest run and report. No comment each
+            # night: that would notify every watcher daily.
             gh issue edit "$number" --body-file "$body"
-            gh issue comment "$number" --body "Still drifting: $run_url"
           else
             gh issue create --title "$TITLE" --body-file "$body"
           fi
