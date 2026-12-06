@@ -18,6 +18,8 @@ import { usePtzCapabilities, type PtzState } from '@/features/ptz/usePtz';
 import { useMonitorStatus, type MonitorRuntime } from './useMonitorStatuses';
 import { useViewingTimeout, type ViewingTimeoutState } from './useViewingTimeout';
 import { useZmConfig } from '@/features/config/useZmConfig';
+import { useBandwidthConfig } from '@/features/config/useBandwidthConfig';
+import { useWebSiteReload } from './useWebSiteReload';
 import { useDocumentVisible } from '@/hooks/useDocumentVisible';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import { useViewingFps } from './useViewingFps';
@@ -549,17 +551,12 @@ export function useWatchPage(monitorId: number): WatchPageState {
     if (muted !== null) setIsMuted(muted);
   };
 
-  const [webSiteReloadKey, setWebSiteReloadKey] = useState(0);
-  const webSiteRefreshS = isWebSite ? Number(monitor?.refresh ?? 0) : 0;
-  useEffect(() => {
-    if (!(webSiteRefreshS > 0)) return;
-    const timer = window.setInterval(() => setWebSiteReloadKey((k) => k + 1), webSiteRefreshS * 1000);
-    return () => window.clearInterval(timer);
-  }, [webSiteRefreshS]);
+  const webSiteReloadKey = useWebSiteReload(isWebSite ? monitor?.refresh : 0);
 
   // Legacy stops playback and puts up the "are you still watching" modal
   // after `ZM_WEB_VIEWING_TIMEOUT` seconds of no input.
-  const viewingTimeoutS = useZmConfig('ZM_WEB_VIEWING_TIMEOUT', 0);
+  // No `ZM_WEB_VIEWING_TIMEOUT` row exists; legacy builds it from the bandwidth profile.
+  const viewingTimeoutS = useBandwidthConfig('VIEWING_TIMEOUT', 0);
   const idle = useViewingTimeout({
     enabled: isActive && viewMode === 'stream',
     timeoutS: viewingTimeoutS,

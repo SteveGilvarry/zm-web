@@ -876,7 +876,7 @@ describe('ClassicMonitorWatchPage — idle timeout and hidden tab', () => {
   it('stops the stream and asks whether anyone is watching after ZM_WEB_VIEWING_TIMEOUT', async () => {
     const user = userEvent.setup();
     streamState.value = 'connected';
-    stubOk({ configs: { ZM_WEB_VIEWING_TIMEOUT: '1' } });
+    stubOk({ configs: { ZM_WEB_H_VIEWING_TIMEOUT: '1' } });
     await mount();
     await ready();
 
