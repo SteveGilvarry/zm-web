@@ -41,10 +41,10 @@ test.describe('Timeline', () => {
       const id = Number((await bar.getAttribute('data-testid'))?.replace('timeline-event-', ''));
       expect(SEED.events.first <= id && id <= SEED.events.last).toBe(true);
 
-      await bar.hover();
+      // Forced, both of them: the range ends at "now", so the bars creep, and
+      // Firefox and WebKit can wait the whole test for one to hold still.
+      await bar.hover({ force: true });
       if (skin === 'modern') await expect(page.getByTestId('timeline-readout')).toBeVisible();
-      // Forced: the range ends at "now", so the bars creep and WebKit can wait
-      // the whole test for one to hold still before it clicks.
       await bar.click({ force: true });
       await expectPath(page, `/events/${id}`);
     });
