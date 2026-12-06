@@ -90,6 +90,27 @@ test.describe('Events list', () => {
       await expect(eventLink(page, SEED.events.last).first()).toBeVisible();
     });
 
+    test(`${skin}: a term list in the URL sends one preview request @route:events.list`, async ({
+      loggedInPage: page,
+    }) => {
+      // The page waits for the server's zone before resolving the dates,
+      // instead of asking once in the viewer's zone and again in the server's.
+      let previews = 0;
+      page.on('request', (r) => {
+        if (new URL(r.url()).pathname.endsWith('/api/v3/filters/preview')) previews += 1;
+      });
+      const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val: '-50 years' }]);
+      const listed = page.waitForResponse(
+        (r) => new URL(r.url()).pathname.endsWith('/api/v3/filters/preview'),
+        { timeout: 15_000 },
+      );
+      await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
+      expect((await total(await listed))).toBe(SEED.events.count);
+      // Give a second request time to show up if the page were still sending one.
+      await page.waitForTimeout(1_500);
+      expect(previews).toBe(1);
+    });
+
     test.describe('in a browser far east of UTC', () => {
       // Kiritimati is UTC+14. Before the fix the page sent the viewer's wall
       // clock with `Z` stuck on, 14 hours off the real instant zm-api
@@ -123,9 +144,8 @@ test.describe('Events list', () => {
         );
         // A preview counts for a term only when it went out after that term
         // was opened and its value is near the instant the term names. The
-        // page can ask twice (before and after it learns the server's zone),
-        // and a calendar step resolves a day apart in the two zones, so
-        // "far from the previous value" was not enough to tell terms apart.
+        // page waits for the server's zone and asks once; matching by value
+        // still tells terms apart if an earlier page's request lands late.
         const open = async (val: string, expected: number, tolerance: number) => {
           const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val }]);
           const from = previews.length;

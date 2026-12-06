@@ -240,6 +240,18 @@ test.describe('Filters — classic Use Filter', () => {
     await expect(page.getByRole('textbox', { name: /^name$/i })).toHaveValue('e2e-Recent motion');
     await expect(box).toContainText('e2e-Recent motion');
   });
+
+  test('classic filter shows Execute disabled until an action is ticked @route:filters', async ({ loggedInPage: page }) => {
+    // Never pressed: this only reads the button's state (filter.js updateButtons).
+    await gotoSkin(page, '/filters', 'classic');
+    const execute = page.getByRole('button', { name: 'Execute', exact: true });
+    await expect(execute).toBeVisible();
+    await expect(execute).toBeDisabled();
+    await page.getByLabel('Archive all matches', { exact: true }).check();
+    await expect(execute).toBeEnabled();
+    await page.getByLabel('Archive all matches', { exact: true }).uncheck();
+    await expect(execute).toBeDisabled();
+  });
 });
 
 /**
