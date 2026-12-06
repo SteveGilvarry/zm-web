@@ -94,6 +94,7 @@ export function ConfigRow({
               <div className="flex items-center gap-2">
                 <TypedConfigInput
                   config={config}
+                  label={config.name}
                   value={editValue}
                   onChange={onEditValueChange}
                   onCommit={onSave}

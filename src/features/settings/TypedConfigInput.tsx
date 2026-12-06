@@ -15,6 +15,8 @@ interface Props {
   autoFocus?: boolean;
   /** Element id, so a `<label htmlFor>` can name the control. */
   id?: string;
+  /** Names the control when no `<label htmlFor>` does (modern's inline editor). */
+  label?: string;
   disabled?: boolean;
   /**
    * `legacy` draws the control the way `options.php:315-371` does: a bare
@@ -41,7 +43,7 @@ export interface ConfigSelectSlotProps {
 }
 
 export function TypedConfigInput({
-  config, value, onChange, onCommit, onCancel, autoFocus, id, disabled, variant = 'modern', inputClassName, renderSelect,
+  config, value, onChange, onCommit, onCancel, autoFocus, id, label, disabled, variant = 'modern', inputClassName, renderSelect,
 }: Props) {
   const { t } = useTranslation();
   const [revealed, setRevealed] = useState(false);
@@ -50,7 +52,7 @@ export function TypedConfigInput({
   // being edited, which is a state, not decoration.
   const baseInput = inputClassName
     ?? 'px-2 py-1 text-xs font-mono bg-surface border border-accent rounded text-fg focus:outline-none';
-  const common = { id, disabled, autoFocus };
+  const common = { id, disabled, autoFocus, 'aria-label': label };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && onCommit && !(e.target instanceof HTMLTextAreaElement)) onCommit();
@@ -85,7 +87,7 @@ export function TypedConfigInput({
         <span
           role="radiogroup"
           id={id}
-          aria-label={config.name.replace(/^ZM_/, '')}
+          aria-label={label ?? config.name.replace(/^ZM_/, '')}
           className="inline-flex flex-wrap items-center gap-x-4 gap-y-1"
         >
           {choices.map((o) => (

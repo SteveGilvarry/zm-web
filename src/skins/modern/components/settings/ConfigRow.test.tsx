@@ -95,7 +95,7 @@ describe('ConfigRow — choice hints', () => {
       { name: 'ZM_LOG_LEVEL_FILE', type: 'integer', hint: LOG_LEVELS, value: '-1' },
       { isEditing: true, editValue: '-1' },
     );
-    const select = screen.getByRole('combobox');
+    const select = screen.getByRole('combobox', { name: 'ZM_LOG_LEVEL_FILE' });
     expect(screen.getByRole('option', { name: 'Warning' })).toHaveProperty('selected', true);
     await user.selectOptions(select, 'Info');
     expect(onEditValueChange).toHaveBeenCalledWith('0');
