@@ -12,12 +12,14 @@ vi.mock('@/skins/AppShell', () => ({
 
 // The editor target lives in `?id=`; stand in for the router with an
 // in-memory search object so navigate() re-renders the page.
-const mockSearch: { id?: number | 'new' } = {};
+const mockSearch: { id?: number | 'new'; dupId?: number } = {};
 let rerenderPage: (() => void) | null = null;
 const mockNavigate = vi.fn((opts: { search?: (prev: Record<string, unknown>) => Record<string, unknown> }) => {
   const next = opts.search?.({ ...mockSearch }) ?? {};
   delete mockSearch.id;
+  delete mockSearch.dupId;
   if (next.id === 'new' || typeof next.id === 'number') mockSearch.id = next.id;
+  if (typeof next.dupId === 'number') mockSearch.dupId = next.dupId;
   rerenderPage?.();
 });
 vi.mock('@tanstack/react-router', () => ({
@@ -48,6 +50,7 @@ beforeAll(() => {
 afterEach(() => {
   server.resetHandlers();
   delete mockSearch.id;
+  delete mockSearch.dupId;
   rerenderPage = null;
 });
 afterAll(() => {
@@ -229,5 +232,32 @@ describe('PTZ controls page — editor and guards', () => {
     expect(within(dialog).queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /ok/i }));
     expect(deleted).toBe(0);
+  });
+
+  it('Clone opens the editor as "Clone of" and POSTs a new profile', async () => {
+    seedControls([{ id: 4, name: 'Axis', type: 'Remote', protocol: 'AxisV2', can_zoom: 1 }]);
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post('/api/v3/controls', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 9, ...body }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(screen.getByText('Axis')).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Clone Axis' }));
+    expect(mockSearch).toEqual({ dupId: 4 });
+    const dialog = await screen.findByRole('dialog', { name: /Control Capability - Clone of Axis/ });
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Clone of Axis');
+    await user.click(within(dialog).getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body!.name).toBe('Clone of Axis');
+    expect(body!.protocol).toBe('AxisV2');
+    expect(body!.can_zoom).toBe(1);
+    expect(body!).not.toHaveProperty('id');
+    await waitFor(() => expect(mockSearch).toEqual({}));
   });
 });

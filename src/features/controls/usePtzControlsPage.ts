@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { listControls, getControl, deleteControl, type Control } from '@/api/controls';
+import { listControls, getControl, deleteControl, cloneControlSeed, type Control } from '@/api/controls';
 import { isDeleted } from '@/types';
 import { getMonitors } from '@/api/monitors';
 import { useAuthStore } from '@/stores/auth';
@@ -21,10 +21,13 @@ export interface ControlRow {
 /** `?id=new` opens the create form, `?id=<n>` the edit form; absent = list. */
 export type ControlEditorTarget = number | 'new' | null;
 
-function parseEditorTarget(raw: unknown): ControlEditorTarget {
-  if (raw === 'new') return 'new';
+function parseId(raw: unknown): number | null {
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
   return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function parseEditorTarget(raw: unknown): ControlEditorTarget {
+  return raw === 'new' ? 'new' : parseId(raw);
 }
 
 /**
@@ -38,8 +41,12 @@ export function usePtzControlsPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { id?: unknown };
-  const editorTarget = parseEditorTarget(search.id);
+  const search = useSearch({ strict: false }) as { id?: unknown; dupId?: unknown };
+  const editTarget = parseEditorTarget(search.id);
+  /** Legacy `?view=controlcap&dupId=<n>`: a create form seeded from row n. `?id=` wins. */
+  const cloneSourceId = editTarget === null ? parseId(search.dupId) : null;
+  /** The row the form loads: the one edited, or the clone's source. */
+  const editorTarget: ControlEditorTarget = editTarget ?? cloneSourceId;
 
   const controlsQ = useQuery({
     queryKey: ['controls'],
@@ -62,10 +69,12 @@ export function usePtzControlsPage() {
     queryFn: () => getControl(editorTarget as number),
     enabled: isAuthenticated && typeof editorTarget === 'number' && !listed && controlsQ.isSuccess,
   });
-  const editing: Control | null = typeof editorTarget === 'number' ? listed ?? singleQ.data ?? null : null;
+  const loaded: Control | null = typeof editorTarget === 'number' ? listed ?? singleQ.data ?? null : null;
+  const editing = cloneSourceId === null ? loaded : null;
+  const cloneSeed = useMemo(() => (cloneSourceId !== null && loaded ? cloneControlSeed(loaded) : null), [cloneSourceId, loaded]);
   const editorOpen = editorTarget !== null;
-  const editorLoading = editorTarget !== null && editorTarget !== 'new' && !editing && (controlsQ.isLoading || singleQ.isLoading);
-  const editorMissing = typeof editorTarget === 'number' && !editing && !editorLoading;
+  const editorLoading = editorTarget !== null && editorTarget !== 'new' && !loaded && (controlsQ.isLoading || singleQ.isLoading);
+  const editorMissing = typeof editorTarget === 'number' && !loaded && !editorLoading;
 
   const monitorsByControl = useMemo(() => {
     const out = new Map<number, Pick<Monitor, 'id' | 'name'>[]>();
@@ -109,13 +118,15 @@ export function usePtzControlsPage() {
 
   /* ----- Editor target in the URL ---------------------------------------- */
 
-  const setEditorTarget = (target: ControlEditorTarget) =>
+  /** One of `?id=` (edit or create) or `?dupId=` (clone) at a time; null clears both. */
+  const setEditorTarget = (target: ControlEditorTarget, key: 'id' | 'dupId' = 'id') =>
     void navigate({
       to: '/settings/ptz-controls',
       search: (prev: Record<string, unknown>) => {
         const next = { ...prev };
-        if (target === null) delete next.id;
-        else next.id = target;
+        delete next.id;
+        delete next.dupId;
+        if (target !== null) next[key] = target;
         return next;
       },
       replace: target === null,
@@ -192,10 +203,13 @@ export function usePtzControlsPage() {
     editorOpen,
     editorTarget,
     editing,
+    /** Set while `?dupId=` is open: the source's fields under the clone name. */
+    cloneSeed,
     editorLoading,
     editorMissing,
     openCreate: () => setEditorTarget('new'),
     openEdit: (c: Control) => setEditorTarget(c.id),
+    openClone: (c: Control) => setEditorTarget(c.id, 'dupId'),
     closeEditor: () => setEditorTarget(null),
     onSaved: () => {
       void qc.invalidateQueries({ queryKey: ['controls'] });

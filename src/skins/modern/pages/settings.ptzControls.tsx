@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { Trans, useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ArrowUpDown, Loader2, Pencil, Plus, Search, ShieldAlert, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Copy, Loader2, Pencil, Plus, Search, ShieldAlert, Trash2 } from 'lucide-react';
 
 import { AppShell } from '@/skins/AppShell';
 import { Button } from '@/components/common/Button';
@@ -78,7 +78,7 @@ export default function SettingsPtzControlsPage() {
                     <SortTh k="protocol" p={p}>{t('Protocol')}</SortTh>
                     <th className={th}>{t('Capabilities')}</th>
                     <th className={clsx(th, 'text-end')}>{t('In use')}</th>
-                    <th className={clsx(th, 'text-end w-24')}>{t('Actions')}</th>
+                    <th className={clsx(th, 'text-end w-28')}>{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -112,6 +112,15 @@ export default function SettingsPtzControlsPage() {
                           </button>
                           <button
                             type="button"
+                            onClick={() => p.openClone(c)}
+                            className={iconBtn}
+                            aria-label={t('Clone {{name}}', { name: c.name })}
+                            title={t('Clone')}
+                          >
+                            <Copy size={12} />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => p.requestDelete(c)}
                             className="p-1 rounded text-fg-dim hover:text-danger hover:bg-danger/10 transition-colors"
                             aria-label={t('Delete {{name}}', { name: c.name })}
@@ -133,7 +142,9 @@ export default function SettingsPtzControlsPage() {
         <Modal
           isOpen
           onClose={p.closeEditor}
-          title={p.editing ? t('Control Capability - {{name}}', { name: p.editing.name }) : t('New control profile')}
+          title={(p.editing ?? p.cloneSeed)
+            ? t('Control Capability - {{name}}', { name: (p.editing ?? p.cloneSeed)!.name })
+            : t('New control profile')}
         >
           {p.editorLoading ? (
             <div className="flex items-center gap-2 text-sm text-fg-dim py-6 justify-center">
@@ -143,7 +154,13 @@ export default function SettingsPtzControlsPage() {
             <p role="alert" className="text-sm text-danger">{t('No control profile with id {{id}}.', { id: p.editorTarget })}</p>
           ) : (
             <RequirePerm feature="control" level="Edit" fallback="message">
-              <ControlEditor key={p.editing?.id ?? 'new'} editing={p.editing} onSaved={p.onSaved} onCancel={p.closeEditor} />
+              <ControlEditor
+                key={p.editing?.id ?? (p.cloneSeed ? `dup-${p.editorTarget}` : 'new')}
+                editing={p.editing}
+                seed={p.cloneSeed}
+                onSaved={p.onSaved}
+                onCancel={p.closeEditor}
+              />
             </RequirePerm>
           )}
         </Modal>
@@ -214,10 +231,10 @@ const EDITOR_CLASSES = {
 };
 
 function ControlEditor({
-  editing, onSaved, onCancel,
-}: { editing: Control | null; onSaved: (c: Control) => void; onCancel: () => void }) {
+  editing, seed, onSaved, onCancel,
+}: { editing: Control | null; seed: Control | null; onSaved: (c: Control) => void; onCancel: () => void }) {
   const { t } = useTranslation();
-  const e = useControlEditor(editing, onSaved);
+  const e = useControlEditor(editing, onSaved, seed);
   const activeTab = e.tabs.find((tab) => tab.key === e.tab) ?? e.tabs[0];
 
   return (

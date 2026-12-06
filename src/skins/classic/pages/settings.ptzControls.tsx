@@ -1,6 +1,7 @@
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from '@tanstack/react-router';
+import { ArrowLeft, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 
 import { AppShell } from '@/skins/AppShell';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -16,6 +17,7 @@ import { useControlEditor } from '@/features/controls/useControlEditor';
 import { usePtzControlsPage } from '@/features/controls/usePtzControlsPage';
 import { useOptionsTabs } from '@/features/settings/useOptionsTabs';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
+import { useCanGoBack } from '@/features/nav/useCanGoBack';
 import { OptionsRail } from '../components/settings/OptionsRail';
 import {
   ClassicButton, ClassicSearch, ClassicSortTh, ClassicTable, ClassicToolbar, YesNo,
@@ -24,9 +26,9 @@ import {
 
 /**
  * Options → Control — classic skin. Legacy `?view=options&tab=control`
- * bootstrap-table (mark column, Id, Name, Protocol, capability
- * Yes/No columns, presets) and, with `?id=`, the `?view=controlcap` pill
- * form in its place.
+ * bootstrap-table (mark column, Name, Protocol, capability Yes/No columns,
+ * presets; Id is hidden on first run) and, with `?id=` or `?dupId=`, the
+ * `?view=controlcap` pill form in its place.
  */
 export default function ClassicSettingsPtzControlsPage() {
   const { t } = useTranslation();
@@ -34,6 +36,7 @@ export default function ClassicSettingsPtzControlsPage() {
   const tabs = useOptionsTabs();
   const router = useRouter();
   const { can } = usePerms();
+  const canGoBack = useCanGoBack();
   useSiteTitle(t('Control'));
   const canEdit = can('control', 'Edit');
   const viewOnly = (label: string) => (canEdit ? undefined : cannotEditReason(t, label, t('Control')));
@@ -53,24 +56,50 @@ export default function ClassicSettingsPtzControlsPage() {
                   <ClassicToolbar
                     end={<ClassicSearch value={p.query} onChange={p.setQuery} placeholder={t('Search')} />}
                   >
-                    <ClassicButton onClick={() => router.history.back()} aria-label={t('Back')} title={t('Back')}>←</ClassicButton>
-                    <ClassicButton onClick={p.refetch} aria-label={t('Refresh')} title={t('Refresh')}>⟳</ClassicButton>
-                    {/* _options_controlcaps.php:12-15: shown to everyone, disabled without Control edit. */}
-                    <ClassicButton tone="primary" onClick={p.openCreate} disabledReason={viewOnly(t('Add'))}>{t('Add')}</ClassicButton>
+                    {/* _options_controlcaps.php:10-15: glyph buttons with legacy's titles. */}
+                    <ClassicButton onClick={() => router.history.back()} disabled={!canGoBack} aria-label={t('Back')} title={t('Back')}>
+                      <ArrowLeft size={14} className="rtl:-scale-x-100" aria-hidden />
+                    </ClassicButton>
+                    <ClassicButton onClick={p.refetch} aria-label={t('Refresh')} title={t('Refresh')}>
+                      <RefreshCw size={14} aria-hidden />
+                    </ClassicButton>
+                    {/* Shown to everyone, disabled without Control edit. */}
+                    <ClassicButton
+                      onClick={p.openCreate}
+                      aria-label={t('Add New Control')}
+                      title={t('Add New Control')}
+                      disabledReason={viewOnly(t('Add New Control'))}
+                    >
+                      <Plus size={14} aria-hidden />
+                    </ClassicButton>
                     <ClassicButton
                       disabled={p.selectedRows.length !== 1}
-                      disabledReason={viewOnly(t('Edit'))}
+                      aria-label={t('Edit Control')}
+                      title={t('Edit Control')}
+                      disabledReason={viewOnly(t('Edit Control'))}
                       onClick={() => p.selectedRows[0] && p.openEdit(p.selectedRows[0].control)}
                     >
-                      {t('Edit')}
+                      <Pencil size={14} aria-hidden />
+                    </ClassicButton>
+                    {/* controlcaps.js: Clone needs exactly one marked row, like Edit. */}
+                    <ClassicButton
+                      disabled={p.selectedRows.length !== 1}
+                      aria-label={t('Clone')}
+                      title={t('Clone')}
+                      disabledReason={viewOnly(t('Clone'))}
+                      onClick={() => p.selectedRows[0] && p.openClone(p.selectedRows[0].control)}
+                    >
+                      <Copy size={14} aria-hidden />
                     </ClassicButton>
                     <ClassicButton
                       tone="danger"
                       disabled={p.selectedRows.length === 0}
+                      aria-label={t('Delete')}
+                      title={t('Delete')}
                       disabledReason={viewOnly(t('Delete'))}
                       onClick={() => p.requestDelete(p.selectedRows.map((r) => r.control))}
                     >
-                      {t('Delete')}
+                      <Trash2 size={14} aria-hidden />
                     </ClassicButton>
                   </ClassicToolbar>
 
@@ -95,7 +124,6 @@ export default function ClassicSettingsPtzControlsPage() {
                               />
                             </th>
                           )}
-                          <ClassicSortTh active={p.sortKey === 'id'} dir={p.sortDir} onClick={() => p.toggleSort('id')}>{t('Id')}</ClassicSortTh>
                           <ClassicSortTh active={p.sortKey === 'name'} dir={p.sortDir} onClick={() => p.toggleSort('name')}>{t('Name')}</ClassicSortTh>
                           <ClassicSortTh active={p.sortKey === 'protocol'} dir={p.sortDir} onClick={() => p.toggleSort('protocol')}>{t('Protocol')}</ClassicSortTh>
                           <th className={clsx(classicTh, 'text-center')}>{t('Can Move')}</th>
@@ -108,11 +136,10 @@ export default function ClassicSettingsPtzControlsPage() {
                           <th className={clsx(classicTh, 'text-center')}>{t('Can Indicator Light')}</th>
                           <th className={clsx(classicTh, 'text-center')}>{t('Can Play Audio')}</th>
                           <th className={clsx(classicTh, 'text-center')}>{t('Has Presets')}</th>
-                          <th className={clsx(classicTh, 'text-end')}>{t('Monitors')}</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {p.rows.map(({ control: c, monitors }) => (
+                        {p.rows.map(({ control: c }) => (
                           <tr key={c.id}>
                             {canEdit && (
                               <td className={classicTd}>
@@ -124,7 +151,6 @@ export default function ClassicSettingsPtzControlsPage() {
                                 />
                               </td>
                             )}
-                            <td className={clsx(classicTd, 'font-mono text-xs text-zinc-500')}>{c.id}</td>
                             <td className={classicTd}>
                               {canEdit ? (
                                 <button type="button" onClick={() => p.openEdit(c)} className={classicLink}>{c.name}</button>
@@ -140,12 +166,6 @@ export default function ClassicSettingsPtzControlsPage() {
                             <td className={clsx(classicTd, 'text-center')}><YesNo value={c.can_indicator_light} /></td>
                             <td className={clsx(classicTd, 'text-center')}><YesNo value={c.can_audio_play} /></td>
                             <td className={clsx(classicTd, 'text-center font-mono text-xs')}>{presetsCell(c)}</td>
-                            <td
-                              className={clsx(classicTd, 'text-end font-mono text-xs tabular-nums')}
-                              title={monitors.map((m) => m.name).join(', ') || undefined}
-                            >
-                              {p.monitorsLoading ? '…' : monitors.length}
-                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -221,16 +241,24 @@ function ClassicControlEditor({ p }: { p: ReturnType<typeof usePtzControlsPage> 
   }
   return (
     <RequirePerm feature="control" level="Edit" fallback="message">
-      <ClassicControlForm key={p.editing?.id ?? 'new'} editing={p.editing} onSaved={p.onSaved} onCancel={p.closeEditor} />
+      <ClassicControlForm
+        key={p.editing?.id ?? (p.cloneSeed ? `dup-${p.editorTarget}` : 'new')}
+        editing={p.editing}
+        seed={p.cloneSeed}
+        onSaved={p.onSaved}
+        onCancel={p.closeEditor}
+      />
     </RequirePerm>
   );
 }
 
 function ClassicControlForm({
-  editing, onSaved, onCancel,
-}: { editing: Control | null; onSaved: (c: Control) => void; onCancel: () => void }) {
+  editing, seed, onSaved, onCancel,
+}: { editing: Control | null; seed: Control | null; onSaved: (c: Control) => void; onCancel: () => void }) {
   const { t } = useTranslation();
-  const e = useControlEditor(editing, onSaved);
+  const e = useControlEditor(editing, onSaved, seed);
+  /** controlcap.php:202 heads the form with the name it loaded, the clone's too. */
+  const heading = editing ?? seed;
   const activeTab = e.tabs.find((tab) => tab.key === e.tab) ?? e.tabs[0];
 
   return (
@@ -244,7 +272,7 @@ function ClassicControlForm({
       <div className="flex items-center gap-2 px-3 py-2 border-b border-zinc-300">
         <ClassicButton onClick={onCancel} aria-label={t('Back')} title={t('Back')}>←</ClassicButton>
         <h2 className="flex-1 text-center text-base font-semibold text-zinc-800">
-          {editing ? t('Control Capability - {{name}}', { name: editing.name }) : t('New Control Capability')}
+          {heading ? t('Control Capability - {{name}}', { name: heading.name }) : t('New Control Capability')}
         </h2>
       </div>
       <div className="flex items-stretch">
