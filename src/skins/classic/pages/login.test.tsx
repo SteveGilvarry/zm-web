@@ -63,13 +63,24 @@ describe('Classic login page', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/session has expired/i);
   });
 
-  it('shows the backend message when sign-in fails', async () => {
-    server.use(http.post('/api/v3/auth/login', () => HttpResponse.json({ message: 'Invalid username or password.' }, { status: 401 })));
+  it('a rejected password reads as legacy\'s message, whatever the server says (login.php:97)', async () => {
+    server.use(http.post('/api/v3/auth/login', () => HttpResponse.json({ error: 'unauthorized' }, { status: 401 })));
     const user = userEvent.setup();
     renderWithProviders(<ClassicLoginPage />);
     await user.type(screen.getByPlaceholderText('Username'), 'admin');
     await user.type(screen.getByPlaceholderText('Password'), 'nope');
     await user.click(screen.getByRole('button', { name: 'Login' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/invalid username/i));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/^Invalid username or password\.$/));
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('any other failure keeps the server\'s message, so a lockout or outage is not called a wrong password', async () => {
+    server.use(http.post('/api/v3/auth/login', () => HttpResponse.json({ message: 'Too many requests' }, { status: 429 })));
+    const user = userEvent.setup();
+    renderWithProviders(<ClassicLoginPage />);
+    await user.type(screen.getByPlaceholderText('Username'), 'admin');
+    await user.type(screen.getByPlaceholderText('Password'), 'nope');
+    await user.click(screen.getByRole('button', { name: 'Login' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Too many requests'));
   });
 });

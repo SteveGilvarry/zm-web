@@ -261,7 +261,7 @@ function ClassicThisSession() {
       className="bg-white border border-zinc-300 rounded-sm p-3 space-y-3"
     >
       <p className="text-sm text-zinc-500">
-        {t('These settings apply to this browser only. They are kept in the browser rather than saved on the server, so they do not affect other browsers or other users.')}
+        {t('These settings apply to this browser session only. They are kept in a cookie rather than saved on the server, so they do not affect other sessions or other users.')}
       </p>
       <div className="flex justify-end">
         <ClassicButton tone="primary" type="submit">{t('Save')}</ClassicButton>

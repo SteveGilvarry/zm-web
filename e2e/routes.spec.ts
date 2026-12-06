@@ -81,7 +81,8 @@ const ANCHORS: Record<PageKey, Anchor> = {
   'settings.state': (p) => p.getByRole('button', { name: /^apply state e2e-night$/i }),
   'settings.ptzControls': (p) => p.getByText('e2e-PTZ Dome (Pelco-D)').first(),
   'settings.apiTokens': (p) =>
-    p.getByRole('checkbox', { name: `API enabled for ${SEED.viewer.username}` }),
+    // Classic has no API Enabled column (legacy dropped it); both skins revoke.
+    p.getByRole('checkbox', { name: `Revoke tokens for ${SEED.admin.username}` }),
   // Opens on Datasets; the stock COCO row is what a fresh schema ships.
   'settings.ai': (p) => p.getByRole('row', { name: /COCO/ }).first(),
   'settings.roles': (p, skin) =>

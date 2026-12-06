@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { login } from '@/api/auth';
+import { login, LoginError } from '@/api/auth';
 import { useAuthStore } from '@/stores/auth';
 import { safeRedirectTarget } from './redirect';
 import { homeViewRoute } from './homeView';
@@ -37,6 +37,9 @@ export function useLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server refused the username or password (401), as opposed to a
+  // lockout, an outage or a network error.
+  const [badCredentials, setBadCredentials] = useState(false);
 
   const goOn = () => {
     const target = safeRedirectTarget(redirect);
@@ -53,6 +56,7 @@ export function useLoginPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setBadCredentials(false);
     setIsLoading(true);
 
     try {
@@ -61,6 +65,7 @@ export function useLoginPage() {
       goOn();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Login failed'));
+      setBadCredentials(err instanceof LoginError && err.status === 401);
     } finally {
       setIsLoading(false);
     }
@@ -79,6 +84,7 @@ export function useLoginPage() {
     toggleShowPassword: () => setShowPassword((v) => !v),
     isLoading,
     error,
+    badCredentials,
     handleSubmit,
   };
 }

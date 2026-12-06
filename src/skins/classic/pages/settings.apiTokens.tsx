@@ -13,7 +13,7 @@ import { ClassicButton, ClassicTable, ClassicToolbar, classicTd, classicTh } fro
 
 /**
  * Options → API — classic skin, legacy `_options_api.php`: Username /
- * Revoke Token / API Enabled, [Update] on the start side and the red
+ * Revoke Token (legacy dropped API Enabled in d24816600), [Update] on the start side and the red
  * [Revoke All Tokens] on the end. Legacy's [New Token] is gone with
  * sessions, so it is not rendered.
  */
@@ -79,7 +79,6 @@ export default function ClassicSettingsApiTokensPage() {
                           <tr>
                             <th className={classicTh}>{t('Username')}</th>
                             <th className={classicTh}>{t('Revoke Token')}</th>
-                            <th className={classicTh}>{t('API Enabled')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -93,15 +92,6 @@ export default function ClassicSettingsApiTokensPage() {
                                   disabled={!a.canEdit}
                                   onChange={() => a.toggleRevoke(row.user.id)}
                                   aria-label={t('Revoke tokens for {{name}}', { name: row.user.username })}
-                                />
-                              </td>
-                              <td className={classicTd}>
-                                <input
-                                  type="checkbox"
-                                  checked={row.apiEnabled}
-                                  disabled={!a.canEdit}
-                                  onChange={(e) => a.setApiEnabled(row.user.id, e.target.checked)}
-                                  aria-label={t('API enabled for {{name}}', { name: row.user.username })}
                                 />
                               </td>
                             </tr>

@@ -85,19 +85,18 @@ async function mount() {
 }
 
 describe('ClassicSettingsApiTokensPage', () => {
-  it('lists users alphabetically with the legacy columns and current API state', async () => {
+  it('lists users alphabetically with legacy columns: no API Enabled (removed by d24816600)', async () => {
     signIn();
     seed();
     await mount();
 
     expect(await screen.findByText('admin')).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent))
-      .toEqual(['Username', 'Revoke Token', 'API Enabled']);
+      .toEqual(['Username', 'Revoke Token']);
     // Sorted by username, not by the order the API returned them.
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows.map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['admin', 'ops']);
-    expect(screen.getByRole('checkbox', { name: 'API enabled for admin' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'API enabled for ops' })).not.toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: /API enabled for/ })).toBeNull();
   });
 
   it('Update writes only the rows that changed', async () => {
@@ -110,15 +109,12 @@ describe('ClassicSettingsApiTokensPage', () => {
     const update = screen.getByRole('button', { name: 'Update' });
     expect(update).toBeDisabled();
 
-    await user.click(screen.getByRole('checkbox', { name: 'API enabled for ops' }));
     await user.click(screen.getByRole('checkbox', { name: 'Revoke tokens for admin' }));
     expect(update).toBeEnabled();
     await user.click(update);
 
-    await waitFor(() => expect(sent).toHaveLength(2));
-    const ops = sent.find((r) => r.id === '2')!;
-    expect(ops.body).toEqual({ api_enabled: 1 });
-    // admin's API state did not change, so only the revocation floor is sent.
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // Only the ticked row is written, and only its revocation floor.
     const admin = sent.find((r) => r.id === '1')!;
     expect(Object.keys(admin.body)).toEqual(['token_min_expiry']);
     expect(admin.body.token_min_expiry).toBeCloseTo(Math.floor(Date.now() / 1000), -1);
@@ -131,10 +127,10 @@ describe('ClassicSettingsApiTokensPage', () => {
     const user = userEvent.setup();
 
     await screen.findByText('admin');
-    await user.click(screen.getByRole('checkbox', { name: 'API enabled for ops' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Revoke tokens for ops' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    expect(screen.getByRole('checkbox', { name: 'API enabled for ops' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Revoke tokens for ops' })).not.toBeChecked();
     expect(screen.getByRole('button', { name: 'Update' })).toBeDisabled();
     expect(sent).toHaveLength(0);
   });
@@ -171,7 +167,7 @@ describe('ClassicSettingsApiTokensPage', () => {
     await mount();
 
     expect(await screen.findByText('admin')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'API enabled for admin' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Revoke tokens for admin' })).toBeDisabled();
     // _options_api.php:37-39: Update and Revoke All Tokens shown, disabled.
     for (const name of ['Update', 'Revoke All Tokens']) {
       const button = screen.getByRole('button', { name });

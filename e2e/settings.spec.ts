@@ -437,16 +437,17 @@ test.describe('Settings — API access', () => {
     }) => {
       await gotoSkin(page, '/settings/api-tokens', skin);
 
-      // One row per user, with the two things `PUT /users/{id}` can change.
+      // One row per user. Modern shows both things `PUT /users/{id}` can
+      // change; classic only revokes, as legacy dropped its API Enabled column.
       // Nothing is clicked: revoking would sign the seeded accounts out from
       // under the other workers.
-      await expect(
-        page.getByRole('checkbox', { name: `API enabled for ${SEED.viewer.username}` }),
-      ).toBeVisible();
+      const apiEnabled = page.getByRole('checkbox', { name: `API enabled for ${SEED.viewer.username}` });
+      if (skin === 'modern') await expect(apiEnabled).toBeVisible();
       await expect(
         page.getByRole('checkbox', { name: `Revoke tokens for ${SEED.admin.username}` }),
       ).toBeVisible();
       await expect(page.getByRole('button', { name: /revoke all tokens/i })).toBeVisible();
+      if (skin === 'classic') await expect(apiEnabled).toHaveCount(0);
     });
   }
 });
