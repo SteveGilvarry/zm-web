@@ -153,6 +153,8 @@
   "Presets ({{count}})_other": "Presets ({{count}})",
   "Restarted {{count}}× since boot_one": "Restarted {{count}}× since boot",
   "Restarted {{count}}× since boot_other": "Restarted {{count}}× since boot",
+  "Restarting {{count}} monitor_one": "Restarting {{count}} monitor",
+  "Restarting {{count}} monitor_other": "Restarting {{count}} monitors",
   "Showing {{count}} of {{total}} rows_one": "Showing {{count}} of {{total}} rows",
   "Showing {{count}} of {{total}} rows_other": "Showing {{count}} of {{total}} rows",
   "Showing {{first}} to {{last}} of {{count}} monitor_one": "Showing {{first}} to {{last}} of {{count}} monitor",

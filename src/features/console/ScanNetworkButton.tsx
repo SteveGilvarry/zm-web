@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { MonitorCreatePayload } from '@/api/monitors-crud';
 
 // Code-split: the wizard is only fetched when an operator opens it.
@@ -21,12 +22,19 @@ export function ScanNetworkButton({ onEditFirst, trigger }: {
   trigger: (open: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const qc = useQueryClient();
   return (
     <>
       {trigger(() => setOpen(true))}
       {open && (
         <Suspense fallback={null}>
-          <DiscoveryDialog open onClose={() => setOpen(false)} onEditFirst={onEditFirst} />
+          <DiscoveryDialog
+            open
+            onClose={() => setOpen(false)}
+            onEditFirst={onEditFirst}
+            // "Add camera" wrote a monitor: the list behind the dialog shows it.
+            onCreated={() => qc.invalidateQueries({ queryKey: ['monitors'] })}
+          />
         </Suspense>
       )}
     </>

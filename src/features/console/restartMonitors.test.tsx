@@ -89,8 +89,7 @@ describe('useRestartMonitors', () => {
     expect(confirm).toHaveBeenCalledWith('Restart capture on Front, Drive?');
     await waitFor(() => expect(posted).toHaveLength(2));
     expect(posted.sort()).toEqual(['/api/v3/daemons/zmc%20-m%201/restart', '/api/v3/daemons/zmc%20-m%202/restart']);
-    // Tests run without the plural catalogue, so the key's own wording shows.
-    await waitFor(() => expect(toasts()).toEqual(['success: Restarting 2 monitor']));
+    await waitFor(() => expect(toasts()).toEqual(['success: Restarting 2 monitors']));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['daemons'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['monitorStatuses'] });
   });
