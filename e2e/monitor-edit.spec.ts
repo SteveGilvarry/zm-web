@@ -151,6 +151,42 @@ test.describe('Monitor editor', () => {
     await listed;
   });
 
+  // monitor.js `Analysing_onChange`: Motion Detection None hides the analysis
+  // rows. Only the draft changes; Cancel leaves the monitor as it was.
+  test('classic editor hides analysis fields when Motion Detection is None @route:monitors.watch', async ({
+    loggedInPage: page,
+  }) => {
+    const patches: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH' && new URL(r.url()).pathname.startsWith('/api/v3/monitors/')) patches.push(r.url());
+    });
+    await gotoSkin(page, `/monitors/${SEED.monitors.frontDoor}`, 'classic');
+    await page
+      .getByRole('button', { name: /edit configuration|^edit monitor$|^edit$/i })
+      .first()
+      .click();
+    const editor = page.getByTestId('monitor-editor');
+    await expect(editor).toBeVisible({ timeout: 15_000 });
+    await editor.getByRole('navigation', { name: 'Monitor tabs' }).getByRole('button', { name: 'Analysis', exact: true }).click();
+
+    const motion = editor.getByRole('combobox', { name: 'Motion Detection', exact: true });
+    const analysisImage = editor.getByRole('combobox', { name: 'Analysis Image', exact: true });
+    const analysisFps = editor.getByRole('spinbutton', { name: 'Analysis FPS', exact: true });
+    await expect(motion).toHaveValue('Always');
+    await expect(analysisImage).toBeVisible();
+    await expect(analysisFps).toBeVisible();
+
+    await motion.selectOption('None');
+    await expect(analysisImage).toHaveCount(0);
+    await expect(analysisFps).toHaveCount(0);
+    await expect(editor.getByRole('combobox', { name: 'Reference Image Blend %ge', exact: true })).toHaveCount(0);
+
+    await motion.selectOption('Always');
+    await expect(analysisImage).toBeVisible();
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    expect(patches).toEqual([]);
+  });
+
   // Legacy Clone (`?view=monitor&dupId=N`) opens the editor filled from the
   // source and creates nothing until Save. A one-click POST here would start
   // a second capture against the same camera.
