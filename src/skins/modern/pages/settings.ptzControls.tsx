@@ -61,7 +61,7 @@ export default function SettingsPtzControlsPage() {
             />
           </div>
 
-          <div className="rounded border border-border-subtle overflow-hidden">
+          <div className="rounded border border-border-subtle overflow-x-auto">
             <QueryState
               isLoading={p.isLoading}
               isError={p.isError}
