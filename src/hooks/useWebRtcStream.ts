@@ -63,7 +63,11 @@ export function useWebRtcStream(monitorId: number): StreamHookResult {
     // A reference we hold can go stale: another consumer's hard stop (or
     // logout) tears the session down underneath us. If no session exists,
     // acquire again even though we think we already did.
-    if (acquiredRef.current && webrtcManager.hasSession(monitorId)) return;
+    // A failed session is tried again (Retry, Play) with a fresh budget.
+    if (acquiredRef.current && webrtcManager.hasSession(monitorId)) {
+      webrtcManager.restart(monitorId);
+      return;
+    }
     acquiredRef.current = true;
     webrtcManager.acquire(monitorId);
   }, [monitorId]);

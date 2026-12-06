@@ -24,6 +24,7 @@ vi.mock('@/streaming/webrtcManager', () => {
     webrtcManager: {
       acquire: vi.fn((id: number) => { live.add(id); setSnap(id, { state: 'connecting' }); }),
       release: vi.fn(),
+      restart: vi.fn(),
       stopHard: vi.fn((id: number) => { live.delete(id); setSnap(id, IDLE); }),
       hasSession: vi.fn((id: number) => live.has(id)),
       subscribe: vi.fn((id: number, listener: () => void) => {

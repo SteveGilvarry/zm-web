@@ -36,6 +36,7 @@ vi.mock('@/streaming/webrtcManager', () => {
     setSnap(monitorId, IDLE);
   });
   const hasSession = vi.fn((monitorId: number) => live.has(monitorId));
+  const restart = vi.fn();
   const subscribe = vi.fn((monitorId: number, listener: () => void) => {
     let set = listenersByMonitor.get(monitorId);
     if (!set) {
@@ -52,7 +53,7 @@ vi.mock('@/streaming/webrtcManager', () => {
   );
 
   return {
-    webrtcManager: { acquire, release, stopHard, subscribe, getSnapshot, hasSession },
+    webrtcManager: { acquire, release, restart, stopHard, subscribe, getSnapshot, hasSession },
     // expose helpers for tests
     __mock: { setSnap, snapshotByMonitor, listenersByMonitor, live },
   };
@@ -74,6 +75,7 @@ const mockHelpers = (managerModule as any).__mock as {
 const acquireMock = webrtcManager.acquire as ReturnType<typeof vi.fn>;
 const releaseMock = webrtcManager.release as ReturnType<typeof vi.fn>;
 const stopHardMock = webrtcManager.stopHard as ReturnType<typeof vi.fn>;
+const restartMock = webrtcManager.restart as ReturnType<typeof vi.fn>;
 const subscribeMock = webrtcManager.subscribe as ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -83,6 +85,7 @@ beforeEach(() => {
   acquireMock.mockClear();
   releaseMock.mockClear();
   stopHardMock.mockClear();
+  restartMock.mockClear();
   subscribeMock.mockClear();
 });
 
@@ -118,6 +121,15 @@ describe('useWebRtcStream — start / stop', () => {
     act(() => result.current.start());
     act(() => result.current.start());
     expect(acquireMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('start() on a held session asks the manager to retry it (Retry, Play after a failure)', () => {
+    const { result } = renderHook(() => useWebRtcStream(42));
+    act(() => result.current.start());
+    act(() => { mockHelpers.setSnap(42, { state: 'failed', error: 'boom' }); });
+    act(() => result.current.start());
+    expect(acquireMock).toHaveBeenCalledTimes(1);
+    expect(restartMock).toHaveBeenCalledWith(42);
   });
 
   it('start() re-acquires when the session was torn down underneath a held reference', () => {

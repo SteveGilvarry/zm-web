@@ -60,6 +60,7 @@ function fakeStream(kind: string) {
     hasAudio: streamState.hasAudio,
     start: () => streamCalls.push(`${kind}:start`),
     stop: () => streamCalls.push(`${kind}:stop`),
+    pause: () => streamCalls.push(`${kind}:pause`),
   });
 }
 vi.mock('@/hooks/useWebRtcStream', () => ({ useWebRtcStream: fakeStream('webrtc') }));
