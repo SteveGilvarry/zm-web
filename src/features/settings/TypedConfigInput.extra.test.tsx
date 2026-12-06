@@ -122,7 +122,7 @@ describe('TypedConfigInput — widget overrides', () => {
     }
   });
 
-  it('shows the current value as an extra option when it is outside the enum', () => {
+  it('shows the current value as an extra option, after the hint\'s, when it is outside the enum', () => {
     render(
       <TypedConfigInput
         config={cfg({ type: 'string', hint: 'hashed|plain|none' })}
@@ -133,7 +133,7 @@ describe('TypedConfigInput — widget overrides', () => {
     const select = screen.getByRole('combobox') as HTMLSelectElement;
     expect(select.value).toBe('legacy-md5');
     expect(Array.from(select.options).map((o) => o.value)).toEqual(
-      ['legacy-md5', 'hashed', 'plain', 'none'],
+      ['hashed', 'plain', 'none', 'legacy-md5'],
     );
   });
 
