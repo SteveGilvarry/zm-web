@@ -22,7 +22,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  isSet, encoderFitsCodec, defaultPlayerOptions, playerOffered, streamChannelOptions, whatDisplayOptions,
+  isSet, encoderFitsCodec, defaultPlayerOptions, playerOffered, streamChannelOptions,
   streamsThroughServer, encoderHasTemplates, monitorExists, encoderParamsDiagnostic,
   type FieldDef, type FieldValue, type FieldVisibility, type TabDef, type Translate,
 } from './fields';
@@ -55,6 +55,13 @@ const notSpeaker = (d: Record<string, FieldValue>) => d.device_class !== 'Speake
 const hasSecondPath = (d: Record<string, FieldValue>) => isSet(d.second_path);
 const encodes = (d: Record<string, FieldValue>) => Number(d.video_writer) === 1;
 const janusOn = (d: Record<string, FieldValue>) => Number(d.janus_enabled) === 1;
+/** monitor.js `Analysing_onChange`: Motion Detection None hides the analysis rows. */
+const analysisOn = (d: Record<string, FieldValue>) => d.analysing !== 'None';
+/** `AudioDetection_onChange`: the threshold and score need detection ticked (and analysis on). */
+const audioDetectionOn = (d: Record<string, FieldValue>) => analysisOn(d) && Number(d.audio_detection) === 1;
+/** `updateRestreamVisibility`: Use RTSP Restream needs RTSP Server and a streaming service on. */
+const restreamOffered = (d: Record<string, FieldValue>) => Number(d.rtsp_server) === 1
+  && [d.janus_enabled, d.go2rtc_enabled, d.rtsp2_web_enabled].some((v) => Number(v) === 1);
 
 export function buildClassicTabs(t: Translate): TabDef[] {
   const ENABLED_DISABLED = [
@@ -274,22 +281,27 @@ export function buildClassicTabs(t: Translate): TabDef[] {
           options: [{ value: 'None', label: t('None') }, { value: 'Always', label: t('Always') }] },
         { kind: 'select', key: 'analysis_source', label: t('Analysis Source'), visibleIf: hasSecondPath,
           options: [{ value: 'Primary', label: t('Primary') }, { value: 'Secondary', label: t('Secondary') }] },
-        { kind: 'select', key: 'analysis_image', label: t('Analysis Image'), visibleIf: notSpeaker,
+        // Hidden rows keep their values: legacy toggles the rows, it does not disable the inputs.
+        { kind: 'select', key: 'analysis_image', label: t('Analysis Image'), visibleIf: (d) => notSpeaker(d) && analysisOn(d),
           options: [{ value: 'FullColour', label: t('Full Colour') }, { value: 'YChannel', label: t('Y-Channel (Greyscale)') }] },
-        { kind: 'number', key: 'analysis_fps_limit', label: t('Analysis FPS'), min: 0 },
-        { kind: 'select', key: 'ref_blend_perc', label: t('Reference Image Blend %ge'), visibleIf: notSpeaker, options: BLEND },
-        { kind: 'select', key: 'alarm_ref_blend_perc', label: t('Alarm Reference Image Blend %ge'), visibleIf: notSpeaker,
+        { kind: 'number', key: 'analysis_fps_limit', label: t('Analysis FPS'), min: 0, visibleIf: analysisOn },
+        { kind: 'select', key: 'ref_blend_perc', label: t('Reference Image Blend %ge'), visibleIf: (d) => notSpeaker(d) && analysisOn(d),
+          options: BLEND },
+        { kind: 'select', key: 'alarm_ref_blend_perc', label: t('Alarm Reference Image Blend %ge'),
+          visibleIf: (d) => notSpeaker(d) && analysisOn(d),
           options: ALARM_BLEND },
-        { kind: 'group', key: '_audio', label: t('Audio detection') },
-        { kind: 'checkbox', key: 'audio_detection', label: t('Audio Detection'), show: { types: ['Ffmpeg'] },
+        { kind: 'group', key: '_audio', label: t('Audio detection'), visibleIf: analysisOn },
+        { kind: 'checkbox', key: 'audio_detection', label: t('Audio Detection'), show: { types: ['Ffmpeg'] }, visibleIf: analysisOn,
           help: t('Score the monitor on how loud its audio is, alongside motion.') },
         { kind: 'number', key: 'audio_threshold', label: t('Audio Threshold'), min: 0, max: 100, integer: true,
+          show: { types: ['Ffmpeg'] }, visibleIf: audioDetectionOn,
           help: t('Level, 0-100, at or above which the monitor alarms. 0 turns audio detection off. Measure the device’s quiet level first and set this above it.') },
         // Shown whether or not detection is on: the level is what you need to choose a threshold.
         { kind: 'audio-level', key: '_audio_level', label: t('Current Level'), virtual: true,
           show: { types: ['Ffmpeg'] }, visibleIf: monitorExists,
           help: t('Live reading from the capture process, on the same 0-100 scale as the threshold. Watch it while the room is quiet to find the floor, then make some noise to see the range. Measuring only runs while this page is open, so it costs nothing the rest of the time.') },
         { kind: 'number', key: 'audio_alarm_score', label: t('Audio Alarm Score'), min: 0, max: 255, integer: true,
+          show: { types: ['Ffmpeg'] }, visibleIf: audioDetectionOn,
           help: t('Score contributed to a frame while the audio level is over the threshold.') },
         { kind: 'group', key: '_other', label: t('Other') },
         { kind: 'linked-monitors', key: 'linked_monitors', label: t('Linked Monitors'), helpLink: true,
@@ -363,7 +375,9 @@ export function buildClassicTabs(t: Translate): TabDef[] {
       label: t('Viewing'),
       visibleIf: notWebSite,
       fields: [
-        { kind: 'select', key: 'what_display', label: t('Show'), helpLink: true, options: whatDisplayOptions(t),
+        // monitor.php:1432 renders the select only when audioMotion is installed, which
+        // this interface never ships: the row is the notice alone, and the stored value stays.
+        { kind: 'notice', key: 'what_display', label: t('Show'), helpLink: true, virtual: true,
           help: t('Show a video stream, an audio visualization, or both on the Watch, Montage and Event pages. The visualization is drawn by the audioMotion-analyzer library, which ZoneMinder does not ship.'),
           note: t('Requires installation of the file "skins/classic/assets/audioMotion-analyzer/src/audioMotion-analyzer.js"') },
         { kind: 'checkbox', key: 'rtsp_server', label: t('RTSPServer'), helpLink: true,
@@ -390,10 +404,10 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'number', key: 'janus_rtsp_session_timeout', label: t('Janus RTSP Session Timeout Override'), visibleIf: janusOn,
           integer: true,
           help: t('Override or set a timeout period in seconds for the RTSP session. Useful if you see a lot of 401 Unauthorized responses in janus logs. Set to 0 to use the timeout (if sent) from the source.') },
-        { kind: 'checkbox', key: 'restream', label: t('Use RTSP Restream'),
+        { kind: 'checkbox', key: 'restream', label: t('Use RTSP Restream'), visibleIf: restreamOffered,
           help: t('Enable this to use the ZoneMinder RTSP restream as the source for streaming services (Janus, Go2RTC, RTSP2Web) instead of the camera directly.') },
         { kind: 'user-select', key: 'rtsp_user', label: t('User for RTSP Server Auth'),
-          visibleIf: (d) => Number(d.restream) === 1 },
+          visibleIf: (d) => restreamOffered(d) && Number(d.restream) === 1 },
         { kind: 'select', key: 'default_player', label: t('Default Player'), options: defaultPlayerOptions(t),
           optionShown: playerOffered },
         { kind: 'select', key: 'default_rate', label: t('Default Rate'),

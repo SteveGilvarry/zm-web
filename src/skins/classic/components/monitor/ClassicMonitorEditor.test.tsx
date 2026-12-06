@@ -246,6 +246,71 @@ describe('ClassicMonitorEditor', () => {
     await waitFor(() => expect(getPatch()).toEqual({ device_class: 'Camera' }));
   });
 
+  it('Viewing: a monitor that is not a camera saves the back channel as 0, as legacy posts the disabled box as unchecked', async () => {
+    const user = userEvent.setup();
+    const getPatch = capturePatch();
+    renderWithProviders(
+      <ClassicMonitorEditor monitor={{ ...monitor, device_class: 'Speaker', go2rtc_enabled: 1, go2rtc_disable_back_channel: 1 } as Monitor} onClose={() => {}} />,
+    );
+    await user.click(tab('Viewing'));
+    await user.click(screen.getByRole('checkbox', { name: 'RTSP2Web Live Stream' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(getPatch()).toEqual({ rtsp2_web_enabled: 1, go2rtc_disable_back_channel: 0 }));
+  });
+
+  it('Analysis: Motion Detection None hides the analysis rows, and Save sends only Motion Detection', async () => {
+    const user = userEvent.setup();
+    const getPatch = capturePatch();
+    renderWithProviders(
+      <ClassicMonitorEditor monitor={{ ...monitor, audio_detection: 1, audio_threshold: 40, analysis_fps_limit: 5 } as Monitor} onClose={() => {}} />,
+    );
+    await user.click(tab('Analysis'));
+    expect(screen.getByRole('combobox', { name: 'Analysis Image' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Audio Threshold' })).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Motion Detection' }), 'None');
+    expect(screen.queryByRole('combobox', { name: 'Analysis Image' })).toBeNull();
+    expect(screen.queryByRole('spinbutton', { name: 'Analysis FPS' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Reference Image Blend %ge' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Audio Detection' })).toBeNull();
+    expect(screen.queryByRole('spinbutton', { name: 'Audio Threshold' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    // Legacy hides the rows but still posts them, so their stored values stay.
+    await waitFor(() => expect(getPatch()).toEqual({ analysing: 'None' }));
+  });
+
+  it('Analysis: Audio Threshold and Audio Alarm Score appear once Audio Detection is ticked', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ClassicMonitorEditor monitor={{ ...monitor, audio_detection: 0 } as Monitor} onClose={() => {}} />);
+    await user.click(tab('Analysis'));
+    expect(screen.queryByRole('spinbutton', { name: 'Audio Threshold' })).toBeNull();
+    expect(screen.queryByRole('spinbutton', { name: 'Audio Alarm Score' })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Audio Detection' }));
+    expect(screen.getByRole('spinbutton', { name: 'Audio Threshold' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Audio Alarm Score' })).toBeInTheDocument();
+  });
+
+  it('Viewing: Show is only the audioMotion notice, with no select (monitor.php:1432)', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ClassicMonitorEditor monitor={{ ...monitor, what_display: 'Video' } as Monitor} onClose={() => {}} />);
+    await user.click(tab('Viewing'));
+    expect(screen.getByText('Show')).toBeInTheDocument();
+    expect(screen.getByText(/Requires installation of the file/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Show' })).toBeNull();
+  });
+
+  it('Viewing: Use RTSP Restream shows with RTSP Server and a streaming service on', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ClassicMonitorEditor monitor={{ ...monitor, rtsp_server: 0, go2rtc_enabled: 0, rtsp2_web_enabled: 0 } as Monitor} onClose={() => {}} />,
+    );
+    await user.click(tab('Viewing'));
+    expect(screen.queryByRole('checkbox', { name: 'Use RTSP Restream' })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'RTSPServer' }));
+    expect(screen.queryByRole('checkbox', { name: 'Use RTSP Restream' })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'RTSP2Web Live Stream' }));
+    expect(screen.getByRole('checkbox', { name: 'Use RTSP Restream' })).toBeInTheDocument();
+  });
+
   it('the header links to this monitor\'s events (calendar button, monitor.php:490)', () => {
     renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
     expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events?monitor_id=2');
