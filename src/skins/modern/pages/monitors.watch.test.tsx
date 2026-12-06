@@ -1215,6 +1215,20 @@ describe('modern Watch page: monitor filter and pick list (watch rows 1 and 43)'
     expect(within(list).getByRole('link', { name: 'Back Yard' })).toHaveAttribute('href', '/monitors/3');
   });
 
+  it('stops a running cycle when the operator picks a monitor from the list', async () => {
+    // Legacy: a click on a monitor in the cycle list stops the rotation.
+    const user = userEvent.setup();
+    const { router } = renderRoute('/monitors/1?cycle=true');
+    await findWatch('Front Door');
+    expect(await screen.findByRole('button', { name: 'Pause Cycle' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Filters/ }));
+    const list = await screen.findByRole('list', { name: 'Monitors' });
+    await user.click(await within(list).findByRole('link', { name: 'Back Yard' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/monitors/3'));
+    expect(await screen.findByRole('button', { name: 'Play Cycle' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pause Cycle' })).toBeNull();
+  });
+
   it('narrows the pick list, prev and next, and the arrow keys to the filtered monitors', async () => {
     // Name is a regular expression in the shared filter: Front Door and Back Yard pass, Driveway does not.
     useMonitorFilterStore.getState().setName('Door|Yard');
