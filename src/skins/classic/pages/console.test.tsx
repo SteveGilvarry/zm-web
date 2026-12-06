@@ -553,7 +553,7 @@ describe('ClassicConsolePage — verbs', () => {
   it('shows the edit verbs only with monitors:Edit', async () => {
     stub();
     await mountAndSettle();
-    for (const name of ['Add', 'Clone', 'Edit', 'Delete', 'Select', 'Sort']) {
+    for (const name of ['Scan Network', 'Add', 'Clone', 'Edit', 'Delete', 'Restart', 'Select', 'Sort']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
     expect(screen.getByRole('checkbox', { name: 'Select all monitors on this page' })).toBeInTheDocument();
@@ -568,7 +568,7 @@ describe('ClassicConsolePage — verbs', () => {
     const add = screen.getByRole('button', { name: 'Add' });
     expect(add).toBeDisabled();
     expect(add).toHaveAttribute('title', 'Your user is not allowed to add a new monitor');
-    for (const name of ['Clone', 'Edit', 'Delete', 'Select']) {
+    for (const name of ['Clone', 'Edit', 'Delete', 'Restart', 'Select']) {
       const button = screen.getByRole('button', { name });
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit Monitors`);
@@ -628,6 +628,71 @@ describe('ClassicConsolePage — verbs', () => {
     } finally {
       confirm.mockRestore();
     }
+  });
+
+  it('restarts the selected monitors\' capture daemons after confirming', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      stub();
+      // zm-api names each daemon by its command line.
+      server.use(
+        http.get('/api/v3/daemons', () => HttpResponse.json({
+          daemons: [
+            { id: 'zmc -m 1', name: 'zmc -m 1', state: 'running', restart_count: 0, monitor_id: 1 },
+            { id: 'zmc -m 2', name: 'zmc -m 2', state: 'running', restart_count: 0, monitor_id: 2 },
+            { id: 'zmc -m 3', name: 'zmc -m 3', state: 'stopped', restart_count: 0, monitor_id: 3 },
+          ],
+        })),
+        http.post('/api/v3/daemons/:id/restart', ({ request }) => {
+          calls.push({ method: 'POST', path: new URL(request.url).pathname });
+          return HttpResponse.json({ success: true, message: 'ok' });
+        }),
+      );
+      await mountAndSettle();
+
+      // console.js: disabled until a row is ticked.
+      const restart = screen.getByRole('button', { name: 'Restart' });
+      expect(restart).toBeDisabled();
+      await user.click(screen.getByRole('checkbox', { name: 'Select Front Door' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Select Driveway' }));
+      expect(restart).toBeEnabled();
+      await user.click(restart);
+
+      expect(confirm).toHaveBeenCalledWith('Restart capture on Front Door, Driveway?');
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls.map((c) => c.path).sort()).toEqual([
+        '/api/v3/daemons/zmc%20-m%201/restart',
+        '/api/v3/daemons/zmc%20-m%202/restart',
+      ]);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('restarts nothing when the confirm is dismissed', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      stub();
+      await mountAndSettle();
+      await user.click(screen.getByRole('checkbox', { name: 'Select Front Door' }));
+      await user.click(screen.getByRole('button', { name: 'Restart' }));
+      expect(confirm).toHaveBeenCalledWith('Restart capture on Front Door?');
+      expect(calls).toEqual([]);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('shows Scan Network to an editor though no arp path is in the config table', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mountAndSettle();
+    await user.click(screen.getByRole('button', { name: 'Scan Network' }));
+    expect(await screen.findByRole('dialog', { name: 'Scan network for cameras' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('does not delete when the confirm is dismissed', async () => {

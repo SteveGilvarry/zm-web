@@ -12,6 +12,8 @@ import {
   Filter,
   Columns3,
   ArrowDownUp,
+  RotateCw,
+  Wifi,
   X,
 } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
@@ -21,6 +23,8 @@ import { RequirePerm } from '@/features/auth/RequirePerm';
 import { MonitorEditor } from '@/features/monitors/editor/MonitorEditor';
 import { MonitorFilterBar } from '@/features/monitors/MonitorFilterBar';
 import { consoleColumnLabel } from '@/features/console/consoleColumns';
+import { ScanNetworkButton } from '@/features/console/ScanNetworkButton';
+import { useRestartMonitors } from '@/features/console/restartMonitors';
 import { MONITORS_TABLE_COLUMNS } from '@/features/monitors/monitorsTable';
 import {
   MONITORS_STATUS_FILTERS,
@@ -55,6 +59,7 @@ export function MonitorsListLayout({
   const { t } = useTranslation();
   const state = useMonitorsListPage();
   useDocumentTitle(t('Monitors'));
+  const restart = useRestartMonitors();
   const {
     isAuthenticated, isLoading, isError, error, monitors, matching, rows, totalPages, page, setPage,
     viewMode, setViewMode, searchQuery, setSearchQuery, statusFilter, setStatusFilter, filterCount,
@@ -123,7 +128,9 @@ export function MonitorsListLayout({
             <MonitorFilterBar monitors={monitors} onChange={noop} />
           </ToolbarDisclosure>
 
-          <div className="ms-auto flex items-center gap-2 shrink-0">
+          {/* Wraps inside itself on a phone, so a new button cannot push the
+              page sideways. */}
+          <div className="ms-auto flex flex-wrap items-center justify-end gap-2 min-w-0">
             <div
               role="group"
               aria-label={t('View')}
@@ -202,6 +209,21 @@ export function MonitorsListLayout({
             </button>
 
             <RequirePerm feature="monitors" level="Edit">
+              {/* Legacy console SCAN NETWORK: find ONVIF cameras on the LAN. */}
+              <ScanNetworkButton
+                trigger={(open) => (
+                  <button
+                    type="button"
+                    onClick={open}
+                    aria-label={t('Scan Network')}
+                    title={t('Find ONVIF cameras on the network')}
+                    className="flex items-center gap-1.5 px-2 py-1 rounded text-xs border border-border-subtle text-fg hover:border-accent transition-colors"
+                  >
+                    <Wifi size={12} aria-hidden />
+                    <span className="max-sm:hidden">{t('Scan Network')}</span>
+                  </button>
+                )}
+              />
               <button
                 type="button"
                 onClick={openAdd}
@@ -231,6 +253,17 @@ export function MonitorsListLayout({
               className="px-2 py-1 rounded border border-border-subtle text-fg hover:border-accent transition-colors"
             >
               {t('Select')}
+            </button>
+            {/* Legacy console RESTART: restart each checked monitor's capture daemon. */}
+            <button
+              type="button"
+              onClick={() => restart.requestRestart(monitors.filter((m) => selectedIds.has(m.id)))}
+              disabled={restart.isPending}
+              title={t('Restart the capture daemon of each checked monitor')}
+              className="flex items-center gap-1 px-2 py-1 rounded border border-border-subtle text-fg hover:border-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <RotateCw size={12} aria-hidden />
+              {t('Restart')}
             </button>
             <button
               type="button"

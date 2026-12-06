@@ -246,6 +246,7 @@ describe('Monitors list — permissions', () => {
     await tile(1);
 
     expect(screen.queryByRole('button', { name: 'Add monitor' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Scan Network' })).not.toBeInTheDocument();
     // The rest of the toolbar stays usable.
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
   });
@@ -254,6 +255,16 @@ describe('Monitors list — permissions', () => {
     await renderList();
     await tile(1);
     expect(screen.getByRole('button', { name: 'Add monitor' })).toBeInTheDocument();
+  });
+
+  it('offers Scan Network beside Add monitor, opening the discovery wizard', async () => {
+    const user = userEvent.setup();
+    await renderList();
+    await tile(1);
+    await user.click(screen.getByRole('button', { name: 'Scan Network' }));
+    expect(await screen.findByRole('dialog', { name: 'Scan network for cameras' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('still renders the clone and delete actions for a view-only grant', async () => {
@@ -673,6 +684,50 @@ describe('Monitors list — table', () => {
     // The Filters button carries the count, so the narrowing is never invisible.
     expect(screen.getByRole('button', { name: /^Filters/ })).toHaveTextContent('2');
     expect(screen.getByText('(3 total)')).toBeInTheDocument();
+  });
+
+  it('restarts the checked monitors\' capture daemons from the selection line, after a confirm', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const posted: string[] = [];
+    server.use(
+      http.get('/api/v3/daemons', () => HttpResponse.json({
+        daemons: [
+          { id: 'zmc -m 1', name: 'zmc -m 1', state: 'running', restart_count: 0, monitor_id: 1 },
+          { id: 'zmc -m 3', name: 'zmc -m 3', state: 'running', restart_count: 0, monitor_id: 3 },
+        ],
+      })),
+      http.post('/api/v3/daemons/:id/restart', ({ request }) => {
+        posted.push(new URL(request.url).pathname);
+        return HttpResponse.json({ success: true, message: 'ok' });
+      }),
+    );
+    const user = userEvent.setup();
+    await renderList();
+    await user.click(within(await tile(1)).getByRole('checkbox', { name: 'Select Front Door' }));
+    await user.click(within(await tile(3)).getByRole('checkbox', { name: 'Select Attic' }));
+
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selected monitors' })).getByRole('button', { name: 'Restart' }));
+
+    expect(confirm).toHaveBeenCalledWith('Restart capture on Front Door, Attic?');
+    await waitFor(() => expect(posted.sort()).toEqual([
+      '/api/v3/daemons/zmc%20-m%201/restart',
+      '/api/v3/daemons/zmc%20-m%203/restart',
+    ]));
+  });
+
+  it('restarts nothing when the confirm is dismissed', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const posted: string[] = [];
+    server.use(http.post('/api/v3/daemons/:id/restart', ({ request }) => {
+      posted.push(new URL(request.url).pathname);
+      return HttpResponse.json({ success: true, message: 'ok' });
+    }));
+    const user = userEvent.setup();
+    await renderList();
+    await user.click(within(await tile(1)).getByRole('checkbox', { name: 'Select Front Door' }));
+    await user.click(screen.getByRole('button', { name: 'Restart' }));
+    expect(confirm).toHaveBeenCalledWith('Restart capture on Front Door?');
+    expect(posted).toEqual([]);
   });
 
   it('clears the selection from the selection line', async () => {

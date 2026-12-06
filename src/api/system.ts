@@ -21,19 +21,19 @@ export async function getDaemons(): Promise<DaemonListResponse> {
 }
 
 export async function getDaemon(name: string): Promise<DaemonStatus> {
-  return apiGet<DaemonStatus>(`/daemons/${name}`);
+  return apiGet<DaemonStatus>(`/daemons/${encodeURIComponent(name)}`);
 }
 
 export async function startDaemon(name: string): Promise<void> {
-  return apiPost(`/daemons/${name}/start`);
+  return apiPost(`/daemons/${encodeURIComponent(name)}/start`);
 }
 
 export async function stopDaemon(name: string): Promise<void> {
-  return apiPost(`/daemons/${name}/stop`);
+  return apiPost(`/daemons/${encodeURIComponent(name)}/stop`);
 }
 
 export async function restartDaemon(name: string): Promise<void> {
-  return apiPost(`/daemons/${name}/restart`);
+  return apiPost(`/daemons/${encodeURIComponent(name)}/restart`);
 }
 
 export interface SystemStats {

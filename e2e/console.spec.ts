@@ -69,6 +69,35 @@ test.describe('Console', () => {
     await expect(row).not.toContainText('null');
   });
 
+  test('classic Restart posts a daemon restart for the selected monitor @route:console', async ({
+    loggedInPage: page,
+  }) => {
+    // The seeded zm_api supervises no capture daemons, so the daemon list
+    // and the restart are both answered here and never reach the backend.
+    const zmc = `zmc -m ${SEED.monitors.frontDoor}`;
+    await page.route((url) => url.pathname === '/api/v3/daemons', (route) => route.fulfill({
+      json: { daemons: [{ id: zmc, name: zmc, state: 'running', restart_count: 0, monitor_id: SEED.monitors.frontDoor }] },
+    }));
+    const restarts: string[] = [];
+    await page.route((url) => /^\/api\/v3\/daemons\/[^/]+\/restart$/.test(url.pathname), (route) => {
+      restarts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+      return route.fulfill({ json: { success: true, message: 'restarted' } });
+    });
+
+    await gotoSkin(page, '/', 'classic');
+    const row = page.getByTestId(`console-row-${SEED.monitors.frontDoor}`);
+    await expect(row).toContainText('e2e-Front Door');
+
+    const restart = page.getByRole('button', { name: 'Restart', exact: true });
+    await expect(restart).toBeDisabled();
+    await row.getByRole('checkbox').check();
+    await expect(restart).toBeEnabled();
+
+    page.once('dialog', (dialog) => dialog.accept());
+    await restart.click();
+    await expect.poll(() => restarts).toEqual([`POST /api/v3/daemons/${encodeURIComponent(zmc)}/restart`]);
+  });
+
   // Both skins filter by group; e2e-Front holds only the front door. Modern
   // uses a listbox popover, classic the legacy Chosen box (ClassicChosen).
   const pickFrontGroup = {

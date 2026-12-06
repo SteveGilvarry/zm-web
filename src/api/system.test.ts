@@ -107,6 +107,33 @@ describe('startDaemon / stopDaemon / restartDaemon', () => {
     await restartDaemon('zma');
     expect(hit).toBe(true);
   });
+
+  it('encodes a daemon id that carries its arguments, as zm-api lists them', async () => {
+    // zm-api names a capture daemon by its command line: `zmc -m 1`, and a
+    // filter `zmfilter.pl --filter_id=1 --daemon`. A `/` or `?` in one would
+    // otherwise split the path.
+    const paths: string[] = [];
+    server.use(
+      http.post('/api/v3/daemons/:id/:verb', ({ request }) => {
+        paths.push(new URL(request.url).pathname);
+        return HttpResponse.json({ success: true, message: 'ok' });
+      }),
+      http.get('/api/v3/daemons/:id', ({ request }) => {
+        paths.push(new URL(request.url).pathname);
+        return HttpResponse.json({ id: 'a/b?c', name: 'a/b?c', state: 'running' });
+      }),
+    );
+    await restartDaemon('zmc -m 1');
+    await startDaemon('a/b?c');
+    await stopDaemon('a/b?c');
+    await getDaemon('a/b?c');
+    expect(paths).toEqual([
+      '/api/v3/daemons/zmc%20-m%201/restart',
+      '/api/v3/daemons/a%2Fb%3Fc/start',
+      '/api/v3/daemons/a%2Fb%3Fc/stop',
+      '/api/v3/daemons/a%2Fb%3Fc',
+    ]);
+  });
 });
 
 describe('getSystemStatus / systemStartup / systemShutdown / systemRestart / systemLogRotate', () => {

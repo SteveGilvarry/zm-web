@@ -1,51 +1,40 @@
-import { lazy, Suspense, useState, type ComponentType } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Wifi } from 'lucide-react';
-import { ClassicButton } from '@/skins/classic/components/Button';
-import { useZmConfigTable } from '@/features/config/useZmConfig';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { MonitorCreatePayload } from '@/api/monitors-crud';
 
-type DialogProps = {
-  open: boolean;
-  onClose: () => void;
-  onEditFirst?: (prefill: Partial<MonitorCreatePayload>) => void;
-};
-type DialogModule = { default?: ComponentType<DialogProps>; DiscoveryDialog?: ComponentType<DialogProps> };
+// Code-split: the wizard is only fetched when an operator opens it.
+const DiscoveryDialog = lazy(() => import('@/features/monitors/discovery/DiscoveryDialog'));
 
 /**
- * The ONVIF discovery dialog is built by another workstream at
- * `src/features/monitors/discovery/DiscoveryDialog.tsx`. Resolving it through
- * a glob keeps this file compiling whether or not that module exists yet:
- * no module, no button (legacy also hides SCAN NETWORK without arp).
+ * Legacy console `SCAN NETWORK` (console.php:175): opens the camera
+ * discovery wizard. Callers show it to Monitors editors only, as legacy does.
+ *
+ * Legacy also hides it unless `ZM_PATH_ARP` or `ZM_PATH_ARP_SCAN` is set.
+ * Those are build settings in zm.conf, not Config rows, so zm-api cannot
+ * report them, and its scan is ONVIF WS-Discovery, which needs no arp
+ * binary. The button therefore shows wherever the operator may edit.
+ *
+ * Each skin draws its own button through `trigger`.
  */
-const modules = import.meta.glob<DialogModule>('/src/features/monitors/discovery/DiscoveryDialog.tsx');
-const loader = modules['/src/features/monitors/discovery/DiscoveryDialog.tsx'];
-const DiscoveryDialog = loader
-  ? lazy(() => loader().then((m) => ({ default: (m.default ?? m.DiscoveryDialog) as ComponentType<DialogProps> })))
-  : null;
-
-/**
- * Legacy console `SCAN NETWORK` — opens the discovery dialog when it ships.
- * Shown only where the box can actually scan: console.php:186 gates the
- * button on `ZM_PATH_ARP` or `ZM_PATH_ARP_SCAN` being configured.
- */
-export function ScanNetworkButton({ onEditFirst }: {
+export function ScanNetworkButton({ onEditFirst, trigger }: {
   /** "Edit first" on a discovered profile: open the Add editor with it. */
   onEditFirst?: (prefill: Partial<MonitorCreatePayload>) => void;
-} = {}) {
-  const { t } = useTranslation();
+  trigger: (open: () => void) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
-  const { data: configs } = useZmConfigTable();
-  const hasArp = !!(configs?.ZM_PATH_ARP || configs?.ZM_PATH_ARP_SCAN);
-  if (!DiscoveryDialog || !hasArp) return null;
+  const qc = useQueryClient();
   return (
     <>
-      <ClassicButton tone="primary" icon={<Wifi size={14} />} onClick={() => setOpen(true)}>
-        {t('Scan Network')}
-      </ClassicButton>
+      {trigger(() => setOpen(true))}
       {open && (
         <Suspense fallback={null}>
-          <DiscoveryDialog open={open} onClose={() => setOpen(false)} onEditFirst={onEditFirst} />
+          <DiscoveryDialog
+            open
+            onClose={() => setOpen(false)}
+            onEditFirst={onEditFirst}
+            // "Add camera" wrote a monitor: the list behind the dialog shows it.
+            onCreated={() => qc.invalidateQueries({ queryKey: ['monitors'] })}
+          />
         </Suspense>
       )}
     </>
