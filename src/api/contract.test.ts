@@ -124,6 +124,8 @@ const CALLS: Record<string, Record<string, Call>> = {
     updateControl: { args: [1, { name: 'c' }] },
     deleteControl: { args: [1] },
     summarizeCapabilities: 'pure',
+    cloneControlName: 'pure',
+    cloneControlSeed: 'pure',
   },
   cronJobs: {
     listCronJobs: { args: [] },
