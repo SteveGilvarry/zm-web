@@ -93,6 +93,7 @@ const CALLS: Record<string, Record<string, Call>> = {
     login: { args: [{ username: 'u', password: 'p' }] },
     logout: { args: ['tok'] },
     refreshToken: { args: ['tok'] },
+    LoginError: 'pure',
   },
   ai: {
     listAiDatasets: { args: [] },
