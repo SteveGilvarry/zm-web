@@ -181,6 +181,21 @@ describe('useSettingsOptionsPage — categories and the rail', () => {
   });
 });
 
+describe('useSettingsOptionsPage — row order', () => {
+  it('lists rows in Config Id order, as legacy does (options.php:176), not as the API returns them', async () => {
+    mockSearch = { category: 'web' };
+    stub({
+      configs: [
+        cfg({ id: 30, name: 'ZM_AAA_LAST', category: 'web' }),
+        cfg({ id: 10, name: 'ZM_ZZZ_FIRST', category: 'web' }),
+        cfg({ id: 20, name: 'ZM_MMM_MIDDLE', category: 'web' }),
+      ],
+    });
+    const { result } = await mount();
+    expect(result.current.filteredConfigs.map((c) => c.id)).toEqual([10, 20, 30]);
+  });
+});
+
 describe('useSettingsOptionsPage — category selection via ?category=', () => {
   it('filters to the requested category', async () => {
     mockSearch = { category: 'web' };

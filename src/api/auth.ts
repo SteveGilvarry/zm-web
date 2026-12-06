@@ -4,6 +4,16 @@ import i18next from '@/i18n';
 
 import { API_BASE, discardBody } from '@/api/base';
 
+/** A refused sign-in, with the HTTP status so a page can tell a wrong password (401) from a lockout or outage. */
+export class LoginError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'LoginError';
+    this.status = status;
+  }
+}
+
 export async function login(credentials: LoginRequest): Promise<TokenResponse> {
   const response = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
@@ -15,7 +25,7 @@ export async function login(credentials: LoginRequest): Promise<TokenResponse> {
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ message: '' }));
-    throw new Error(error.message || i18next.t('Login failed'));
+    throw new LoginError(error.message || i18next.t('Login failed'), response.status);
   }
 
   return response.json();

@@ -141,7 +141,8 @@ describe('Classic Options page', () => {
     const select = await screen.findByLabelText('Skin');
     expect(select).toBe(screen.getByRole('combobox', { name: 'Skin' }));
     expect(select).toHaveTextContent('classic');
-    expect(screen.getByText(/apply to this browser only/)).toBeInTheDocument();
+    // Legacy's ThisSessionHint word for word (options.php:63, en_gb.php:871).
+    expect(screen.getByText('These settings apply to this browser session only. They are kept in a cookie rather than saved on the server, so they do not affect other sessions or other users.')).toBeInTheDocument();
     expect(screen.queryByLabelText('WEB_TITLE')).not.toBeInTheDocument();
 
     await pickChosenSingle(user, 'Skin', 'modern');

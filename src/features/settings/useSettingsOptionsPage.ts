@@ -109,8 +109,13 @@ export function useSettingsOptionsPage({ defaultCategory }: { defaultCategory?: 
 
   // A `System` row (ZM_PATH_FFMPEG…) is the installer's: legacy draws it
   // disabled (`options.php:272`), so it reads as read-only here too.
+  // Rows keep Config Id order, as legacy reads them (`options.php:176`),
+  // whatever order the API returns.
   const allConfigs = useMemo(
-    () => (allConfigsData?.items ?? []).map((c) => (c.system === 1 && c.readonly !== 1 ? { ...c, readonly: 1 } : c)),
+    () =>
+      (allConfigsData?.items ?? [])
+        .map((c) => (c.system === 1 && c.readonly !== 1 ? { ...c, readonly: 1 } : c))
+        .sort((a, b) => a.id - b.id),
     [allConfigsData],
   );
 

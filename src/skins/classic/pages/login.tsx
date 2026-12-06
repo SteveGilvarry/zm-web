@@ -33,7 +33,8 @@ export default function ClassicLoginPage() {
           )}
           {l.error && (
             <div role="alert" className="mb-4 px-3 py-2 rounded-sm border border-[#ebccd1] bg-[#f2dede] text-sm text-[#a94442]">
-              {l.error}
+              {/* Legacy has one message for a refused sign-in (login.php:97). */}
+              {l.badCredentials ? t('Invalid username or password.') : l.error}
             </div>
           )}
 

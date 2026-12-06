@@ -54,6 +54,17 @@ describe('login', () => {
     );
   });
 
+  it('carries the HTTP status, so a page can tell a wrong password from a lockout', async () => {
+    server.use(
+      http.post('/api/v3/auth/login', () => HttpResponse.json({}, { status: 401 })),
+    );
+    await expect(login({ username: 'admin', password: 'bad' })).rejects.toMatchObject({
+      name: 'LoginError',
+      status: 401,
+      message: 'Login failed',
+    });
+  });
+
   it('falls back to a generic message when the error body is not JSON', async () => {
     server.use(
       http.post('/api/v3/auth/login', () =>

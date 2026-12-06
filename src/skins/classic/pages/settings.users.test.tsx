@@ -125,20 +125,20 @@ describe('ClassicSettingsUsersPage', () => {
     expect(within(row).getByRole('checkbox', { name: 'Mark admin' })).toBeDisabled();
     // Enabled is Yes/No text, as legacy prints it, not a toggle.
     expect(within(row).queryByRole('checkbox', { name: /able admin/ })).toBeNull();
-    // Legacy column order: … Email, Language, Enabled, Role, …perms…, API Enabled.
+    // Legacy column order (_options_users.php:29-44): … Email, Language,
+    // Enabled, Role, …perms. No API Enabled: legacy dropped it (d24816600).
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
     expect(headers.slice(1)).toEqual([
       'Username', 'Email', 'Language', 'Enabled', 'Role',
-      'Stream', 'Events', 'Control', 'Monitors', 'Groups', 'Snapshots', 'System', 'Devices', 'API Enabled',
+      'Stream', 'Events', 'Control', 'Monitors', 'Groups', 'Snapshots', 'System', 'Devices',
     ]);
     const cells = within(row).getAllByRole('cell').map((c) => c.textContent);
     expect(cells[3]).toBe('de_de');        // Language
     expect(cells[4]).toBe('Yes');          // Enabled, own row
-    expect(cells.at(-1)).toBe('No');       // API Enabled
+    expect(cells.at(-1)).toBe('None');     // Devices, the last column
     const ops = screen.getByRole('button', { name: 'ops' }).closest('tr')!;
     expect(within(ops).getAllByRole('cell').map((c) => c.textContent)[3]).toBe('default');
     expect(within(ops).getAllByRole('cell').map((c) => c.textContent)[4]).toBe('No');
-    expect(within(ops).getAllByRole('cell').map((c) => c.textContent).at(-1)).toBe('Yes');
 
     // Sorted by username: guest, then admin/ops around it.
     const usernames = screen.getAllByRole('row').slice(1).map((r) => r.querySelector('td:nth-child(2)')?.textContent);

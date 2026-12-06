@@ -1,4 +1,4 @@
-import { test, expect, login, ANONYMOUS, gotoSkin, seededOnly } from './fixtures';
+import { test, expect, login, ANONYMOUS, gotoSkin, seededOnly, SIGN_IN_BUTTON } from './fixtures';
 
 /**
  * The session lifecycle, driven through the real form. These specs start
@@ -74,6 +74,23 @@ test.describe('authentication', () => {
     expect((await resp).ok()).toBe(false);
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByText(/login failed|invalid|unauthor/i).first()).toBeVisible();
+  });
+
+  test('classic failed login shows legacy\'s message @route:login', async ({ page }) => {
+    // Seeded only: no wrong password is ever sent to a live box. The seeded
+    // zm-api runs with the auth limiter off (e2e/seed/api.sh) and counts no
+    // failures per user, and this check uses a username of its own, so its
+    // one refused attempt cannot lock out the sign-ins that follow.
+    test.skip(seededOnly.condition, seededOnly.reason);
+    await gotoSkin(page, '/login', 'classic', { shell: false });
+    await page.getByRole('textbox', { name: /username/i }).fill('e2e-nobody-classic');
+    await page.getByRole('textbox', { name: /password/i }).fill('not-the-password');
+    const resp = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v3/auth/login');
+    await page.getByRole('button', { name: SIGN_IN_BUTTON }).click();
+    expect((await resp).status()).toBe(401);
+    await expect(page).toHaveURL(/\/login/);
+    // views/login.php:97, word for word.
+    await expect(page.getByRole('alert')).toHaveText('Invalid username or password.');
   });
 });
 

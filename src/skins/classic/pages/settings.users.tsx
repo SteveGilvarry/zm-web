@@ -97,7 +97,6 @@ export default function ClassicSettingsUsersPage() {
                         <th className={classicTh}>{t('Enabled')}</th>
                         <th className={classicTh}>{t('Role')}</th>
                         {permCols.map((k) => <th key={k} className={classicTh}>{permLabel[k]}</th>)}
-                        <th className={classicTh}>{t('API Enabled')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -137,7 +136,6 @@ export default function ClassicSettingsUsersPage() {
                               ) : roleName}
                             </td>
                             {permCols.map((k) => <td key={k} className={clsx(classicTd, 'text-xs')}>{user[k]}</td>)}
-                            <td className={classicTd}>{(user.api_enabled ?? 1) === 1 ? t('Yes') : t('No')}</td>
                           </tr>
                         );
                       })}
