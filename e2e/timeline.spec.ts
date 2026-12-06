@@ -43,7 +43,9 @@ test.describe('Timeline', () => {
 
       await bar.hover();
       if (skin === 'modern') await expect(page.getByTestId('timeline-readout')).toBeVisible();
-      await bar.click();
+      // Forced: the range ends at "now", so the bars creep and WebKit can wait
+      // the whole test for one to hold still before it clicks.
+      await bar.click({ force: true });
       await expectPath(page, `/events/${id}`);
     });
   }

@@ -121,7 +121,11 @@ jobs:
       - name: Seeded e2e, shard ${{ matrix.shard }}/${{ inputs.total }}
         run: |
           echo "cores: $(nproc)"
-          npx playwright test ${{ inputs.projects }} ${{ inputs.flaky }} --shard=${{ matrix.shard }}/${{ inputs.total }}
+          # Split by measured duration, not Playwright's own --shard (which
+          # splits by test count): see scripts/e2e-shard.mjs.
+          files=$(node scripts/e2e-shard.mjs --shard ${{ matrix.shard }}/${{ inputs.total }} ${{ inputs.projects }})
+          echo "specs: $files"
+          npx playwright test $files ${{ inputs.projects }} ${{ inputs.flaky }} --pass-with-no-tests
         working-directory: zm-web
         env:
           E2E_MODE: seeded

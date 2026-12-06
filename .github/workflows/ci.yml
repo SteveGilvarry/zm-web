@@ -42,8 +42,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
-    name: unit ${{ matrix.shard }}/5
+        shard: [1, 2, 3, 4]
+    name: unit ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -54,8 +54,8 @@ jobs:
       - run: npm ci
       # The coverage bar is not applied here: a shard covers only its own
       # slice. `verify` merges the blobs and applies it once.
-      - name: Unit tests, shard ${{ matrix.shard }}/5
-        run: npx vitest run --coverage --shard=${{ matrix.shard }}/5 --reporter=default --reporter=blob
+      - name: Unit tests, shard ${{ matrix.shard }}/4
+        run: npx vitest run --coverage --shard=${{ matrix.shard }}/4 --reporter=default --reporter=blob
         env:
           ZM_COVERAGE_SHARD: '1'
       - uses: actions/upload-artifact@v7
@@ -238,7 +238,7 @@ jobs:
       label: chromium
       # `npm run test:e2e:seeded:ci`'s projects plus the Android profile,
       # which is twelve tests and not worth a runner of its own.
-      projects: --project=chromium --project=mobile --project=mobile-chrome
+      projects: --project chromium --project mobile --project mobile-chrome
       install: chromium webkit
       shards: '[1, 2, 3]'
       total: 3
@@ -253,7 +253,7 @@ jobs:
     uses: ./.github/workflows/e2e-shards.yml
     with:
       label: firefox
-      projects: --project=firefox
+      projects: --project firefox
       install: chromium firefox
       flaky: --fail-on-flaky-tests
       shards: '[1, 2, 3, 4]'
@@ -267,7 +267,7 @@ jobs:
     uses: ./.github/workflows/e2e-shards.yml
     with:
       label: webkit
-      projects: --project=webkit
+      projects: --project webkit
       install: chromium webkit
       flaky: --fail-on-flaky-tests
       shards: '[1, 2, 3, 4]'
