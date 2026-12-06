@@ -321,6 +321,51 @@ test.describe('Settings — PTZ control profiles', () => {
     });
   }
 
+  for (const skin of SKINS) {
+    test(`${skin}: clone a control profile @route:settings.ptzControls`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      const source = 'e2e-PTZ Dome (Pelco-D)';
+      const name = `zz-e2e-clone-${testInfo.project.name}-${skin}-${Date.now()}`;
+      await gotoSkin(page, '/settings/ptz-controls', skin);
+      await page.getByRole('searchbox').first().fill('e2e-PTZ');
+      await expect(page.getByRole('row', { name: new RegExp(source.replace(/[()]/g, '\\$&')) })).toBeVisible();
+
+      if (skin === 'classic') {
+        // Legacy: Clone stays disabled until exactly one row is marked.
+        const clone = page.getByRole('button', { name: 'Clone', exact: true });
+        await expect(clone).toBeDisabled();
+        await page.getByRole('checkbox', { name: `Mark ${source}`, exact: true }).check();
+        await clone.click();
+      } else {
+        await page.getByRole('button', { name: `Clone ${source}`, exact: true }).click();
+      }
+      await expect(page).toHaveURL(/[?&]dupId=\d+/);
+
+      // Legacy's controlcap form, seeded from the source under "Clone of".
+      const nameField = page.getByLabel('Name', { exact: true });
+      await expect(nameField).toHaveValue(`Clone of ${source}`);
+      await nameField.fill(name);
+
+      const created = page.waitForResponse(
+        (r) => new URL(r.url()).pathname === '/api/v3/controls' && r.request().method() === 'POST',
+        { timeout: 15_000 },
+      );
+      await page.getByRole('button', { name: /^save$/i }).click();
+      const resp = await created;
+      expect(resp.status()).toBe(201);
+      const body = (await resp.json()) as { id: number; name: string; protocol: string | null };
+      try {
+        expect(body.name).toBe(name);
+        expect(body.protocol).toBe('PelcoD');
+        await page.getByRole('searchbox').first().fill(name);
+        await expect(page.getByRole('row', { name: new RegExp(name) })).toBeVisible({ timeout: 10_000 });
+      } finally {
+        await apiFetch(page, `/api/v3/controls/${body.id}`, { method: 'DELETE' });
+      }
+    });
+  }
+
   test('modern settings reaches control profiles in one click @route:settings.ptzControls', async ({
     loggedInPage: page,
   }) => {
