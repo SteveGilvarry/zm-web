@@ -133,6 +133,7 @@
     "firefox": 12,
     "webkit": 12
   },
+  "visual.spec.ts": {},
   "watch.spec.ts": {
     "chromium": 68,
     "firefox": 82,

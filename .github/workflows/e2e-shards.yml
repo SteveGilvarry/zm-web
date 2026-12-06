@@ -31,6 +31,14 @@ on:
         description: How many shards the list has
         type: number
         required: true
+      visual:
+        description: Run e2e/visual.spec.ts on a freshly reloaded seed instead of the suite
+        type: boolean
+        default: false
+      update-visual:
+        description: With visual, regenerate the baselines and upload them as the visual-baselines artifact
+        type: boolean
+        default: false
       zm-api-sha:
         description: zm-api commit the cached binary was built from
         type: string
@@ -116,9 +124,31 @@ jobs:
           ZM_API_DIR: ${{ github.workspace }}/zm_api
           ZM_API_BIN: ${{ github.workspace }}/zm-api-bin/zm-api
 
+      # The seed is reloaded first so its times, written relative to when it
+      # loads, sit the same few minutes behind the screenshots on every run.
+      - name: Visual baselines
+        if: inputs.visual
+        run: |
+          npm run e2e:seed:reset
+          npx playwright test visual.spec.ts ${{ inputs.projects }} \
+            ${{ inputs.update-visual && '--update-snapshots=all' || '' }}
+        working-directory: zm-web
+        env:
+          E2E_MODE: seeded
+          E2E_VISUAL: '1'
+          E2E_WORKERS: '3'
+          ZM_API_DIR: ${{ github.workspace }}/zm_api
+      - uses: actions/upload-artifact@v7
+        if: inputs.visual && inputs.update-visual
+        with:
+          name: visual-baselines
+          path: zm-web/e2e/visual.spec.ts-snapshots/
+          retention-days: 7
+
       # Playwright builds the app and serves it with `vite preview` on :5174;
       # the global setup fails fast with instructions if the stack is not up.
       - name: Seeded e2e, shard ${{ matrix.shard }}/${{ inputs.total }}
+        if: ${{ !inputs.visual }}
         run: |
           echo "cores: $(nproc)"
           # Split by measured duration, not Playwright's own --shard (which

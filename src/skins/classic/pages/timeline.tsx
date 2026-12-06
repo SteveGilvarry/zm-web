@@ -118,7 +118,7 @@ export default function ClassicTimelinePage() {
             {chart && (
               <>
                 <div id="chartPanel" className="clear-both relative block w-full px-8">
-                  <div id="chart" className="relative border border-black mx-auto" style={{ width: GRAPH_WIDTH, height: GRAPH_HEIGHT }} data-testid="timeline-chart">
+                  <div id="chart" className="relative border border-black mx-auto" style={{ width: GRAPH_WIDTH, height: GRAPH_HEIGHT }} data-testid="timeline-chart" data-visual-mask>
                     {/* Y scale: score gridlines over the activity strip. */}
                     {chart.yTicks.map((y) => (
                       <div key={`y${y.value}`}>
@@ -128,6 +128,9 @@ export default function ClassicTimelinePage() {
                       </div>
                     ))}
                     {/* X scale: labels, ticks, gridlines and the zoom bands. */}
+                    {/* The strip under the chart where the time labels, ticks and zoom
+                        bands sit, all placed by time; visual baselines mask it. */}
+                    <div aria-hidden data-visual-mask className="absolute pointer-events-none" style={{ left: -30, right: -30, bottom: -22, height: 22 }} />
                     {chart.xTicks.map((x) => (
                       <div key={`x${x.x}`}>
                         <div className="absolute w-[50px] -translate-x-1/2 text-center text-[9px]" style={{ left: `${x.x}%`, bottom: -20 }}>{x.label}</div>

@@ -531,7 +531,8 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
         {/* Stream Protocol Toggle */}
         <div>
           <label className="text-xs text-fg-dim mb-1.5 block">{t('Stream Protocol')}</label>
-          <div className="grid grid-cols-2 gap-2">
+          {/* data-visual-mask: the player falls back from WebRTC to HLS on its own when a stream fails. */}
+          <div className="grid grid-cols-2 gap-2" data-visual-mask>
             <button
               type="button"
               aria-pressed={protocol === 'webrtc'}
@@ -551,7 +552,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
               HLS
             </button>
           </div>
-          <p className="text-xs text-fg-dim mt-1.5">
+          <p className="text-xs text-fg-dim mt-1.5" data-visual-mask>
             {protocol === 'webrtc'
               ? t('Low latency (~500ms)')
               : t('Universal compatibility (~3-6s delay)')}

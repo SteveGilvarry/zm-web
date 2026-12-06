@@ -446,7 +446,7 @@ export default function LogsPage() {
             empty={logs.length === 0}
             emptyMessage={t('No log entries match the current filters.')}
           >
-            <div className="overflow-x-auto rounded border border-border-subtle bg-surface">
+            <div className="overflow-x-auto rounded border border-border-subtle bg-surface" data-visual-mask>
               <table className="w-full text-sm">
                 {/* The scroll container is the page area, so the header pins to it. */}
                 <thead className="sticky top-0 z-10 bg-surface border-b border-border-subtle">
@@ -493,7 +493,7 @@ export default function LogsPage() {
         </div>
 
         {/* Status bar: what this page is showing, and how to leave it. */}
-        <div className="flex items-center gap-3 px-3 py-2 shrink-0 border-t border-border-subtle bg-surface text-xs text-fg-dim">
+        <div className="flex items-center gap-3 px-3 py-2 shrink-0 border-t border-border-subtle bg-surface text-xs text-fg-dim" data-visual-mask>
           <span className="shrink-0 inline-flex items-center gap-1.5" data-testid="log-state">
             <span aria-hidden className={clsx('w-2 h-2 rounded-full', STATE_TONE[logState])} />
             {t('State: {{state}}', { state: stateLabel })}

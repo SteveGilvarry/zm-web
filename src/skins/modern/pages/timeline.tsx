@@ -116,7 +116,7 @@ function Chart({ chart, s }: { chart: TimelineChart; s: PageState }) {
   const colourOf = new Map(chart.rows.map((r) => [r.monitorId, r.colour]));
 
   return (
-    <div dir="ltr" className="rounded border border-border-subtle bg-surface" data-testid="timeline-chart">
+    <div dir="ltr" className="rounded border border-border-subtle bg-surface" data-testid="timeline-chart" data-visual-mask>
       <div className="grid grid-cols-[8rem_1fr]">
         <div className="px-3 flex items-end pb-1 text-xs text-fg-dim border-e border-border-subtle" style={{ height: STRIP_HEIGHT }}>
           {t('Score')}

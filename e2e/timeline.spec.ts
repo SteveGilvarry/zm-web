@@ -41,11 +41,13 @@ test.describe('Timeline', () => {
       const id = Number((await bar.getAttribute('data-testid'))?.replace('timeline-event-', ''));
       expect(SEED.events.first <= id && id <= SEED.events.last).toBe(true);
 
-      // Forced, both of them: the range ends at "now", so the bars creep, and
-      // Firefox and WebKit can wait the whole test for one to hold still.
-      await bar.hover({ force: true });
+      // Events sent to the bar itself, not a pointer moved to where it is. The
+      // bars are a few pixels wide and the range ends at "now", so they creep:
+      // a real hover waited the whole test for one to hold still in Firefox
+      // and WebKit, and a forced click landed beside it.
+      await bar.dispatchEvent('mouseover');
       if (skin === 'modern') await expect(page.getByTestId('timeline-readout')).toBeVisible();
-      await bar.click({ force: true });
+      await bar.dispatchEvent('click');
       await expectPath(page, `/events/${id}`);
     });
   }

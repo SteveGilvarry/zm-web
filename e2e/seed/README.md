@@ -207,9 +207,45 @@ Run `reset.sh` to re-anchor them.
 | `bulk-events` / `monitor-edit` | The mutation round-trips, on reserved rows |
 | `failures.spec.ts` | Backend 500 → unreachable state; expired refresh → `/login?reason=expired`; a 403 → the forbidden state; a failed `/live/start` → the error tile |
 | `a11y.spec.ts` | axe on every route in both skins, ratcheted against `a11y-baseline.json` |
+| `visual.spec.ts` | One screenshot per page key in classic, modern dark and modern light, against `visual.spec.ts-snapshots/`. CI only, see below |
 | `mobile.spec.ts` | The 390 px project: no horizontal overflow, drawer opens and closes |
 | `route-coverage.spec.ts` | Fails when a page key in `src/skins/pageKeys.ts` has no `@route:`-tagged spec |
 | `live-playback.spec.ts` / `console-live-rotation.spec.ts` | Live mode only — real media on a real box |
+
+## Visual baselines
+
+`visual.spec.ts` compares every page in three looks (classic, modern dark,
+modern light) with the PNGs in `e2e/visual.spec.ts-snapshots/`. The PNGs are
+rendered by Chromium on CI's Linux runner. A macOS run renders fonts
+differently and would fail every page, so the spec skips itself unless
+`E2E_VISUAL=1`, which only CI's `visual` job sets (a caller of
+`.github/workflows/e2e-shards.yml` with `visual: true`, counted in the
+required `e2e (seeded)` check). It does not run on Firefox, WebKit or the
+mobile projects; in the chromium shards it is skipped.
+
+That job has its own database. It reloads the seed (`reset.sh`) and runs
+only this spec, so no other spec has touched a row. Dates, times and ages
+printed from seeded rows, live video, camera images, clocks, polled host
+figures, log rows and timelines are masked in the screenshot; elements with
+no stable hook carry `data-visual-mask` in `src/`.
+
+**Updating the baselines.** When a pull request changes how a page looks on
+purpose, the `visual` job, and with it the `e2e (seeded)` check, fails on
+that page. Regenerate on Linux:
+
+1. Push the branch, then run the CI workflow by hand on it with the
+   `update_visual_baselines` input ticked:
+   `gh workflow run ci.yml --ref <branch> -f update_visual_baselines=true`
+   (on a fork, add `--repo <owner>/zm-web`; the workflow must exist on the
+   repository's default branch).
+2. Download the `visual-baselines` artifact from that run
+   (`gh run download <run-id> -n visual-baselines -D e2e/visual.spec.ts-snapshots`).
+3. Check the changed PNGs are the change you meant, and commit them.
+
+Never commit PNGs made on your own machine: `.gitignore` drops the `-darwin`
+and `-win32` files a local run writes. `npm run test:e2e:visual` and
+`npm run test:e2e:visual:update` exist for debugging a flaky page locally;
+their results will not match CI's.
 
 ## Out of scope, on purpose
 

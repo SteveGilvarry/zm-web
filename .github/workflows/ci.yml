@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run by hand to regenerate the visual baselines after a deliberate UI
+  # change: the `visual` job uploads them as the `visual-baselines` artifact,
+  # to commit (see e2e/seed/README.md).
+  workflow_dispatch:
+    inputs:
+      update_visual_baselines:
+        description: Regenerate e2e/visual.spec.ts-snapshots and upload them as an artifact
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -267,15 +276,33 @@ jobs:
       zm-api-sha: ${{ needs.zm-api.outputs.sha }}
       zm-api-key: ${{ needs.zm-api.outputs.key }}
 
+  # Visual baselines (e2e/visual.spec.ts): Linux Chromium only, on a runner
+  # and database of their own, so no other spec has touched a row. Reported
+  # under `e2e (seeded)`.
+  e2e-visual:
+    name: visual
+    needs: [zm-api]
+    uses: ./.github/workflows/e2e-shards.yml
+    with:
+      label: visual
+      projects: --project chromium
+      install: chromium
+      shards: '[1]'
+      total: 1
+      visual: true
+      update-visual: ${{ inputs.update_visual_baselines == true }}
+      zm-api-sha: ${{ needs.zm-api.outputs.sha }}
+      zm-api-key: ${{ needs.zm-api.outputs.key }}
+
   # The check names branch protection knows. `e2e (seeded)` is required.
   e2e-seeded:
     name: e2e (seeded)
     runs-on: ubuntu-latest
-    needs: [e2e-chromium]
+    needs: [e2e-chromium, e2e-visual]
     if: always()
     steps:
       - run: |
-          [ "${{ needs.e2e-chromium.result }}" = success ]
+          [ "${{ needs.e2e-chromium.result }}" = success ] && [ "${{ needs.e2e-visual.result }}" = success ]
   e2e-firefox-check:
     name: e2e (firefox)
     runs-on: ubuntu-latest

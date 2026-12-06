@@ -199,7 +199,7 @@ export default function ClassicLogsPage() {
     <AppShell title={t('Log')}>
       <main className="flex-1 p-4 overflow-auto bg-zinc-50">
         <div className="max-w-screen-2xl mx-auto space-y-3">
-          <p className="text-center text-sm text-zinc-800" data-testid="log-status">
+          <p className="text-center text-sm text-zinc-800" data-testid="log-status" data-visual-mask>
             {t('State')}:{' '}
             <span className={STATE_CLASS[logState]} data-testid="log-state">{stateLabel}</span>
             {' - '}

@@ -41,6 +41,7 @@ dist-ssr
 !public/**/*.png
 !src/**/*.png
 !docs/**/*.png
+!e2e/visual.spec.ts-snapshots/*.png
 
 # Local-only reference docs for agent verification (never committed)
 legacy-requirements/
@@ -48,6 +49,12 @@ legacy-requirements/
 # Playwright + Vitest artifacts
 test-results/
 playwright-report/
+visual-results/
+visual-report/
+# Visual baselines are rendered on Linux in CI; a local macOS or Windows run
+# writes its own platform's files, which must never be committed.
+e2e/visual.spec.ts-snapshots/*-darwin.png
+e2e/visual.spec.ts-snapshots/*-win32.png
 .playwright/
 coverage/
 .vitest/
