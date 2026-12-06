@@ -43,6 +43,38 @@ test.describe('Cycle', () => {
   }
 });
 
+test.describe('Cycle pause', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  test('classic cycle stays paused across Next @route:cycle', async ({ loggedInPage: page }) => {
+    // The page's own timers run on Playwright's clock, so the dwell
+    // (ZM_WEB_REFRESH_CYCLE) passes without waiting for it.
+    await page.clock.install();
+    await gotoSkin(page, '/cycle', 'classic');
+    const pause = page.getByRole('button', { name: 'Pause Cycle', exact: true });
+    const play = page.getByRole('button', { name: 'Play Cycle', exact: true });
+    const rail = page.getByRole('navigation', { name: 'Monitors' });
+
+    await expect(rail.getByRole('button', { name: 'e2e-Front Door', exact: true })).toHaveAttribute('aria-current', 'true');
+    await pause.click({ force: true });
+    await page.getByRole('button', { name: 'Next Monitor', exact: true }).click({ force: true });
+    const driveway = rail.getByRole('button', { name: 'e2e-Driveway', exact: true });
+    await expect(driveway).toHaveAttribute('aria-current', 'true');
+    await expect(pause).toBeDisabled();
+    await expect(play).toBeEnabled();
+
+    // Well past the dwell: still on the camera Next chose, still paused.
+    await page.clock.runFor(30_000);
+    await expect(driveway).toHaveAttribute('aria-current', 'true');
+    await expect(pause).toBeDisabled();
+
+    // The clock does move the cycle once it plays again.
+    await play.click({ force: true });
+    await page.clock.runFor(30_000);
+    await expect(driveway).not.toHaveAttribute('aria-current', 'true');
+  });
+});
+
 /**
  * The classic filter bar renders every camera as an <option>, which
  * `getByText` happily matches even though it is not visible. Restrict to
