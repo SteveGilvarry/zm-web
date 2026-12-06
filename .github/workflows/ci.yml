@@ -9,9 +9,20 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# How this is laid out. The unit suite and each browser's e2e suite are split
+# into shards that run side by side, and the checks branch protection
+# requires (`typecheck · unit tests · build`, `unit tests at UTC+14`,
+# `e2e (seeded)`) are small jobs that wait for their shards. A skipped
+# required check counts as passed, so each of those runs with `always()` and
+# fails unless everything it waited for succeeded.
+
 jobs:
-  verify:
-    name: typecheck · unit tests · build
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: unit ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -20,20 +31,44 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Typecheck
-        run: npx tsc -b
-      - name: Unit tests with coverage thresholds
-        run: npx vitest run --coverage
+      # The coverage bar is not applied here: a shard covers only its own
+      # slice. `verify` merges the blobs and applies it once.
+      - name: Unit tests, shard ${{ matrix.shard }}/4
+        run: npx vitest run --coverage --shard=${{ matrix.shard }}/4 --reporter=default --reporter=blob
+        env:
+          ZM_COVERAGE_SHARD: '1'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unit-blob-${{ matrix.shard }}
+          path: .vitest/blob/
+          include-hidden-files: true
+          retention-days: 1
+
+  verify:
+    name: typecheck · unit tests · build
+    runs-on: ubuntu-latest
+    needs: [lint, unit]
+    if: always()
+    steps:
+      - name: Typecheck, build and every unit shard passed
+        run: |
+          [ "${{ needs.lint.result }}" = success ] && [ "${{ needs.unit.result }}" = success ]
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: unit-blob-*
+          path: .vitest/blob
+          merge-multiple: true
+      - name: Merged coverage against the thresholds
+        run: npx vitest --merge-reports --coverage
       - name: Per-file coverage floor
         run: npm run coverage:floor
-      - name: i18n catalogue is up to date
-        run: npm run i18n:check
-      - name: Production build
-        run: npx vite build
-      - name: Bundle budget (initial download)
-        run: npm run bundle:budget
-      - name: Dependency audit (production deps)
-        run: npm audit --omit=dev --audit-level=high
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -53,15 +88,32 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run lint:e2e
+      # Typecheck and build ride along here instead of on a runner of their
+      # own: they take about 30 s and the workflow is near the limit on jobs
+      # running at once.
+      - name: Typecheck
+        run: npx tsc -b
+      - name: i18n catalogue is up to date
+        run: npm run i18n:check
+      - name: Production build
+        run: npx vite build
+      - name: Bundle budget (initial download)
+        run: npm run bundle:budget
+      - name: Dependency audit (production deps)
+        run: npm audit --omit=dev --audit-level=high
 
-  timezone:
+  unit-tz:
     # Every timestamp in this UI comes from a server in one zone and is read
     # by an operator in another, and the runners are all UTC — a suite that
     # only ever runs at +00:00 cannot tell a correct conversion from a
     # missing one. Kiritimati is +14, the furthest a date can be pushed into
     # tomorrow. The point is to keep the tests zone-independent, which they
     # are today, rather than to pin them to a zone and stop noticing.
-    name: unit tests at UTC+14
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: unit UTC+14 ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -70,12 +122,21 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run test:tz
+      - run: npm run test:tz -- --shard=${{ matrix.shard }}/3
+
+  timezone:
+    name: unit tests at UTC+14
+    runs-on: ubuntu-latest
+    needs: [unit-tz]
+    if: always()
+    steps:
+      - run: |
+          [ "${{ needs.unit-tz.result }}" = success ]
 
   docker:
     name: container image
     runs-on: ubuntu-latest
-    needs: [verify]
+    needs: [lint]
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -96,103 +157,146 @@ jobs:
           asset=$(curl -s http://localhost:8080/ | grep -o 'assets/[^"]*\.js' | head -1)
           curl -fsSI "http://localhost:8080/$asset" | grep -qi immutable
 
-  e2e-seeded:
-    # One job per browser, each its own check. `e2e (seeded)` keeps its name
-    # and its projects because branch protection requires it by that name.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: 'e2e (seeded)',        projects: '--project=chromium --project=mobile', install: 'chromium webkit', flaky: '' }
-          - { name: 'e2e (firefox)',       projects: '--project=firefox',                   install: 'chromium firefox', flaky: '--fail-on-flaky-tests' }
-          - { name: 'e2e (webkit)',        projects: '--project=webkit',                    install: 'chromium webkit',  flaky: '--fail-on-flaky-tests' }
-          - { name: 'e2e (mobile-chrome)', projects: '--project=mobile-chrome',             install: 'chromium',        flaky: '--fail-on-flaky-tests' }
-    name: ${{ matrix.name }}
+  zm-api:
+    # One release build of zm-api per zm-api commit, kept as a cached binary.
+    # Every e2e shard used to compile it for about five minutes, warm cache
+    # or not. A pull request can read the cache its base branch saved, so
+    # this job builds only on the first run after zm-api's default branch
+    # moves (about 5 minutes warm, 19 cold).
+    name: zm-api binary
     runs-on: ubuntu-latest
-    # A cold rust-cache spends ~19 min building zm_api before a test runs.
-    # At 45 the job was cancelled mid-suite, which also meant the cache never
-    # saved — so the next run paid the same 19 min again.
-    timeout-minutes: 90
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.ref.outputs.sha }}
+      key: ${{ steps.ref.outputs.key }}
     steps:
-      - uses: actions/checkout@v7
-        with: { path: zm-web }
-      - uses: actions/checkout@v7
+      - id: ref
+        run: |
+          sha=$(git ls-remote https://github.com/ZoneMinder/zm-api HEAD | cut -f1)
+          [ -n "$sha" ] || { echo "could not resolve zm-api HEAD"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # ImageOS: the binary links the runner image's ffmpeg.
+          echo "key=zm-api-bin-${ImageOS:-linux}-$sha" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: zm-api-bin
+          key: ${{ steps.ref.outputs.key }}
+          lookup-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
         with:
           repository: ZoneMinder/zm-api
+          ref: ${{ steps.ref.outputs.sha }}
           path: zm_api
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: zm-web/.nvmrc
-          cache: npm
-          cache-dependency-path: zm-web/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        # One shared key so the four browser jobs reuse one zm_api build cache.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
         with: { workspaces: zm_api, shared-key: zm-api }
-      - name: ffmpeg dev libraries (zm_api build)
+      - name: ffmpeg dev libraries (zm-api build)
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config clang libavcodec-dev libavformat-dev \
             libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev
-      - run: npm ci
-        working-directory: zm-web
-      # webkit too: the `mobile` project is an iPhone 13 profile, which
-      # Playwright runs on WebKit. Installing only chromium failed all twelve
-      # of its tests at launch — and did so invisibly until the job started
-      # getting far enough to run them.
-      # The global setup warms the server with Chromium, so every job needs it.
-      - run: npx playwright install --with-deps ${{ matrix.install }}
-        working-directory: zm-web
-
-      - name: MariaDB + schema + seed
-        run: npm run e2e:seed:up
-        working-directory: zm-web
-        env:
-          ZM_API_DIR: ${{ github.workspace }}/zm_api
-
-      # Compile before starting, so the health-check window below measures
-      # boot time and not a cold-cache release build — which is what it was
-      # measuring the first time this workflow ran, and why it failed at 6
-      # minutes with cargo still compiling dependencies.
-      - name: Build zm_api
-        run: cargo build --release --locked
-        working-directory: zm_api
-
-      - name: Start zm_api against the seeded database
+      - name: Build zm-api
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          npm run e2e:seed:api -- --release > "$RUNNER_TEMP/zm_api.log" 2>&1 &
-          for _ in $(seq 1 90); do
-            if curl -sf http://127.0.0.1:8089/api/v3/server/health_check >/dev/null; then
-              echo "zm_api healthy"; exit 0
+          cargo build --release --locked
+          mkdir -p "$GITHUB_WORKSPACE/zm-api-bin"
+          # The crate renamed its binary zm_api -> zm-api (zm-api dccb8ef).
+          for name in zm-api zm_api; do
+            if [ -x "target/release/$name" ]; then
+              cp "target/release/$name" "$GITHUB_WORKSPACE/zm-api-bin/zm-api"
             fi
-            sleep 2
           done
-          echo "zm_api never became healthy"; tail -100 "$RUNNER_TEMP/zm_api.log"; exit 1
-        working-directory: zm-web
-        env:
-          ZM_API_DIR: ${{ github.workspace }}/zm_api
-
-      # Playwright starts its own Vite dev server on :5174; the global setup
-      # fails fast with instructions if the stack is not up.
-      # The `e2e (seeded)` entry runs the same projects as
-      # `npm run test:e2e:seeded:ci`. The new engines fail on a flaky test so
-      # a retry cannot hide one while they wait to become required.
-      - name: Seeded e2e (${{ matrix.name }})
-        run: npx playwright test ${{ matrix.projects }} ${{ matrix.flaky }}
-        working-directory: zm-web
-        env:
-          E2E_MODE: seeded
-          E2E_WORKERS: '2'
-
-      - uses: actions/upload-artifact@v7
-        if: failure()
+          [ -x "$GITHUB_WORKSPACE/zm-api-bin/zm-api" ]
+        working-directory: zm_api
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
         with:
-          name: playwright-report-seeded-${{ strategy.job-index }}
-          path: |
-            zm-web/playwright-report
-            zm-web/test-results
-          retention-days: 7
-      # `always()`, not `failure()`: a cancelled job (the 45-minute timeout hit
-      # once) skipped this and took the API's own log with it.
-      - if: always()
-        run: tail -200 "$RUNNER_TEMP/zm_api.log" || true
+          path: zm-api-bin
+          key: ${{ steps.ref.outputs.key }}
+
+  # One caller per browser. The shard counts follow each suite's total test
+  # time (about 900 s on chromium, 1050 s on firefox and webkit) and keep the
+  # whole workflow at 20 jobs at once, the most a free organisation runs.
+  e2e-chromium:
+    name: chromium
+    needs: [zm-api]
+    uses: ./.github/workflows/e2e-shards.yml
+    with:
+      label: chromium
+      # `npm run test:e2e:seeded:ci`'s projects plus the Android profile,
+      # which is twelve tests and not worth a runner of its own.
+      projects: --project chromium --project mobile --project mobile-chrome
+      install: chromium webkit
+      shards: '[1, 2, 3]'
+      total: 3
+      zm-api-sha: ${{ needs.zm-api.outputs.sha }}
+      zm-api-key: ${{ needs.zm-api.outputs.key }}
+
+  # The engines below fail on a flaky test, so a retry cannot hide one while
+  # they wait to become required.
+  e2e-firefox:
+    name: firefox
+    needs: [zm-api]
+    uses: ./.github/workflows/e2e-shards.yml
+    with:
+      label: firefox
+      projects: --project firefox
+      install: chromium firefox
+      flaky: --fail-on-flaky-tests
+      shards: '[1, 2, 3, 4]'
+      total: 4
+      zm-api-sha: ${{ needs.zm-api.outputs.sha }}
+      zm-api-key: ${{ needs.zm-api.outputs.key }}
+
+  e2e-webkit:
+    name: webkit
+    needs: [zm-api]
+    uses: ./.github/workflows/e2e-shards.yml
+    with:
+      label: webkit
+      projects: --project webkit
+      install: chromium webkit
+      flaky: --fail-on-flaky-tests
+      shards: '[1, 2, 3, 4]'
+      total: 4
+      zm-api-sha: ${{ needs.zm-api.outputs.sha }}
+      zm-api-key: ${{ needs.zm-api.outputs.key }}
+
+  # The check names branch protection knows. `e2e (seeded)` is required.
+  e2e-seeded:
+    name: e2e (seeded)
+    runs-on: ubuntu-latest
+    needs: [e2e-chromium]
+    if: always()
+    steps:
+      - run: |
+          [ "${{ needs.e2e-chromium.result }}" = success ]
+  e2e-firefox-check:
+    name: e2e (firefox)
+    runs-on: ubuntu-latest
+    needs: [e2e-firefox]
+    if: always()
+    steps:
+      - run: |
+          [ "${{ needs.e2e-firefox.result }}" = success ]
+  e2e-webkit-check:
+    name: e2e (webkit)
+    runs-on: ubuntu-latest
+    needs: [e2e-webkit]
+    if: always()
+    steps:
+      - run: |
+          [ "${{ needs.e2e-webkit.result }}" = success ]
+  e2e-mobile-chrome-check:
+    name: e2e (mobile-chrome)
+    runs-on: ubuntu-latest
+    needs: [e2e-chromium]
+    if: always()
+    steps:
+      - run: |
+          [ "${{ needs.e2e-chromium.result }}" = success ]

@@ -59,7 +59,9 @@ export default defineConfig({
         'src/main.tsx',
       ],
       reporter: ['text-summary', 'json-summary', 'lcov'],
-      thresholds: {
+      // A shard covers only its own slice of the files, so the bar applies
+      // once, where CI merges the shards (`vitest --merge-reports --coverage`).
+      thresholds: process.env.ZM_COVERAGE_SHARD ? undefined : {
         // The release bar from docs/PRODUCTION-READINESS-PLAN.md §10. Actuals
         // sit near 96/89/96/97, so these fail on a real regression rather
         // than on noise. Raise them, never lower them.

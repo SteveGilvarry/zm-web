@@ -104,6 +104,10 @@ async function audit(page: Page, key: string) {
  */
 const AXE_PROJECT = 'chromium';
 
+// Nothing here writes to the stack, so its tests run side by side instead of
+// one after another on a single worker.
+test.describe.configure({ mode: 'parallel' });
+
 test.describe('Accessibility', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
   test.skip(({ browserName }) => browserName !== 'chromium', `axe baseline is recorded on ${AXE_PROJECT}`);
