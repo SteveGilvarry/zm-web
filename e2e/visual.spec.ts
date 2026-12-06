@@ -204,6 +204,10 @@ async function open(page: Page, route: RouteEntry, look: Look): Promise<void> {
   await gotoSkin(page, route.path, look.skin, { shell: route.auth });
 }
 
+// Every test only reads, so they run side by side. In order on one worker,
+// the 102 screenshots took five minutes, longer than the rest of CI.
+test.describe.configure({ mode: 'parallel' });
+
 test.describe('Visual baselines', () => {
   test.skip(!VISUAL, 'set E2E_VISUAL=1 (CI\'s visual job does); baselines are rendered on Linux');
   test.skip(seededOnly.condition, seededOnly.reason);

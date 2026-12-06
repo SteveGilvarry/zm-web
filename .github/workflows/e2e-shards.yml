@@ -136,7 +136,7 @@ jobs:
         env:
           E2E_MODE: seeded
           E2E_VISUAL: '1'
-          E2E_WORKERS: '2'
+          E2E_WORKERS: '3'
           ZM_API_DIR: ${{ github.workspace }}/zm_api
       - uses: actions/upload-artifact@v7
         if: inputs.visual && inputs.update-visual
