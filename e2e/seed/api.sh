@@ -11,12 +11,20 @@
 # APP__DB__HOST. Its README/CLAUDE.md say APP_DB__HOST; that form is ignored
 # and the profile's zm_test_user credentials win (verified 2026-08-21).
 #
-# Env knobs: ZM_API_DIR, E2E_DB_PORT, E2E_API_PORT (default 8089).
+# ZM_API_BIN=/path/to/zm-api runs an already-built binary instead of
+# `cargo run`, still from the checkout (it reads settings/ and static/key
+# from there). CI builds the binary once per zm-api commit and caches it.
+#
+# Env knobs: ZM_API_DIR, ZM_API_BIN, E2E_DB_PORT, E2E_API_PORT (default 8089).
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 require_zm_api
-command -v cargo >/dev/null 2>&1 || die "cargo not found; install a Rust toolchain to run zm-api."
+if [ -n "${ZM_API_BIN:-}" ]; then
+  [ -x "$ZM_API_BIN" ] || die "ZM_API_BIN='$ZM_API_BIN' is not an executable file."
+else
+  command -v cargo >/dev/null 2>&1 || die "cargo not found; install a Rust toolchain to run zm-api."
+fi
 
 cd "$ZM_API_DIR"
 
@@ -48,4 +56,7 @@ info "zm-api -> $DATABASE_URL, listening on $E2E_API_URL"
 # No `--bin`: the crate renamed its binary zm_api -> zm-api (zm-api dccb8ef),
 # and a pinned name breaks against whichever checkout you do not have. Both
 # versions set `default-run`, so the bare form picks the right one.
+if [ -n "${ZM_API_BIN:-}" ]; then
+  exec "$ZM_API_BIN"
+fi
 exec cargo run "$@"

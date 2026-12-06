@@ -37,7 +37,11 @@ export default defineConfig({
   fullyParallel: false, // File-level parallelism only; specs inside a file stay ordered.
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
+  // The JSON file carries per-test durations; CI uploads it from every shard
+  // so slow tests can be found without rerunning anything.
+  reporter: process.env.CI
+    ? [['github'], ['html', { open: 'never' }], ['json', { outputFile: 'test-results/timings.json' }]]
+    : 'list',
   workers: seeded ? Number(process.env.E2E_WORKERS ?? 2) : 1,
   // 30 s is not enough for the failure-path specs: the query layer retries a
   // 5xx twice with backoff before it gives up and paints the error state, and
@@ -103,7 +107,9 @@ export default defineConfig({
         //
         // Not reused by default: a leftover server on this port could be
         // proxying to the wrong backend. Set E2E_REUSE_SERVER=1 to opt in.
-        command: `npm run build && npx vite preview --port ${seededPort} --strictPort`,
+        // `vite build` alone: `npm run build` typechecks first, which costs
+        // about 20 s in every e2e job and is already its own CI job.
+        command: `npx vite build && npx vite preview --port ${seededPort} --strictPort`,
         url: seededBaseURL,
         env: { VITE_API_PROXY_TARGET: seededApiUrl },
         reuseExistingServer: process.env.E2E_REUSE_SERVER === '1',
