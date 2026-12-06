@@ -80,6 +80,33 @@ describe('ConfigRow — display', () => {
   });
 });
 
+describe('ConfigRow — choice hints', () => {
+  const LOG_LEVELS = 'None=-6|Audit=-5|Panic=-4|Fatal=-3|Error=-2|Warning=-1|Info=0|Debug=1';
+
+  it('shows a log level by its name, not the stored integer', () => {
+    mount({ name: 'ZM_LOG_LEVEL_FILE', type: 'integer', hint: LOG_LEVELS, value: '-1' });
+    expect(screen.getByText('Warning')).toBeInTheDocument();
+    expect(screen.queryByText('-1')).not.toBeInTheDocument();
+  });
+
+  it('edits a log level with a select of level names and hands back the integer', async () => {
+    const user = userEvent.setup();
+    const { onEditValueChange } = mount(
+      { name: 'ZM_LOG_LEVEL_FILE', type: 'integer', hint: LOG_LEVELS, value: '-1' },
+      { isEditing: true, editValue: '-1' },
+    );
+    const select = screen.getByRole('combobox', { name: 'ZM_LOG_LEVEL_FILE' });
+    expect(screen.getByRole('option', { name: 'Warning' })).toHaveProperty('selected', true);
+    await user.selectOptions(select, 'Info');
+    expect(onEditValueChange).toHaveBeenCalledWith('0');
+  });
+
+  it('edits HTTP_VERSION with a select of its two choices', () => {
+    mount({ name: 'ZM_HTTP_VERSION', type: 'string', hint: '1.1|1.0', value: '1.1' }, { isEditing: true, editValue: '1.1' });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['1.1', '1.0']);
+  });
+});
+
 describe('ConfigRow — help', () => {
   it('toggles the help row and flips its button label', async () => {
     const user = userEvent.setup();
