@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { clsx } from 'clsx';
-import { classicButtonClass, type ClassicButtonSize, type ClassicButtonTone } from './buttonClass';
+import { classicButtonClass, classicIconSquareClass, type ClassicButtonSize, type ClassicButtonTone } from './buttonClass';
 
 export interface ClassicButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tone?: ClassicButtonTone;
@@ -58,13 +58,7 @@ export function ClassicIconButton({
       type={type}
       aria-label={ariaLabel}
       title={rest.title ?? ariaLabel}
-      className={clsx(
-        'inline-flex items-center justify-center w-9 h-8 rounded-sm border',
-        'bg-[#337ab7] border-[#2e6da4] text-white hover:bg-[#286090] transition-colors',
-        'disabled:opacity-50 disabled:cursor-not-allowed',
-        'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#337ab7]',
-        className,
-      )}
+      className={clsx(classicIconSquareClass, className)}
       {...rest}
     >
       {children}

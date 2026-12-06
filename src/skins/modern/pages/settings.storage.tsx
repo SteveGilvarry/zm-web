@@ -117,8 +117,9 @@ export default function SettingsStoragePage() {
                         <td className="px-4 py-2 font-mono text-xs text-fg-muted">{storage.path}</td>
                         <td className="px-4 py-2 text-xs text-fg-muted">{storage.type}</td>
                         <td className="px-4 py-2 text-xs text-fg-muted">{storage.scheme || '—'}</td>
-                        <td className="px-4 py-2 text-xs text-fg-muted">
-                          {serverName ?? (serverId === null ? t('Local') : t('Server {{id}}', { id: serverId }))}
+                        {/* No server: blank, as legacy and classic leave it. */}
+                        <td className="px-4 py-2 text-xs text-fg-muted" data-testid="storage-server">
+                          {serverName ?? (serverId === null ? null : t('Server {{id}}', { id: serverId }))}
                         </td>
                         <td className="px-4 py-2">
                           {!usage.measured ? (

@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
 import type { EventFramesSearchParams } from '@/routes/events/$eventId_.frames';
+import { makeDateTimeFormatters } from '@/lib/datetime';
 import { useEventFramesPage } from './useEventFramesPage';
 
 // The hook reads page / page_size from the route and writes them back with
@@ -58,8 +59,10 @@ let frameRequests: URLSearchParams[] = [];
 function stub(
   frames = [frame(1), frame(2, { type: 'Alarm', score: 37 }), frame(3, { score: 12 })],
   configs: Record<string, string> = { ZM_WEB_EVENTS_PER_PAGE: '25' },
-  total = 120,
+  total = frames.length,
 ) {
+  // zm-api's /frames: oldest first, sliced by page; padded out to `total`.
+  const all = [...frames, ...Array.from({ length: Math.max(0, total - frames.length) }, (_, i) => frame(frames.length + i + 1))];
   frameRequests = [];
   server.use(
     http.get('/api/v3/events/:id', ({ params }) =>
@@ -69,9 +72,10 @@ function stub(
       const q = new URL(request.url).searchParams;
       frameRequests.push(q);
       const per = Number(q.get('page_size') ?? 25);
+      const pg = Number(q.get('page') ?? 1);
       return HttpResponse.json({
-        items: frames, total, per_page: per,
-        current_page: Number(q.get('page') ?? 1), last_page: Math.ceil(total / per),
+        items: all.slice((pg - 1) * per, pg * per), total, per_page: per,
+        current_page: pg, last_page: Math.max(1, Math.ceil(total / per)),
       });
     }),
     configListHandler(configs),
@@ -94,14 +98,16 @@ function applyNavigate(prev: EventFramesSearchParams): EventFramesSearchParams {
 }
 
 describe('useEventFramesPage', () => {
-  it('requests the event frames with event_id, page and page_size and derives the page max score', async () => {
-    stub();
+  it('lists the newest frames first, as legacy ajax/frames.php sorts FrameId DESC, and derives the page max score', async () => {
+    stub(Array.from({ length: 120 }, (_, i) => frame(i + 1, i + 1 === 110 ? { score: 37 } : {})), undefined, 120);
     const { result } = renderHook(() => useEventFramesPage(42), { wrapper: wrapper() });
-    await waitFor(() => expect(result.current.frames).toHaveLength(3));
+    await waitFor(() => expect(result.current.frames).toHaveLength(25));
 
+    // Page 1 is frames 120 down to 96, the last two oldest-first server pages.
+    expect(result.current.frames.map((f) => f.frame_id)).toEqual(Array.from({ length: 25 }, (_, i) => 120 - i));
     const q = frameRequests.at(-1)!;
     expect(q.get('event_id')).toBe('42');
-    expect(q.get('page')).toBe('1');
+    expect(q.get('page')).toBe('5');
     expect(q.get('page_size')).toBe('25');
 
     expect(result.current.total).toBe(120);
@@ -114,14 +120,15 @@ describe('useEventFramesPage', () => {
 
   it('reads page and page_size from the URL', async () => {
     mockSearch = { page: 3, page_size: 50 };
-    stub();
+    stub(undefined, undefined, 200);
     const { result } = renderHook(() => useEventFramesPage(42), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.page).toBe(3);
     expect(result.current.pageSize).toBe(50);
+    // Newest-first page 3 of 200 is rows 50..99: the server's page 2.
     const q = frameRequests.at(-1)!;
-    expect(q.get('page')).toBe('3');
+    expect(q.get('page')).toBe('2');
     expect(q.get('page_size')).toBe('50');
   });
 
@@ -185,6 +192,10 @@ describe('useEventFramesPage — client-side table controls', () => {
     act(() => result.current.toggleSort('frame_id'));
     expect(result.current.sort).toBe('frame_id');
     expect(result.current.dir).toBe('asc');
+    // Frame Id sorts at the server, as legacy's does: oldest first now.
+    await waitFor(() => expect(result.current.frames.map((f) => f.frame_id)).toEqual([1, 2, 3]));
+    act(() => result.current.toggleSort('frame_id'));
+    await waitFor(() => expect(result.current.frames.map((f) => f.frame_id)).toEqual([3, 2, 1]));
   });
 
   it('searches the visible columns', async () => {
@@ -246,6 +257,10 @@ describe('useEventFramesPage — client-side table controls', () => {
     const text = await blob.text();
     expect(text).toContain('Frame Id,Type,Time Stamp,Time Delta,Score');
     expect(text).toContain('Alarm');
+    // Time Stamp as the table shows it, not the API's UTC ISO string.
+    expect(text).toContain(makeDateTimeFormatters({}).formatDateTime('2026-06-03T12:00:02Z'));
+    expect(text).not.toContain('2026-06-03T12:00:02Z');
+    expect(text).not.toContain('UTC');
     // The search narrowed the export to the one matching row.
     expect(text.trim().split('\n')).toHaveLength(2);
 

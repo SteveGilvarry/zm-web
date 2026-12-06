@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Frame } from '@/api/frames';
 import {
-  FRAMES_DEFAULT_HIDDEN, filterFrames, frameField, framesToCsv, sortFrames,
+  FRAMES_DEFAULT_HIDDEN, filterFrames, frameField, framesExportTable, framesToCsv, sortFrames,
   type FramesColumnKey,
 } from './framesTable';
 
@@ -58,5 +58,11 @@ describe('frames table helpers', () => {
       '2,Alarm,37',
       '3,Normal,4',
     ]);
+  });
+
+  it('exports Time Stamp as the table shows it, through the same formatter', () => {
+    const shown = (iso: string) => `shown:${iso}`;
+    const table = framesExportTable(rows, ['frame_id', 'time_stamp'], shown);
+    expect(table.rows.map((r) => r.time_stamp)).toEqual(rows.map((f) => `shown:${f.time_stamp}`));
   });
 });

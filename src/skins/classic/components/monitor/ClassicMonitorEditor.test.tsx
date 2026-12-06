@@ -316,6 +316,21 @@ describe('ClassicMonitorEditor', () => {
     expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events?monitor_id=2');
   });
 
+  it('the events button is blue and stands alone between the title and the right-hand buttons, as legacy\'s #eventsBtn', () => {
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    const events = screen.getByRole('link', { name: 'Events' });
+    const heading = screen.getByRole('heading', { level: 1 });
+    const onvif = screen.getByRole('button', { name: 'Presets' });
+    // Legacy `btn-normal`: the same blue as Refresh and the right-hand group,
+    // not the grey of a disabled Back.
+    expect(events.className).toContain('bg-[#337ab7]');
+    expect(events.className).not.toContain('bg-[#8a9299]');
+    // Its own slot: not inside the right-hand group, after the title, before ONVIF.
+    expect(onvif.parentElement?.contains(events)).toBe(false);
+    expect(heading.compareDocumentPosition(events) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(events.compareDocumentPosition(onvif) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('no events link on a new monitor or for a user without Events view', () => {
     const { unmount } = renderWithProviders(
       <ClassicMonitorEditor seed={{ values: { name: 'Monitor-9' } as never }} onClose={() => {}} />,

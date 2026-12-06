@@ -17,16 +17,25 @@ import { makeEvent, makeFrame, makeZone, paginated } from '@/test/fixtures';
 
 setupMockServer();
 
-/** Capture every `/api/v3/frames` request the page makes. */
-function recordFrameQueries(response: () => Response) {
+/**
+ * Capture every `/api/v3/frames` request the page makes. With no response
+ * the shared handler answers, paging `db.frames` oldest first as zm-api does.
+ */
+function recordFrameQueries(response?: () => Response) {
   const urls: URL[] = [];
   server.use(
     http.get('/api/v3/frames', ({ request }) => {
       urls.push(new URL(request.url));
-      return response();
+      return response?.();
     }),
   );
   return urls;
+}
+
+/** An event with `n` frames, numbered 1..n. */
+function seedFrames(n: number) {
+  db.events = [makeEvent({ id: 101, monitor_id: 1, name: 'Event-101' })];
+  db.frames = Array.from({ length: n }, (_, i) => makeFrame({ event_id: 101, frame_id: i + 1, delta: String(i) }));
 }
 
 describe('EventFramesPage — modern skin', () => {
@@ -70,16 +79,20 @@ describe('EventFramesPage — modern skin', () => {
     expect(thumbs[0].getAttribute('src')).toMatch(/^\/api\/v3\/events\/101\/frames\/\d+\/image\?token=/);
   });
 
-  it('asks the API only for this event, one page at a time', async () => {
-    const urls = recordFrameQueries(() => HttpResponse.json(paginated(db.frames)));
+  it('asks the API only for this event, one page at a time, newest first', async () => {
+    seedFrames(3);
+    const urls = recordFrameQueries();
     renderRoute('/events/101/frames');
     await screen.findByTestId('frames-table');
 
-    await waitFor(() => expect(urls).toHaveLength(1));
-    expect(urls[0].pathname).toBe('/api/v3/frames');
-    expect(urls[0].searchParams.get('event_id')).toBe('101');
-    expect(urls[0].searchParams.get('page')).toBe('1');
-    expect(urls[0].searchParams.get('page_size')).toBe('25');
+    // The total, then the page: zm-api lists oldest first and takes no sort.
+    await waitFor(() => expect(urls).toHaveLength(2));
+    expect(urls.every((u) => u.pathname === '/api/v3/frames' && u.searchParams.get('event_id') === '101')).toBe(true);
+    expect(urls[1].searchParams.get('page')).toBe('1');
+    expect(urls[1].searchParams.get('page_size')).toBe('25');
+    // Legacy's FrameId DESC default.
+    expect(screen.getAllByTestId(/^frame-row-/).map((r) => r.getAttribute('data-testid')))
+      .toEqual(['frame-row-3', 'frame-row-2', 'frame-row-1']);
   });
 
   it('shows the empty state when the event recorded no frames', async () => {
@@ -114,12 +127,11 @@ describe('EventFramesPage — modern skin', () => {
   });
 
   it('pages through the URL and disables the ends', async () => {
-    const urls = recordFrameQueries(() =>
-      HttpResponse.json(paginated(db.frames, { total: 60, per_page: 25 })),
-    );
+    seedFrames(60);
+    recordFrameQueries();
     const user = userEvent.setup();
     const { router } = renderRoute('/events/101/frames');
-    await screen.findByTestId('frames-table');
+    await screen.findByTestId('frame-row-60');
 
     expect(screen.getByText('Page 1 / 3 · 60 frames')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
@@ -128,9 +140,8 @@ describe('EventFramesPage — modern skin', () => {
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ page: 2 }),
     );
-    await waitFor(() =>
-      expect(urls.at(-1)!.searchParams.get('page')).toBe('2'),
-    );
+    // Page 2 newest first: frames 35 down to 11.
+    expect(await screen.findByTestId('frame-row-35')).toBeVisible();
 
     // Back to page 1 drops the param again rather than writing `page=1`.
     await user.click(screen.getByRole('button', { name: 'Previous page' }));
@@ -138,15 +149,14 @@ describe('EventFramesPage — modern skin', () => {
   });
 
   it('reflects page and page_size taken straight from the URL', async () => {
-    const urls = recordFrameQueries(() =>
-      HttpResponse.json(paginated(db.frames, { total: 60, per_page: 10, current_page: 2 })),
-    );
+    seedFrames(60);
+    const urls = recordFrameQueries();
     renderRoute('/events/101/frames?page=2&page_size=10');
-    await screen.findByTestId('frames-table');
+    await screen.findByTestId('frame-row-50');
 
-    await waitFor(() => expect(urls).toHaveLength(1));
-    expect(urls[0].searchParams.get('page')).toBe('2');
-    expect(urls[0].searchParams.get('page_size')).toBe('10');
+    // Newest-first page 2 of 60 is rows 40..49: the server's page 5.
+    expect(urls.at(-1)!.searchParams.get('page')).toBe('5');
+    expect(urls.at(-1)!.searchParams.get('page_size')).toBe('10');
 
     expect(screen.getByRole('combobox', { name: 'Rows per page' })).toHaveValue('10');
     expect(screen.getByText('Page 2 / 6 · 60 frames')).toBeVisible();
@@ -174,14 +184,14 @@ describe('EventFramesPage — modern skin', () => {
   });
 
   it('drops a malformed page param rather than throwing', async () => {
-    const urls = recordFrameQueries(() => HttpResponse.json(paginated(db.frames)));
+    seedFrames(3);
+    const urls = recordFrameQueries();
     const { router } = renderRoute('/events/101/frames?page=-4&page_size=abc');
-    await screen.findByTestId('frames-table');
+    await screen.findByTestId('frame-row-3');
 
     expect(router.state.location.search).toEqual({});
-    await waitFor(() => expect(urls).toHaveLength(1));
-    expect(urls[0].searchParams.get('page')).toBe('1');
-    expect(urls[0].searchParams.get('page_size')).toBe('25');
+    expect(urls.at(-1)!.searchParams.get('page')).toBe('1');
+    expect(urls.at(-1)!.searchParams.get('page_size')).toBe('25');
   });
 
   it('honours ZM_WEB_EVENTS_PER_PAGE for the default page size', async () => {
@@ -334,17 +344,16 @@ describe('EventFramesPage — modern card view and paging', () => {
   });
 
   it('jumps to a page typed into the pager', async () => {
-    db.events = [makeEvent({ id: 101, monitor_id: 1, name: 'Event-101' })];
-    db.frames = Array.from({ length: 30 }, (_, i) =>
-      makeFrame({ event_id: 101, frame_id: i + 1, delta: String(i) }));
+    seedFrames(30);
     const user = userEvent.setup();
     const { router } = renderRoute('/events/101/frames?page_size=10');
-    await screen.findByTestId('frame-row-1');
+    await screen.findByTestId('frame-row-30');
 
     const jump = screen.getByLabelText('Go to page');
     await user.clear(jump);
     await user.type(jump, '3{Enter}');
     await waitFor(() => expect(router.state.location.search).toMatchObject({ page: 3 }));
-    expect(await screen.findByTestId('frame-row-21')).toBeVisible();
+    // Newest first, page 3 holds the oldest ten.
+    expect(await screen.findByTestId('frame-row-10')).toBeVisible();
   });
 });

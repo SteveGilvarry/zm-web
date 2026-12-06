@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 
 import { getEvent } from '@/api/events';
-import { getAllFramesForEvent, listFrames, type Frame } from '@/api/frames';
+import type { Frame } from '@/api/frames';
 import { downloadRows, type ExportFormat } from '@/lib/tableExport';
+import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import type { EventFramesSearchParams } from '@/routes/events/$eventId_.frames';
 import { useAuthStore } from '@/stores/auth';
@@ -13,6 +14,7 @@ import {
   FRAMES_COLUMNS, FRAMES_DEFAULT_HIDDEN, filterFrames, framesExportTable, sortFrames,
   type FramesColumnKey, type FramesSortKey, type SortDir,
 } from './framesTable';
+import { fetchFramesPage } from './framesFetch';
 
 /** `0` is legacy's "All": every frame of the event on one page. */
 export const FRAMES_ALL_PAGE_SIZE = 0;
@@ -81,10 +83,11 @@ export interface EventFramesPageState {
  * carries `page` / `page_size`; the page-size default follows the same
  * `ZM_WEB_EVENTS_PER_PAGE` row the events list uses.
  *
- * Sorting, searching, the column chooser and the CSV export are all client
- * side over the fetched rows, because `/frames` accepts only
- * `event_id`/`page`/`page_size` — with the page size set to All that is the
- * whole event, which is what legacy's bootstrap-table does too.
+ * Rows come newest first by Frame Id, legacy's default order; Frame Id is
+ * the one sort that spans pages (see `fetchFramesPage`). Searching, the other
+ * sorts, the column chooser and the export are client side over the fetched
+ * rows, because `/frames` accepts only `event_id`/`page`/`page_size`; with
+ * the page size set to All that is the whole event.
  */
 export function useEventFramesPage(eventId: number): EventFramesPageState {
   const { isAuthenticated, accessToken } = useAuthStore();
@@ -126,15 +129,13 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
     enabled: isAuthenticated,
   });
 
+  // Legacy lists newest first (`ajax/frames.php`: FrameId DESC when the
+  // table names no order) and sorts Frame Id at the server; other columns
+  // sort the rows on screen.
+  const order = sort === 'frame_id' && dir === 'asc' ? 'asc' : 'desc';
   const framesQuery = useQuery({
-    queryKey: ['frames', eventId, showAll ? 'all' : page, pageSize],
-    queryFn: async () => {
-      if (showAll) {
-        const items = await getAllFramesForEvent(eventId);
-        return { items, total: items.length, per_page: items.length, current_page: 1, last_page: 1 };
-      }
-      return listFrames({ event_id: eventId, page, page_size: pageSize });
-    },
+    queryKey: ['frames', eventId, showAll ? 'all' : page, pageSize, order],
+    queryFn: () => fetchFramesPage(eventId, showAll ? 1 : page, pageSize, order),
     enabled: isAuthenticated,
   });
 
@@ -154,8 +155,11 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
     [fetched, query, visibleColumns, sort, dir],
   );
   const maxScore = frames.reduce((m, f) => Math.max(m, f.score), 0);
+  // Both skins' tables print Time Stamp through this formatter; the export
+  // writes what they show, as legacy's file does.
+  const { formatDateTime } = useDateTimeFormat();
   const exportTable = (format: ExportFormat) => {
-    const table = framesExportTable(frames, visibleColumns);
+    const table = framesExportTable(frames, visibleColumns, formatDateTime);
     downloadRows(table.rows, table.columns, format, `event-${eventId}-frames`, 'Frames');
   };
 

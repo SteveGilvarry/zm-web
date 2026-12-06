@@ -164,9 +164,10 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
     : runtime ? runtime.status : isStreaming ? t('Connected') : t('Idle');
   // watch.php starts the bell's title as DisableAlarms; with Monitors edit
   // the 1 s status then sets it to DisableAlarms on a greyed bell and
-  // EnableAlarms otherwise (MonitorStream.js:1461-1468). That reads back to
-  // front, but it is what legacy shows; the accessible name says what a
-  // click does.
+  // EnableAlarms otherwise (MonitorStream.js:1608-1620). That reads back to
+  // front, but it is what legacy shows. The accessible name is the same
+  // text, so a screen reader and the tooltip never disagree; aria-pressed
+  // carries whether alarms are on.
   const bellTitle = !canEditMonitors
     ? t('{{title}}: disabled because cannot edit Monitors', { title: t('Disable Alarms') })
     : liveAlarm.ready && !liveAlarm.greyed ? t('Enable Alarms') : t('Disable Alarms');
@@ -278,8 +279,7 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
             {/* `#enableAlmBtn`: shown to everyone, usable with Monitors edit
                 once the status has arrived; greyed while alarms are off. */}
             <ClassicIconButton
-              aria-label={liveAlarm.greyed ? t('Enable Alarms') : t('Disable Alarms')}
-              title={bellTitle}
+              aria-label={bellTitle}
               aria-pressed={liveAlarm.ready ? !liveAlarm.greyed : undefined}
               onClick={liveAlarm.toggle}
               disabled={!canEditMonitors || !liveAlarm.ready || liveAlarm.isPending}

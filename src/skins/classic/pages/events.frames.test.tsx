@@ -66,16 +66,27 @@ function frame(frame_id: number, over: Record<string, unknown> = {}) {
   };
 }
 
-function stubEndpoints(frames = [frame(1), frame(2, { type: 'Alarm', score: 37 }), frame(3, { score: 12 })]) {
+/** zm-api's `/frames`: oldest first, sliced by page, padded out to `total` frames. */
+function framesHandler(frames: ReturnType<typeof frame>[], total = frames.length, onFetch?: () => void) {
+  const all = [...frames, ...Array.from({ length: Math.max(0, total - frames.length) }, (_, i) => frame(frames.length + i + 1))];
+  return http.get('/api/v3/frames', ({ request }) => {
+    onFetch?.();
+    const q = new URL(request.url).searchParams;
+    const per = Number(q.get('page_size') ?? 25);
+    const page = Number(q.get('page') ?? 1);
+    return HttpResponse.json({
+      items: all.slice((page - 1) * per, page * per), total, per_page: per,
+      current_page: page, last_page: Math.max(1, Math.ceil(total / per)),
+    });
+  });
+}
+
+function stubEndpoints(frames = [frame(1), frame(2, { type: 'Alarm', score: 37 }), frame(3, { score: 12 })], total = frames.length) {
   server.use(
     http.get('/api/v3/events/:id', () =>
       HttpResponse.json({ id: 42, monitor_id: 1, storage_id: 1, name: 'Front Door Motion' }),
     ),
-    http.get('/api/v3/frames', () =>
-      HttpResponse.json({
-        items: frames, total: 60, per_page: 25, current_page: 1, last_page: 3,
-      }),
-    ),
+    framesHandler(frames, total),
     http.get('/api/v3/configs/:name', () =>
       HttpResponse.json({ name: 'ZM_WEB_EVENTS_PER_PAGE', value: '25', type: 'string' }),
     ),
@@ -134,10 +145,11 @@ describe('EventFramesPage — classic skin', () => {
     // Fetched by event and frame number (`Frames.Id` is gone in 1.39.36).
     const thumbs = screen.getAllByTestId(/^frame-thumb-/);
     expect(thumbs).toHaveLength(3);
-    expect(thumbs[0]).toHaveAttribute(
+    // Newest first, so frame 1 is the last row.
+    expect(thumbs[2]).toHaveAttribute(
       'src', '/api/v3/events/42/frames/1/image?token=test',
     );
-    expect(thumbs[0]).toHaveAttribute('alt', 'Frame 1');
+    expect(thumbs[2]).toHaveAttribute('alt', 'Frame 1');
   });
 
   it('falls back to a dash when the frame has no stored image', async () => {
@@ -153,12 +165,16 @@ describe('EventFramesPage — classic skin', () => {
     expect(cell).toHaveTextContent('—');
   });
 
-  it('pages through the URL', async () => {
-    stubEndpoints();
+  it('pages through the URL, newest frames first', async () => {
+    stubEndpoints(undefined, 60);
     await mount();
     await waitFor(() => expect(screen.getByTestId('frames-table')).toBeInTheDocument());
 
-    expect(screen.getByText('Showing 1 to 3 of 60 rows')).toBeInTheDocument();
+    expect(await screen.findByText('Showing 1 to 25 of 60 rows')).toBeInTheDocument();
+    // Legacy's FrameId DESC default: frame 60 heads page 1.
+    const rowIds = screen.getAllByTestId(/^frame-row-/).map((r) => r.getAttribute('data-testid'));
+    expect(rowIds[0]).toBe('frame-row-60');
+    expect(rowIds.at(-1)).toBe('frame-row-36');
     screen.getByRole('button', { name: /next page/i }).click();
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1));
     const call = mockNavigate.mock.calls[0][0] as {
@@ -228,12 +244,7 @@ describe('EventFramesPage — classic toolbar', () => {
     const user = userEvent.setup();
     stubEndpoints();
     let fetches = 0;
-    server.use(http.get('/api/v3/frames', () => {
-      fetches += 1;
-      return HttpResponse.json({
-        items: [frame(1)], total: 60, per_page: 25, current_page: 1, last_page: 3,
-      });
-    }));
+    server.use(framesHandler([frame(1)], 1, () => { fetches += 1; }));
     await mount();
     await waitFor(() => expect(screen.getByTestId('frames-table')).toBeInTheDocument());
 
@@ -245,7 +256,15 @@ describe('EventFramesPage — classic toolbar', () => {
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['JSON', 'XML', 'CSV', 'TXT', 'SQL', 'MS-Excel']);
     await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
     expect(click).toHaveBeenCalled();
-    expect(await (created.mock.calls[0][0] as Blob).text()).toContain('Frame Id,Type');
+    const csv = await (created.mock.calls[0][0] as Blob).text();
+    expect(csv).toContain('Frame Id,Type');
+    // Time Stamp as the table prints it, not the API's UTC string.
+    const shown = within(screen.getByTestId('frame-row-1')).getAllByRole('cell')
+      .map((c) => c.textContent ?? '').find((txt) => /\d{2}:\d{2}:\d{2}/.test(txt));
+    expect(shown).toBeTruthy();
+    expect(csv).toContain(shown!);
+    expect(csv).not.toContain('2026-06-03T12:00:01Z');
+    expect(csv).not.toContain('UTC');
 
     await user.click(screen.getByRole('button', { name: 'Export data' }));
     await user.click(screen.getByRole('menuitem', { name: 'XML' }));
