@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
 import { updateConfig } from '@/api/configs';
 import { useToast } from '@/components/common/toastStore';
-import { reminderWrite, type ReminderOption } from './versionState';
+import { reminderWrite, type ReminderOption } from '@/features/nav/versionState';
 
 /**
  * `getZMVersionHTML` for a System editor while an update is available: the

@@ -1,12 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useZmConfigTable } from '@/features/config/useZmConfig';
-
-const BRAND_LINKS = [
-  { href: 'https://zoneminder.com/', label: 'ZoneMinder' },
-  { href: 'https://zoneminder.readthedocs.io/en/stable/', label: 'Documentation' },
-  { href: 'https://forums.zoneminder.com/', label: 'Support' },
-] as const;
+import { HELP_LINKS, homeAboutOn } from '@/features/nav/helpLinks';
 
 /**
  * The navbar brand, `getNavBrandHTML` (functions.php:1095): with
@@ -35,7 +30,7 @@ export function ClassicBrandMenu() {
   }, [open]);
 
   const brandClass = 'text-2xl font-semibold tracking-tight text-classic-nav-brand';
-  const about = configs?.ZM_HOME_ABOUT === '1';
+  const about = homeAboutOn(configs);
   const content = configs?.ZM_HOME_CONTENT || 'ZoneMinder';
 
   if (!about) {
@@ -66,7 +61,7 @@ export function ClassicBrandMenu() {
           aria-label={t('About ZoneMinder')}
           className="absolute top-full start-0 mt-1 z-40 min-w-44 bg-[#485460] border border-black/40 rounded-sm shadow-md py-1 text-sm"
         >
-          {BRAND_LINKS.map((link) => (
+          {HELP_LINKS.map((link) => (
             <a
               key={link.href}
               role="menuitem"

@@ -1,5 +1,4 @@
 import { compareVersions } from '@/features/settings/updateNotice';
-import type { StatTone } from './statTone';
 
 export interface VersionStateInput {
   /** `ZM_VERSION` — the running code, from `/host/getVersion`. */
@@ -18,13 +17,16 @@ export interface VersionStateInput {
 
 export type VersionStatus = 'db-upgrade' | 'current' | 'update-available';
 
+/** Same values as the classic stat strip's `StatTone`. */
+export type VersionTone = 'normal' | 'warn' | 'danger';
+
 /**
  * `getZMVersionHTML` (functions.php:1055-1090); the reminder dropdown is
- * `VersionReminder.tsx`. A database behind the code is an error you must fix before using
+ * the classic skin's `VersionReminder.tsx`. A database behind the code is an error you must fix before using
  * ZoneMinder; a newer release with reminders due is a warning; anything else
  * is plain.
  */
-export function versionState(input: VersionStateInput): { tone: StatTone; status: VersionStatus } {
+export function versionState(input: VersionStateInput): { tone: VersionTone; status: VersionStatus } {
   const { version, dbVersion, lastVersion, checkForUpdates } = input;
   const now = input.now ?? Math.floor(Date.now() / 1000);
   if (dbVersion && version && dbVersion !== version) {

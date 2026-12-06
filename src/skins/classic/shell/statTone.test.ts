@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DB_THRESHOLDS, RAM_THRESHOLDS, STAT_TONE_CLASS, STORAGE_THRESHOLDS, statTone,
 } from './statTone';
-import { versionState } from './versionState';
+import { versionState } from '@/features/nav/versionState';
 
 describe('statTone', () => {
   it('leaves a value at the threshold alone and warns only above it', () => {

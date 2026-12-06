@@ -62,6 +62,9 @@ describe('useSystemMenu', () => {
     // A custom key without a link uses legacy's ?view= rule.
     expect(entries[1]).toMatchObject({ link: '?view=Status', iconType: 'none', icon: '' });
     expect(entries[2]).toMatchObject({ label: 'Recordings', link: '/events', icon: 'fa-film', iconType: 'fontawesome' });
+    // The stored label as typed, and null where the row keeps its caption.
+    expect(entries[2].customLabel).toBe('Recordings');
+    expect(entries[3].customLabel).toBeNull();
   });
 
   it('stays null when the request fails, so a shell keeps its own order', async () => {

@@ -140,3 +140,31 @@ describe('Header — running toggle', () => {
     expect(screen.queryByTestId('running-toggle')).toBeNull();
   });
 });
+
+describe('Header — version', () => {
+  const configs = (rows: Array<[string, string]>) =>
+    http.get('/api/v3/configs', () => HttpResponse.json({
+      items: rows.map(([name, value]) => ({ name, value })), total: rows.length, per_page: 1000, current_page: 1, last_page: 1,
+    }));
+
+  it('titles the version "No update is necessary." on a current box', async () => {
+    server.use(configs([['ZM_DYN_DB_VERSION', '1.36.34'], ['ZM_DYN_LAST_VERSION', '1.36.34'], ['ZM_CHECK_FOR_UPDATES', '1']]));
+    renderWithProviders(<Header />);
+    const v = await screen.findByText('v1.36.34');
+    expect(v).toHaveAttribute('title', 'No update is necessary.');
+  });
+
+  it('titles it "An update to ZoneMinder is available." and marks it warn when a newer release is due', async () => {
+    server.use(configs([['ZM_DYN_LAST_VERSION', '1.38.0'], ['ZM_CHECK_FOR_UPDATES', '1'], ['ZM_DYN_NEXT_REMINDER', '0']]));
+    renderWithProviders(<Header />);
+    await waitFor(() => expect(screen.getByText('v1.36.34')).toHaveAttribute('title', 'An update to ZoneMinder is available.'));
+    expect(screen.getByText('v1.36.34')).toHaveClass('text-warn');
+  });
+
+  it('asks for zmupdate.pl and marks it danger when the database is behind the code', async () => {
+    server.use(configs([['ZM_DYN_DB_VERSION', '1.36.33']]));
+    renderWithProviders(<Header />);
+    await waitFor(() => expect(screen.getByText('v1.36.34')).toHaveAttribute('title', 'Please run zmupdate.pl to update'));
+    expect(screen.getByText('v1.36.34')).toHaveClass('text-danger');
+  });
+});
