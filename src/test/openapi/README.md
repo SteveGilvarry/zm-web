@@ -23,9 +23,11 @@ job `spec-diff`) does: it builds zm-api `master` against the seeded database,
 fetches its spec, and runs `scripts/openapi-diff.mjs` against this file. The
 report goes to the job summary.
 
-The run fails, and opens or updates one issue titled "zm-api contract drift",
-only when an operation that `src/api/` calls was removed or changed. Added
-paths and changes to operations nobody calls are reported and pass. The list
+The run fails only when an operation that `src/api/` calls was removed or
+changed. Added paths and changes to operations nobody calls are reported and
+pass. With the repository variable `NIGHTLY_FILE_ISSUES` set to `true`, a
+failed run also opens or updates one issue titled "zm-api contract drift";
+without it the failed run and its summary are the report. The list
 of called operations comes from the contract test itself, so it never needs
 editing by hand:
 
@@ -36,5 +38,5 @@ node scripts/openapi-diff.mjs --base src/test/openapi/openapi.json \
   --head fresh.json --called called.json
 ```
 
-When the issue opens, refresh this file as above, run `npm test`, fix what the
+When the run fails, refresh this file as above, run `npm test`, fix what the
 contract and fixture tests name, and close the issue with the pull request.

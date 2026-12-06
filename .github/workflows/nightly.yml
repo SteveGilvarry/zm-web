@@ -111,8 +111,11 @@ jobs:
           fi
 
       # One open issue, updated each night it still fails, not one per night.
+      # Off until a maintainer sets the repository variable
+      # NIGHTLY_FILE_ISSUES to 'true'; until then the failed run and its
+      # summary are the report.
       - name: Open or update the drift issue
-        if: failure() && steps.diff.outcome == 'failure'
+        if: failure() && steps.diff.outcome == 'failure' && vars.NIGHTLY_FILE_ISSUES == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
