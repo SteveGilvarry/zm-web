@@ -158,7 +158,8 @@ test.describe('Monitor editor', () => {
   }) => {
     const patches: string[] = [];
     page.on('request', (r) => {
-      if (r.method() === 'PATCH' && new URL(r.url()).pathname.startsWith('/api/v3/monitors/')) patches.push(r.url());
+      // The monitor row itself: the watch page also PATCHes `/monitors/<id>/alarm`, which is not a save.
+      if (r.method() === 'PATCH' && /^\/api\/v3\/monitors\/\d+$/.test(new URL(r.url()).pathname)) patches.push(r.url());
     });
     await gotoSkin(page, `/monitors/${SEED.monitors.frontDoor}`, 'classic');
     await page
