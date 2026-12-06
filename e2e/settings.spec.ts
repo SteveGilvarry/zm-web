@@ -193,7 +193,7 @@ test.describe('Settings — servers', () => {
       await form.getByLabel(/^host(name)?$/i).first().fill('probe.example.test');
 
       const created = page.waitForResponse(
-        (r) => r.url().endsWith('/api/v3/servers') && r.request().method() === 'POST',
+        (r) => new URL(r.url()).pathname === '/api/v3/servers' && r.request().method() === 'POST',
         { timeout: 15_000 },
       );
       await form.getByRole('button', { name: skin === 'classic' ? /^save$/i : /^register$/i }).click();
@@ -206,7 +206,7 @@ test.describe('Settings — servers', () => {
           timeout: 10_000,
         });
         const deleted = page.waitForResponse(
-          (r) => r.url().endsWith(`/api/v3/servers/${id}`) && r.request().method() === 'DELETE',
+          (r) => new URL(r.url()).pathname === `/api/v3/servers/${id}` && r.request().method() === 'DELETE',
           { timeout: 15_000 },
         );
         if (skin === 'classic') {
@@ -555,7 +555,7 @@ test.describe('Settings — role monitor permissions', () => {
         await expect(radio('Inherit')).toBeChecked();
         await radio('View').check();
         const saved = page.waitForResponse(
-          (r) => r.url().endsWith(`/api/v3/roles/${roleId}/monitors-permissions/${monitorId}`) && r.request().method() === 'PUT',
+          (r) => new URL(r.url()).pathname === `/api/v3/roles/${roleId}/monitors-permissions/${monitorId}` && r.request().method() === 'PUT',
           { timeout: 15_000 },
         );
         await page.getByRole('button', { name: /^save$/i }).click();
@@ -609,7 +609,7 @@ test.describe('Settings — menu', () => {
 
     await page.getByRole('button', { name: /^reset$/i }).click();
     const reset = page.waitForResponse(
-      (r) => r.url().endsWith('/api/v3/menu-items/reset') && r.request().method() === 'POST',
+      (r) => new URL(r.url()).pathname === '/api/v3/menu-items/reset' && r.request().method() === 'POST',
     );
     await page.getByRole('dialog').getByRole('button', { name: /^reset$/i }).click();
     expect((await reset).status()).toBe(200);

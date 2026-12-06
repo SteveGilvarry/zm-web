@@ -40,7 +40,7 @@ test.describe('Filters — CRUD round-trip', () => {
     await page.getByLabel(/execute interval/i).fill('120');
 
     const createResp = page.waitForResponse(
-      (r) => r.url().endsWith('/api/v3/filters') && r.request().method() === 'POST',
+      (r) => new URL(r.url()).pathname === '/api/v3/filters' && r.request().method() === 'POST',
     );
     await page.getByRole('button', { name: /^create$/i }).click();
     const created = await createResp;

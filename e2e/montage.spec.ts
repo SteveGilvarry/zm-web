@@ -1,6 +1,7 @@
-import type { Page } from '@playwright/test';
+import type { Request } from '@playwright/test';
 import { test, expect, gotoSkin, SKINS, seededOnly } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { expectNoRequest } from './helpers/requests';
 
 /**
  * Montage (`/montage`) in both skins. Modern is a resizable tile mosaic with
@@ -9,17 +10,12 @@ import { SEED } from './seed/seed-data';
  * gridstack shape, so "the saved layout loads" is a real compatibility check.
  */
 /**
- * Count `POST /live/{id}/start` requests from now on. The seeded stack has
- * no cameras, so `/start` answers 503 and a live tile keeps retrying: a
- * stopped wall is one that sends none.
+ * A `POST /live/{id}/start`. The seeded stack has no cameras, so `/start`
+ * answers 503 and a live tile keeps retrying: a stopped wall is one that
+ * sends none.
  */
-function countStarts(page: Page): { total: () => number; reset: () => void } {
-  let n = 0;
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && /^\/api\/v3\/live\/\d+\/start$/.test(new URL(r.url()).pathname)) n += 1;
-  });
-  return { total: () => n, reset: () => { n = 0; } };
-}
+const isStart = (r: Request) =>
+  r.method() === 'POST' && /^\/api\/v3\/live\/\d+\/start$/.test(new URL(r.url()).pathname);
 
 const STOPPED_TILE = {
   classic: (id: number) => `montage-classic-stopped-${id}`,
@@ -104,11 +100,7 @@ test.describe('Montage', () => {
 
   for (const skin of SKINS) {
     test(`${skin}: Pause All stops every montage stream @route:montage`, async ({ loggedInPage: page }) => {
-      const starts = countStarts(page);
-      const firstStart = page.waitForResponse(
-        (r) => r.request().method() === 'POST' && /^\/api\/v3\/live\/\d+\/start$/.test(new URL(r.url()).pathname),
-        { timeout: 20_000 },
-      );
+      const firstStart = page.waitForResponse((r) => isStart(r.request()), { timeout: 20_000 });
       await gotoSkin(page, '/montage', skin);
       // The wall is live: at least one tile asked for its stream.
       await firstStart;
@@ -122,14 +114,9 @@ test.describe('Montage', () => {
       }
 
       // Nothing on the wall asks for a stream while paused.
-      starts.reset();
-      await page.waitForTimeout(5_000);
-      expect(starts.total()).toBe(0);
+      await expectNoRequest(page, isStart, 5_000, 'stream start while paused');
 
-      const resumed = page.waitForRequest(
-        (r) => r.method() === 'POST' && /^\/api\/v3\/live\/\d+\/start$/.test(new URL(r.url()).pathname),
-        { timeout: 20_000 },
-      );
+      const resumed = page.waitForRequest(isStart, { timeout: 20_000 });
       await toggle.click();
       await expect(toggle).toHaveAccessibleName('Pause All');
       await resumed;

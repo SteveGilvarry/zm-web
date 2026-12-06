@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect, gotoSkin, SKINS, seededOnly, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { expectNoRequest } from './helpers/requests';
+import { waitForStreamStart } from './helpers/stream';
 
 /**
  * Watch (`/monitors/$id`) in both skins.
@@ -27,37 +29,6 @@ const UI = {
     selectWebRtc: (p: Page) => p.getByLabel(/^player/i).selectOption('webrtc'),
   },
 } satisfies Record<Skin, unknown>;
-
-type Protocol = 'enable_hls' | 'enable_webrtc';
-
-/**
- * The first `POST /live/{id}/start` sent from now on that asks for
- * `protocol`. The seeded stack has no cameras, so `/start` fails and the
- * WebRTC session retries with backoff after the page loads. A wait for any
- * `/start` response could catch one of those retries, or a response to a
- * request sent before the switch, instead of the request the switch caused.
- * Waiting on the request, not the response, leaves out anything already in
- * flight. If the switch never asks for the protocol, the wait times out and
- * the message names it.
- */
-async function liveStart(p: Page, monitorId: number, protocol: Protocol) {
-  const request = await p
-    .waitForRequest(
-      (r) => {
-        if (!r.url().includes(`/api/v3/live/${monitorId}/start`) || r.method() !== 'POST') return false;
-        try {
-          return r.postDataJSON()?.[protocol] === true;
-        } catch {
-          return false;
-        }
-      },
-      { timeout: 20_000 },
-    )
-    .catch((err: Error) => {
-      throw new Error(`no POST /live/${monitorId}/start with ${protocol}: true within 20 s`, { cause: err });
-    });
-  return request.postDataJSON();
-}
 
 test.describe('Watch', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
@@ -92,11 +63,11 @@ test.describe('Watch', () => {
     }) => {
       await gotoSkin(page, `/monitors/${MON}`, skin);
 
-      const hls = liveStart(page, MON, 'enable_hls');
+      const hls = waitForStreamStart(page, MON, { protocol: 'enable_hls' });
       await UI[skin].selectHls(page);
       expect(await hls, 'HLS must be asked for explicitly').toMatchObject({ enable_hls: true });
 
-      const rtc = liveStart(page, MON, 'enable_webrtc');
+      const rtc = waitForStreamStart(page, MON, { protocol: 'enable_webrtc' });
       await UI[skin].selectWebRtc(page);
       expect(await rtc, 'WebRTC must be asked for explicitly').toMatchObject({ enable_webrtc: true });
     });
@@ -111,7 +82,7 @@ test.describe('Watch', () => {
       // start fails and could fall back to HLS on its own. Wait for that
       // start, so the switch below happens after this monitor has started
       // rather than inside the auto-start delay.
-      const first = liveStart(page, MON, 'enable_hls');
+      const first = waitForStreamStart(page, MON, { protocol: 'enable_hls' });
       await UI[skin].selectHls(page);
       await first;
 
@@ -120,13 +91,13 @@ test.describe('Watch', () => {
       if (skin === 'modern') {
         const next = page.getByRole('link', { name: /^next monitor$/i }).first();
         target = Number((await next.getAttribute('href'))?.match(/\/monitors\/(\d+)/)?.[1]);
-        started = liveStart(page, target, 'enable_hls');
+        started = waitForStreamStart(page, target, { protocol: 'enable_hls' });
         await next.click();
       } else {
         target = SEED.monitors.driveway;
         await page.getByRole('button', { name: 'Toggle cycle sidebar' }).click();
         const pill = page.getByTestId('watch-cycle-sidebar').getByRole('button', { name: SEED.monitors.names[target] });
-        started = liveStart(page, target, 'enable_hls');
+        started = waitForStreamStart(page, target, { protocol: 'enable_hls' });
         await pill.click();
       }
       await expect(page).toHaveURL(new RegExp(`/monitors/${target}(\\?|$)`));
@@ -140,7 +111,7 @@ test.describe('Watch', () => {
       await gotoSkin(page, `/monitors/${MON}`, skin);
       // Pin HLS and wait for this monitor's start, as the in-place switch
       // test does, so the key press lands after the auto-start.
-      const first = liveStart(page, MON, 'enable_hls');
+      const first = waitForStreamStart(page, MON, { protocol: 'enable_hls' });
       await UI[skin].selectHls(page);
       await first;
       // Classic's player is a <select>, which keeps arrows for itself.
@@ -184,7 +155,7 @@ test.describe('Watch', () => {
 
       const pending = page.waitForResponse(
         (r) =>
-          r.url().endsWith(`/api/v3/monitors/${MON}/alarm`) &&
+          new URL(r.url()).pathname === `/api/v3/monitors/${MON}/alarm` &&
           r.request().method() === 'PATCH' &&
           r.request().postDataJSON()?.action === 'on',
         { timeout: 15_000 },
@@ -346,11 +317,11 @@ test.describe('Watch', () => {
     // hooks mounted and only starts the active protocol, so the <video>
     // element staying in the DOM is by design — what must stop is the
     // traffic.
-    const liveCalls: string[] = [];
-    page.on('request', (r) => {
-      if (r.url().includes('/api/v3/live/') && r.method() === 'POST') liveCalls.push(r.url());
-    });
-    await page.waitForTimeout(2_000);
-    expect(liveCalls).toEqual([]);
+    await expectNoRequest(
+      page,
+      (r) => r.url().includes('/api/v3/live/') && r.method() === 'POST',
+      2_000,
+      'live stream request',
+    );
   });
 });

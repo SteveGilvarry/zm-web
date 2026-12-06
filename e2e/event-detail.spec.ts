@@ -21,7 +21,7 @@ const EVENT = SEED.events.withFrames[0]; // 9002 — 10 frames, tagged, mid-list
 
 function eventPatch(p: Page, id: number) {
   return p.waitForResponse(
-    (r) => r.url().endsWith(`/api/v3/events/${id}`) && r.request().method() === 'PATCH',
+    (r) => new URL(r.url()).pathname === `/api/v3/events/${id}` && r.request().method() === 'PATCH',
     { timeout: 15_000 },
   );
 }

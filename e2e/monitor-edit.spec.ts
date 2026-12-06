@@ -8,6 +8,7 @@ import {
   apiFetch,
 } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { expectPath } from './helpers/url';
 
 /**
  * The monitor editor, reached from the Watch page in both skins. It PATCHes
@@ -49,7 +50,7 @@ test.describe('Monitor editor', () => {
         await notesField.fill(notes);
 
         const saved = page.waitForResponse(
-          (r) => r.url().endsWith(`/api/v3/monitors/${id}`) && r.request().method() === 'PATCH',
+          (r) => new URL(r.url()).pathname === `/api/v3/monitors/${id}` && r.request().method() === 'PATCH',
           { timeout: 30_000 },
         );
         await editor.getByRole('button', { name: /^save( \d+)?$/i }).first().click();
@@ -146,8 +147,7 @@ test.describe('Monitor editor', () => {
       return url.pathname === '/api/v3/events' && url.searchParams.get('monitor_id') === String(id);
     }, { timeout: 30_000 });
     await link.click();
-    await expect.poll(() => new URL(page.url()).pathname).toBe('/events');
-    expect(new URL(page.url()).searchParams.get('monitor_id')).toBe(String(id));
+    await expectPath(page, '/events', { monitor_id: String(id) });
     await listed;
   });
 
@@ -275,8 +275,7 @@ test.describe('Monitor editor', () => {
     const footLink = foot.locator('a[href^="/events"]').first();
     await expect(footLink).toHaveText(rowCount ?? '');
     await footLink.click();
-    await expect.poll(() => new URL(page.url()).pathname).toBe('/events');
-    expect(new URL(page.url()).searchParams.get('monitor_id')).toBe(String(id));
+    await expectPath(page, '/events', { monitor_id: String(id) });
 
     // Leave the table and the filter as a fresh browser finds them.
     await page.evaluate(() => { localStorage.removeItem('zm-monitors-table'); sessionStorage.clear(); });

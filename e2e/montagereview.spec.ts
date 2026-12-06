@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect, gotoSkin, reviewTransport, SKINS, seededOnly, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
+import { withSeconds } from './helpers/datetime';
+import { expectPath } from './helpers/url';
 
 /**
  * Montage Review (`/montagereview`) in both skins — the scrubbing timeline
@@ -113,11 +115,10 @@ test.describe('Montage Review', () => {
       }, { timeout: 20_000 });
       await control.click();
 
-      await expect.poll(() => new URL(page.url()).pathname).toBe('/events');
+      await expectPath(page, '/events');
       const target = new URL(page.url()).searchParams;
-      // A datetime-local box drops `:00` when the window starts on a whole
-      // minute; the URL always carries the seconds.
-      const withSeconds = (v: string) => (v.length === 16 ? `${v}:00` : v);
+      // The classic start box is a datetime-local input, which drops `:00`
+      // on a whole minute; the URL keeps the seconds.
       expect(withSeconds(target.get('start') ?? '')).toBe(withSeconds(expectedStart));
       expect(target.get('end')).toBeTruthy();
       for (const id of SEED.monitors.all) {
