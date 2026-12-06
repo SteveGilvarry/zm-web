@@ -130,7 +130,7 @@ export function CycleLayout({
                 </div>
 
                 {!isPaused && monitors.length > 1 && (
-                  <span className="w-8 text-end text-xs font-mono tabular-nums text-fg-dim">
+                  <span className="w-8 text-end text-xs font-mono tabular-nums text-fg-dim" data-visual-mask>
                     {countdown}s
                   </span>
                 )}
@@ -206,6 +206,7 @@ export function CycleLayout({
                   <div
                     ref={frameRef}
                     data-testid="cycle-stage"
+                    data-visual-mask
                     className={clsx('group relative overflow-hidden shrink-0', sized && 'm-auto')}
                     style={frameStyle}
                     {...zoom.gestures}

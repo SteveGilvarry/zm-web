@@ -141,6 +141,7 @@ export function MontageReviewTimeline({
     <div
       dir="ltr"
       data-testid="review-timeline"
+      data-visual-mask
       className={classic ? 'border border-white overflow-hidden' : 'bg-surface rounded border border-border-subtle overflow-hidden'}
     >
       {!classic && (

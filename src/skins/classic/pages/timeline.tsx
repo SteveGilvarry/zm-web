@@ -118,7 +118,7 @@ export default function ClassicTimelinePage() {
             {chart && (
               <>
                 <div id="chartPanel" className="clear-both relative block w-full px-8">
-                  <div id="chart" className="relative border border-black mx-auto" style={{ width: GRAPH_WIDTH, height: GRAPH_HEIGHT }} data-testid="timeline-chart">
+                  <div id="chart" className="relative border border-black mx-auto" style={{ width: GRAPH_WIDTH, height: GRAPH_HEIGHT }} data-testid="timeline-chart" data-visual-mask>
                     {/* Y scale: score gridlines over the activity strip. */}
                     {chart.yTicks.map((y) => (
                       <div key={`y${y.value}`}>

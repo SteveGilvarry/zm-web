@@ -54,6 +54,20 @@ export default defineConfig({
   globalTimeout: process.env.CI ? 20 * 60_000 : 0,
   globalSetup: seeded ? './e2e/global-setup.ts' : undefined,
 
+  // Defaults for `e2e/visual.spec.ts`. Its baselines come from one Linux
+  // Chromium image, so the only expected noise is antialiasing at glyph
+  // edges. 0.0002 of a 1280x720 frame is about 180 pixels: a few glyph edges,
+  // less than one changed word. What really changes between runs is masked
+  // in the spec instead of being tolerated here.
+  expect: {
+    toHaveScreenshot: {
+      maxDiffPixelRatio: 0.0002,
+      animations: 'disabled',
+      caret: 'hide',
+      scale: 'css',
+    },
+  },
+
   use: {
     baseURL: seeded ? seededBaseURL : liveBaseURL,
     trace: 'on-first-retry',

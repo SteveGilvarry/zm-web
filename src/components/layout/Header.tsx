@@ -109,7 +109,7 @@ export function Header({ title, onMenu, menuOpen = false }: HeaderProps) {
         )}
 
         <span className="hidden sm:flex items-baseline gap-2 font-mono tabular-nums">
-          <span className="text-sm text-fg">
+          <span className="text-sm text-fg" data-clock>
             {currentTime.toLocaleTimeString(locale, {
               hour12: false,
               hour: '2-digit',
@@ -117,7 +117,7 @@ export function Header({ title, onMenu, menuOpen = false }: HeaderProps) {
               second: '2-digit',
             })}
           </span>
-          <span className="text-xs text-fg-dim">
+          <span className="text-xs text-fg-dim" data-clock>
             {currentTime.toLocaleDateString(locale, {
               weekday: 'short',
               month: 'short',

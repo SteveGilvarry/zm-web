@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run by hand to regenerate the visual baselines after a deliberate UI
+  # change: the `e2e (seeded)` job uploads them as the `visual-baselines`
+  # artifact, to commit (see e2e/seed/README.md).
+  workflow_dispatch:
+    inputs:
+      update_visual_baselines:
+        description: Regenerate e2e/visual.spec.ts-snapshots and upload them as an artifact
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -103,10 +112,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 'e2e (seeded)',        projects: '--project=chromium --project=mobile', install: 'chromium webkit', flaky: '' }
-          - { name: 'e2e (firefox)',       projects: '--project=firefox',                   install: 'chromium firefox', flaky: '--fail-on-flaky-tests' }
-          - { name: 'e2e (webkit)',        projects: '--project=webkit',                    install: 'chromium webkit',  flaky: '--fail-on-flaky-tests' }
-          - { name: 'e2e (mobile-chrome)', projects: '--project=mobile-chrome',             install: 'chromium',        flaky: '--fail-on-flaky-tests' }
+          # `visual`: only this entry runs the visual baselines (Linux Chromium).
+          - { name: 'e2e (seeded)',        projects: '--project=chromium --project=mobile', install: 'chromium webkit', flaky: '', visual: true }
+          - { name: 'e2e (firefox)',       projects: '--project=firefox',                   install: 'chromium firefox', flaky: '--fail-on-flaky-tests', visual: false }
+          - { name: 'e2e (webkit)',        projects: '--project=webkit',                    install: 'chromium webkit',  flaky: '--fail-on-flaky-tests', visual: false }
+          - { name: 'e2e (mobile-chrome)', projects: '--project=mobile-chrome',             install: 'chromium',        flaky: '--fail-on-flaky-tests', visual: false }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     # A cold rust-cache spends ~19 min building zm_api before a test runs.
@@ -159,6 +169,7 @@ jobs:
         working-directory: zm_api
 
       - name: Start zm_api against the seeded database
+        id: api
         run: |
           npm run e2e:seed:api -- --release > "$RUNNER_TEMP/zm_api.log" 2>&1 &
           for _ in $(seq 1 90); do
@@ -172,12 +183,38 @@ jobs:
         env:
           ZM_API_DIR: ${{ github.workspace }}/zm_api
 
+      # Visual baselines first, on a freshly reloaded seed: no other spec has
+      # touched a row yet, and the seed's times (relative to when it loads)
+      # sit the same few minutes behind the screenshots on every run. Its own
+      # output directories, so the suite below does not wipe them.
+      - name: Visual baselines
+        if: matrix.visual
+        run: |
+          npm run e2e:seed:reset
+          npx playwright test visual.spec.ts --project=chromium --output=visual-results \
+            ${{ inputs.update_visual_baselines && '--update-snapshots=all' || '' }}
+        working-directory: zm-web
+        env:
+          E2E_MODE: seeded
+          E2E_VISUAL: '1'
+          E2E_WORKERS: '2'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: visual-report
+          ZM_API_DIR: ${{ github.workspace }}/zm_api
+      - uses: actions/upload-artifact@v7
+        if: matrix.visual && inputs.update_visual_baselines
+        with:
+          name: visual-baselines
+          path: zm-web/e2e/visual.spec.ts-snapshots/
+          retention-days: 7
+
       # Playwright starts its own Vite dev server on :5174; the global setup
-      # fails fast with instructions if the stack is not up.
+      # fails fast with instructions if the stack is not up. It runs when the
+      # API is up even if the visual step failed, so one run reports both.
       # The `e2e (seeded)` entry runs the same projects as
       # `npm run test:e2e:seeded:ci`. The new engines fail on a flaky test so
       # a retry cannot hide one while they wait to become required.
       - name: Seeded e2e (${{ matrix.name }})
+        if: ${{ !cancelled() && steps.api.outcome == 'success' }}
         run: npx playwright test ${{ matrix.projects }} ${{ matrix.flaky }}
         working-directory: zm-web
         env:
@@ -191,6 +228,8 @@ jobs:
           path: |
             zm-web/playwright-report
             zm-web/test-results
+            zm-web/visual-report
+            zm-web/visual-results
           retention-days: 7
       # `always()`, not `failure()`: a cancelled job (the 45-minute timeout hit
       # once) skipped this and took the API's own log with it.
