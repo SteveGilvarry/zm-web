@@ -274,12 +274,6 @@ describe('useMonitorsListPage', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(summariesHit).not.toHaveBeenCalled();
   });
-
-  it('opens a group in Montage Review through the shared filter', async () => {
-    const { result } = await renderPage();
-    act(() => result.current.reviewGroup(14));
-    expect(useMonitorFilterStore.getState().groupIds).toEqual([14]);
-  });
 });
 
 const ZERO = {

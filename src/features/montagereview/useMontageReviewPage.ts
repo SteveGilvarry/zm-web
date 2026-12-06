@@ -9,6 +9,7 @@ import { listTags, type Tag } from '@/api/tags';
 import { fitRange, type EventSpan } from './fitRange';
 import { eventEndMs, type ReviewEventFilters } from './useReviewEvents';
 import { useRouteSearch, searchInt, searchString } from '@/features/monitors/useRouteSearch';
+import { useGroupSearchParam } from '@/features/monitors/useGroupSearchParam';
 import { monitorIdsToSearch, type EventsSearchParams } from '@/features/events/eventsSearch';
 import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { applyMontageSort, useMontageSort } from './useMontageSort';
@@ -272,6 +273,8 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
   const { isAuthenticated } = useAuthStore();
   const qc = useQueryClient();
   const search = useRouteSearch();
+  // Legacy `&GroupId=`: the console's group links open the review on that group.
+  useGroupSearchParam();
   const urlMonitorId = searchInt(search, 'monitor_id');
   const urlMin = parseLegacyTime(searchString(search, 'min_time'));
   const urlMax = parseLegacyTime(searchString(search, 'max_time'));

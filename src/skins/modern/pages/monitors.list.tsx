@@ -11,7 +11,7 @@ import {
 } from '@/features/monitors/useMonitorStatuses';
 import { consoleColumnLabel } from '@/features/console/consoleColumns';
 import {
-  functionLines, isOffline, periodStart, runtimeLine, sourceClass, type CountPeriod, type SourceClass,
+  functionLines, isOffline, periodStart, runtimeLine, sourceClass, streamAvailable, type CountPeriod, type SourceClass,
 } from '@/features/console/consoleTable';
 import type { EventsScope } from '@/features/console/useClassicConsolePage';
 import { monitorSource } from '@/features/monitors/filterMonitors';
@@ -82,6 +82,8 @@ export default function MonitorsListPage() {
                 monitor={monitor}
                 runtime={state.runtimeById[monitor.id]}
                 isStreaming={state.liveSessions.includes(monitor.id)}
+                linked={streamAvailable(monitor, state.runtimeById[monitor.id], state.canViewStream)}
+                canEdit={state.canSelect}
                 onClone={() => state.clone(monitor.id)}
                 onDelete={() => state.requestDelete(monitor.id, monitor.name)}
                 busy={state.busy}
@@ -115,6 +117,8 @@ function MonitorCard({
   monitor,
   runtime,
   isStreaming,
+  linked,
+  canEdit,
   onClone,
   onDelete,
   busy,
@@ -122,6 +126,10 @@ function MonitorCard({
   monitor: MonitorType;
   runtime: MonitorRuntime | undefined;
   isStreaming: boolean;
+  /** console.js:205-207: only a monitor with a stream opens the watch page. */
+  linked: boolean;
+  /** Monitors: Edit; Clone and Delete are hidden without it. */
+  canEdit: boolean;
   onClone: () => void;
   onDelete: () => void;
   busy: boolean;
@@ -131,16 +139,13 @@ function MonitorCard({
   const isActive = monitor.capturing !== 'None';
   const tone: RuntimeTone = isActive ? runtimeTone(runtime?.status) : 'unknown';
 
-  return (
-    <Link
-      to="/monitors/$monitorId"
-      params={{ monitorId: String(monitor.id) }}
-      className={clsx(
-        'group relative block rounded overflow-hidden',
-        'bg-surface border border-border-subtle',
-        'hover:border-accent transition-colors',
-      )}
-    >
+  const cardClass = clsx(
+    'group relative block rounded overflow-hidden',
+    'bg-surface border border-border-subtle',
+    linked && 'hover:border-accent transition-colors',
+  );
+  const content = (
+    <div data-monitor-id={monitor.id}>
       {/* The card takes the camera's shape, not 16:9 — a portrait camera in
           a landscape box is mostly black bars. */}
       <div
@@ -160,7 +165,7 @@ function MonitorCard({
 
         {isStreaming && <LiveMark label={t('LIVE')} />}
 
-        <CardActions onClone={onClone} onDelete={onDelete} busy={busy} name={monitor.name} />
+        {canEdit && <CardActions onClone={onClone} onDelete={onDelete} busy={busy} name={monitor.name} />}
       </div>
 
       {/* Name + state ribbon under the picture, not painted over it. */}
@@ -191,7 +196,15 @@ function MonitorCard({
           )}
         </div>
       </div>
+    </div>
+  );
+
+  return linked ? (
+    <Link to="/monitors/$monitorId" params={{ monitorId: String(monitor.id) }} className={cardClass}>
+      {content}
     </Link>
+  ) : (
+    <div className={cardClass}>{content}</div>
   );
 }
 
@@ -211,7 +224,7 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
   const {
     rows, runtimeById, liveSessions, isVisible, sortKey, sortDir, toggleSort,
     canSelect, selectedIds, toggleSelected, toggleAllOnPage, clone, requestDelete, busy,
-    manufacturerName, modelName, summaryFor, groupPathsFor, reviewGroup, canViewEvents,
+    manufacturerName, modelName, summaryFor, groupPathsFor, canViewEvents, canViewStream,
     sortMode, moveMonitor, stepMonitor, savingOrder, matching,
   } = state;
   // Sort mode (console.js `sortMonitors`): rows drag by the HTML drag API,
@@ -371,13 +384,18 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
                 <td className="px-2 py-1">
                   <div className="flex items-center gap-2 min-w-0">
                     <span aria-hidden className={clsx('w-1.5 h-1.5 rounded-full shrink-0', LENS[tone])} />
-                    <Link
-                      to="/monitors/$monitorId"
-                      params={{ monitorId: String(monitor.id) }}
-                      className="text-fg hover:text-accent truncate"
-                    >
-                      {monitor.name}
-                    </Link>
+                    {/* console.js:205-207: no stream, no link. */}
+                    {streamAvailable(monitor, runtime, canViewStream) ? (
+                      <Link
+                        to="/monitors/$monitorId"
+                        params={{ monitorId: String(monitor.id) }}
+                        className="text-fg hover:text-accent truncate"
+                      >
+                        {monitor.name}
+                      </Link>
+                    ) : (
+                      <span className="text-fg truncate">{monitor.name}</span>
+                    )}
                     {liveSessions.includes(monitor.id) && (
                       <span className="flex items-center gap-1 text-xs text-fg-dim">
                         <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-recording" />
@@ -385,11 +403,7 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
                       </span>
                     )}
                   </div>
-                  <GroupLines
-                    monitorId={monitor.id}
-                    paths={groupPathsFor(monitor.id)}
-                    onOpen={reviewGroup}
-                  />
+                  <GroupLines monitorId={monitor.id} paths={groupPathsFor(monitor.id)} />
                 </td>
               )}
               {isVisible('manufacturer') && (
@@ -437,19 +451,21 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
                 <td className="px-2 py-1 text-end font-mono tabular-nums text-xs text-fg-muted">{monitor.sequence ?? ''}</td>
               )}
               <td className="px-2 py-1">
-                <div className="flex items-center justify-end gap-1">
-                  <RowBtn title={t('Clone {{name}}', { name: monitor.name })} onClick={() => clone(monitor.id)} disabled={busy}>
-                    <Copy size={14} />
-                  </RowBtn>
-                  <RowBtn
-                    title={t('Delete {{name}}', { name: monitor.name })}
-                    tone="danger"
-                    onClick={() => requestDelete(monitor.id, monitor.name)}
-                    disabled={busy}
-                  >
-                    <Trash2 size={14} />
-                  </RowBtn>
-                </div>
+                {canSelect && (
+                  <div className="flex items-center justify-end gap-1">
+                    <RowBtn title={t('Clone {{name}}', { name: monitor.name })} onClick={() => clone(monitor.id)} disabled={busy}>
+                      <Copy size={14} />
+                    </RowBtn>
+                    <RowBtn
+                      title={t('Delete {{name}}', { name: monitor.name })}
+                      tone="danger"
+                      onClick={() => requestDelete(monitor.id, monitor.name)}
+                      disabled={busy}
+                    >
+                      <Trash2 size={14} />
+                    </RowBtn>
+                  </div>
+                )}
               </td>
             </tr>
           );
@@ -463,12 +479,11 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
 /**
  * ajax/console.php:416-437: one line per group the monitor is in, parents
  * first, each segment opening Montage Review on that group (legacy
- * `?view=montagereview&GroupId=`). The route takes no group, so the link
- * hands the group to the shared monitor filter Montage Review reads.
+ * `?view=montagereview&GroupId=`): the group rides in the URL as `?group=`.
  */
 function GroupLines({
-  monitorId, paths, onOpen,
-}: { monitorId: number; paths: ReturnType<MonitorsListPageState['groupPathsFor']>; onOpen: (id: number) => void }) {
+  monitorId, paths,
+}: { monitorId: number; paths: ReturnType<MonitorsListPageState['groupPathsFor']> }) {
   if (paths.length === 0) return null;
   return (
     <div className="ps-3.5 text-xs text-fg-dim" data-testid={`monitor-groups-${monitorId}`}>
@@ -477,7 +492,7 @@ function GroupLines({
           {path.map((group, i) => (
             <span key={group.id}>
               {i > 0 && ' > '}
-              <Link to="/montagereview" onClick={() => onOpen(group.id)} className="hover:text-accent hover:underline">
+              <Link to="/montagereview" search={{ group: group.id }} className="hover:text-accent hover:underline">
                 {group.name}
               </Link>
             </span>

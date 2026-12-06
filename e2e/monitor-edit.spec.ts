@@ -158,7 +158,7 @@ test.describe('Monitor editor', () => {
   }) => {
     const patches: string[] = [];
     page.on('request', (r) => {
-      // The monitor row itself: the watch page also PATCHes `/monitors/<id>/alarm`, which is not a save.
+      // The monitor row itself, not a sub-resource.
       if (r.method() === 'PATCH' && /^\/api\/v3\/monitors\/\d+$/.test(new URL(r.url()).pathname)) patches.push(r.url());
     });
     await gotoSkin(page, `/monitors/${SEED.monitors.frontDoor}`, 'classic');

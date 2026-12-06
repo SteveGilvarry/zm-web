@@ -32,8 +32,9 @@ export function restartPlan(daemons: DaemonStatus[], monitors: RestartTarget[]):
 
 /**
  * Console RESTART (console.js `restartMonitor`), shared by both skins.
- * Legacy posts at once; here the operator confirms first, because a restart
- * drops every live view of those cameras for a few seconds.
+ * `restart` posts at once, as legacy does (the classic skin). `requestRestart`
+ * confirms first, because a restart drops every live view of those cameras
+ * for a few seconds (the modern skin).
  */
 export function useRestartMonitors() {
   const { t } = useTranslation();
@@ -60,11 +61,14 @@ export function useRestartMonitors() {
     },
   });
 
+  const restart = (monitors: RestartTarget[]) => {
+    if (monitors.length > 0) mutation.mutate(monitors);
+  };
   const requestRestart = (monitors: RestartTarget[]) => {
     if (monitors.length === 0) return;
     const names = monitors.map((m) => m.name).join(', ');
     if (window.confirm(t('Restart capture on {{names}}?', { names }))) mutation.mutate(monitors);
   };
 
-  return { requestRestart, isPending: mutation.isPending };
+  return { restart, requestRestart, isPending: mutation.isPending };
 }

@@ -36,12 +36,12 @@ async function renderList(path = '/monitors', options?: Parameters<typeof render
   return rendered;
 }
 
-/** The table row or grid card for a monitor, found by its watch-page link. */
+/** The table row or grid card for a monitor. */
 async function tile(id: number): Promise<HTMLElement> {
   return await waitFor(() => {
-    const link = document.querySelector(`a[href="/monitors/${id}"]`);
-    if (!link) throw new Error(`no tile for monitor ${id}`);
-    return (link.closest('tr') ?? link) as HTMLElement;
+    const el = document.querySelector<HTMLElement>(`[data-monitor-id="${id}"]`);
+    if (!el) throw new Error(`no tile for monitor ${id}`);
+    return el;
   });
 }
 
@@ -267,15 +267,44 @@ describe('Monitors list — permissions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('still renders the clone and delete actions for a view-only grant', async () => {
-    // Known gap: only the Add button is behind <RequirePerm>. The per-card
-    // clone / delete buttons are not gated, so a View-level operator can
-    // still open the clone editor or fire the delete and get a 403 from the backend.
+  it('hides the row and card Clone and Delete actions from a view-only grant', async () => {
+    // Classic disables them and the toolbar already hides Add monitor; a
+    // View grant would only get a 403 from the backend.
     await renderList('/monitors', { perms: { monitors: 'View' } });
-    const card = await tile(1);
+    const row = await tile(1);
+    expect(within(row).queryByRole('button', { name: 'Clone Front Door' })).not.toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'Delete Front Door' })).not.toBeInTheDocument();
 
-    expect(within(card).getByRole('button', { name: 'Clone Front Door' })).toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: 'Delete Front Door' })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Grid view' }));
+    const card = await tile(1);
+    expect(within(card).queryByRole('button', { name: 'Clone Front Door' })).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Delete Front Door' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Monitors list — watch links', () => {
+  it('links the name of a monitor with a stream and leaves one without capture unlinked', async () => {
+    // console.js:205-207: no stream, no link (a None monitor lands on "Monitor is disabled").
+    db.monitors = [
+      makeMonitor({ id: 1, name: 'Front Door' }),
+      makeMonitor({ id: 7, name: 'Shed', capturing: 'None' }),
+    ];
+    await renderList();
+    const front = await tile(1);
+    expect(within(front).getByRole('link', { name: 'Front Door' })).toHaveAttribute('href', '/monitors/1');
+    const shed = await tile(7);
+    expect(within(shed).getByText('Shed')).toBeInTheDocument();
+    expect(within(shed).queryByRole('link', { name: 'Shed' })).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Grid view' }));
+    expect((await tile(1)).closest('a')).toHaveAttribute('href', '/monitors/1');
+    expect((await tile(7)).closest('a')).toBeNull();
+  });
+
+  it('leaves every name unlinked without Stream permission', async () => {
+    await renderList('/monitors', { perms: { stream: 'None' } });
+    const front = await tile(1);
+    expect(within(front).queryByRole('link', { name: 'Front Door' })).not.toBeInTheDocument();
   });
 });
 
@@ -1033,13 +1062,15 @@ describe('Monitors list — legacy cells and the footer', () => {
     const front = await tile(1);
     const parent = await within(front).findByRole('link', { name: 'zz-console-group' });
     const child = within(front).getByRole('link', { name: 'zz-console-child' });
-    expect(parent).toHaveAttribute('href', '/montagereview');
-    expect(child).toHaveAttribute('href', '/montagereview');
+    // Legacy `?view=montagereview&GroupId=`: the group rides in the URL, so a copied link keeps it.
+    expect(parent).toHaveAttribute('href', '/montagereview?group=13');
+    expect(child).toHaveAttribute('href', '/montagereview?group=14');
     expect(parent.closest('[data-testid="monitor-groups-1"]')).toHaveTextContent('zz-console-group > zz-console-child');
 
+    // Montage Review reads the group from the URL into the shared filter.
     await user.click(child);
-    expect(useMonitorFilterStore.getState().groupIds).toEqual([14]);
     await waitFor(() => expect(router.state.location.pathname).toBe('/montagereview'));
+    await waitFor(() => expect(useMonitorFilterStore.getState().groupIds).toEqual([14]));
   });
 
   it('hides the group line without Groups permission', async () => {

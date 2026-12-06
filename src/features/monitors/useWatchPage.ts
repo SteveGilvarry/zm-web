@@ -37,17 +37,15 @@ export interface WatchModeUpdate {
 
 /**
  * Force Alarm / Cancel — the legacy watch buttons, backed by
- * `PATCH /monitors/{id}/alarm`. On load the hook issues `action: 'status'`;
- * the backend answers with the monitor record (it logs the shared-memory
- * alarm state server-side but does not return it — backend ticket), so the
- * call tells us the endpoint works for this monitor, not whether an alarm
- * is currently forced. `forced` therefore tracks what this session did
- * until the live alarm state arrives (`/monitor-status/{id}`): legacy
- * flips the button to Cancel whenever the stream is in Alarm or Alert
+ * `PATCH /monitors/{id}/alarm`. Nothing is PATCHed to read the state: the
+ * live alarm state comes from `GET /monitor-status/{id}`, and a PATCH
+ * `action: 'status'` answers 403 to a grant without Monitors edit. `forced`
+ * tracks what this session did until that live state arrives: legacy flips
+ * the button to Cancel whenever the stream is in Alarm or Alert
  * (`MonitorStream.js:1474`), whoever raised it.
  */
 export interface WatchAlarmState {
-  /** The alarm endpoint answered for this monitor. */
+  /** The grant can force an alarm (Monitors: Edit) on a capturing monitor. */
   available: boolean;
   /** This session forced an alarm and has not cancelled it. */
   forced: boolean;
@@ -416,13 +414,6 @@ export function useWatchPage(monitorId: number): WatchPageState {
   });
 
   /* ----- Alarm control -------------------------------------------------- */
-  const alarmStatusQ = useQuery({
-    queryKey: ['monitorAlarmStatus', id],
-    queryFn: () => controlMonitorAlarm(id, { action: 'status' }),
-    enabled: isAuthenticated && !!monitor && monitor.capturing !== 'None',
-    retry: false,
-    staleTime: 60_000,
-  });
   const [alarmForced, setAlarmForced] = useState(false);
   const [alarmError, setAlarmError] = useState<string | null>(null);
   if (monitorChanged) {
@@ -483,7 +474,7 @@ export function useWatchPage(monitorId: number): WatchPageState {
   };
 
   const alarm: WatchAlarmState = {
-    available: alarmStatusQ.isSuccess,
+    available: can('monitors', 'Edit') && !!monitor && monitor.capturing !== 'None',
     forced: alarmStatus.state != null
       ? alarmStatus.state === 'alarm' || alarmStatus.state === 'alert'
       : alarmForced,

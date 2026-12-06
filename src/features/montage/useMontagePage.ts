@@ -4,10 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getAllMonitors } from '@/api/monitors';
 import { useAuthStore } from '@/stores/auth';
-import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { useMontageStore, type MontageStatusPosition } from '@/stores/montage';
 import { useUiStore } from '@/stores/ui';
-import { useRouteSearch, searchInt } from '@/features/monitors/useRouteSearch';
+import { useGroupSearchParam } from '@/features/monitors/useGroupSearchParam';
 import { listMontageLayouts, type MontageLayout } from '@/api/montageLayouts';
 import { autoColumns } from './classicPresets';
 import { parsePositions } from './layoutFormat';
@@ -72,22 +71,6 @@ export const MONTAGE_PRESETS: MontagePreset[] = [
 /*  `?group=` (legacy `?view=montage&group=`)                                */
 /* ------------------------------------------------------------------------ */
 
-/**
- * Apply the URL's group once to the shared filter store. Applied once per
- * value so the operator can still change the chip afterwards.
- */
-export function useMontageGroupParam(): void {
-  const search = useRouteSearch();
-  const group = searchInt(search, 'group');
-  const setGroupIds = useMonitorFilterStore((s) => s.setGroupIds);
-  const applied = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (group == null || applied.current === group) return;
-    applied.current = group;
-    setGroupIds([group]);
-  }, [group, setGroupIds]);
-}
-
 /* ------------------------------------------------------------------------ */
 /*  Mosaic editor (modern layout)                                           */
 /* ------------------------------------------------------------------------ */
@@ -139,7 +122,7 @@ export interface MontagePageState {
 export function useMontagePage(): MontagePageState {
   const { isAuthenticated } = useAuthStore();
   const gridRef = useRef<HTMLDivElement>(null);
-  useMontageGroupParam();
+  useGroupSearchParam();
 
   const {
     tree, protocol, setTree, setProtocol, statusPosition, setStatusPosition, showZones, setShowZones,
@@ -336,7 +319,7 @@ export interface MontageWallPageState {
  */
 export function useMontageWallPage(): MontageWallPageState {
   const { isAuthenticated } = useAuthStore();
-  useMontageGroupParam();
+  useGroupSearchParam();
   const { data: monitorsData, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['monitors', 'all'],
     queryFn: () => getAllMonitors(),
