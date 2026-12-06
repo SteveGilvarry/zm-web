@@ -16,6 +16,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useEventsColumnsStore } from '@/stores/eventsColumns';
 import { useEventPlaybackStore } from '@/stores/eventPlayback';
 import { useUiStore } from '@/stores/ui';
+import { useEventsStripStore } from '@/stores/eventsStrip';
 import { chosenChips, pickChosen, pickChosenSingle } from '@/test/chosen';
 
 /* ---------------------------------------------------------------- router */
@@ -160,6 +161,8 @@ afterEach(() => {
   useEventsColumnsStore.getState().resetDefaults();
   useEventPlaybackStore.setState({});
   useUiStore.setState({ classicEventsFilterBarOpen: true });
+  // The strip remembers its terms in localStorage; no test may inherit them.
+  useEventsStripStore.getState().clear();
 });
 afterAll(() => { server.close(); useAuthStore.getState().clearAuth(); });
 

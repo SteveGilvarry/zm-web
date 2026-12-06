@@ -19,6 +19,7 @@ import { listTags, type Tag } from '@/api/tags';
 import { useAuthStore } from '@/stores/auth';
 import { useEventPlaybackStore } from '@/stores/eventPlayback';
 import { useEventsColumnsStore, EVENTS_COLUMNS, type EventsColumnKey } from '@/stores/eventsColumns';
+import { pickStripTerms, useEventsStripStore, type EventsStripTerms } from '@/stores/eventsStrip';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import { useServerTimeZoneStatus } from '@/features/config/useDateTimeFormat';
 import { sumEventDurations, sumEventDiskSpace } from '@/features/events/duration';
@@ -216,7 +217,8 @@ export interface EventsListPageState {
    * `sortQuery`).
    */
   detailSearch: EventNavSearch;
-  /** Download the visible page in one of legacy's six formats (bootstrap-table "Export"). */
+  /** Open an event with this list's context (a row's double-click). */
+  openEvent: (id: number) => void;
   /** Download the visible page; `cells` writes times and sizes as the skin's table shows them. */
   exportTable: (format: ExportFormat, cells?: EventsExportCells) => void;
 
@@ -327,8 +329,37 @@ export function useEventsListPage(): EventsListPageState {
   const { isAuthenticated, accessToken } = useAuthStore();
   // A term list's dates are wall clocks in ZM_TIMEZONE (else the viewer's).
   const { timeZone: filterTimeZone, settled: zoneSettled } = useServerTimeZoneStatus();
-  const search = useSearch({ from: '/events/' }) as EventsSearchParams;
+  const urlSearch = useSearch({ from: '/events/' }) as EventsSearchParams;
   const navigate = useNavigate({ from: '/events/' });
+
+  // The strip's remembered terms (legacy's zmFilter_* cookies). They fill a
+  // bare /events only: a URL that names any term asks for exactly that set
+  // (a deep link, a saved filter), as legacy skips its cookies when the
+  // request carries a filter (events.php:56). Read once, on arrival.
+  const saveStrip = useEventsStripStore((s) => s.save);
+  const clearStrip = useEventsStripStore((s) => s.clear);
+  const [restored, setRestored] = useState<EventsStripTerms | null>(() => {
+    if (FILTER_KEYS.some((k) => urlSearch[k] !== undefined)) return null;
+    const stored = useEventsStripStore.getState().terms;
+    return Object.keys(stored).length > 0 ? stored : null;
+  });
+  // Until the restored terms reach the URL, the first render already lists
+  // with them, so the load sends one request and not a bare one first.
+  const search = useMemo(
+    () => (restored ? { ...restored, ...urlSearch } : urlSearch),
+    [restored, urlSearch],
+  );
+  const urlHasTerms = FILTER_KEYS.some((k) => urlSearch[k] !== undefined);
+  // The URL caught up; from here on it alone says what is listed.
+  if (restored && urlHasTerms) setRestored(null);
+  useEffect(() => {
+    if (!restored || urlHasTerms) return;
+    navigate({
+      search: (prev: EventsSearchParams) => ({ ...restored, ...prev }),
+      replace: true,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, urlHasTerms]);
 
   const configPageSize = useZmConfig('ZM_WEB_EVENTS_PER_PAGE', 25);
   const configSortField = useZmConfig('ZM_WEB_EVENT_SORT_FIELD', 'StartDateTime');
@@ -407,11 +438,14 @@ export function useEventsListPage(): EventsListPageState {
   // "that set within the last hour", so it starts unbounded. Filters added
   // afterwards narrow within the hour, as legacy's prefilled term does; the
   // Clear link (or a reset) dismisses the default for this visit.
-  const [deepLinked] = useState(() => FILTER_KEYS.some((k) => search[k] !== undefined));
+  // Restored terms are not a deep link: legacy keeps its last-hour default
+  // under remembered terms unless a start time was remembered too.
+  const [deepLinked] = useState(() => FILTER_KEYS.some((k) => urlSearch[k] !== undefined));
   const [defaultCleared, setDefaultCleared] = useState(false);
   const [defaultLowerBound] = useState(() => defaultStartTimeLowerBound());
   const termsActive = urlTerms !== null || filterId !== undefined;
-  const defaultDateActive = !deepLinked && !defaultCleared && !termsActive;
+  // A start time (typed, or remembered) replaces the seeded hour.
+  const defaultDateActive = !deepLinked && !defaultCleared && !termsActive && !search.start;
   const dateFilter = search.start
     ? dateInputToStartTime(search.start)
     : defaultDateActive ? defaultLowerBound : '';
@@ -634,25 +668,33 @@ export function useEventsListPage(): EventsListPageState {
     setSearch({ page: undefined });
   };
 
+  // A strip edit is remembered with the rest of the strip as it now stands,
+  // as legacy's persistFilterCookies writes every term's cookie on a change
+  // (events.js:687). Loading a page writes nothing.
+  const setStripSearch = (patch: Partial<EventsSearchParams>) => {
+    setSearch(patch);
+    saveStrip(pickStripTerms({ ...search, ...patch }));
+  };
   // Every filter change resets to page 1, as the old inline handlers did.
   const setMonitorFilter = (ids: number[]) =>
-    setSearch({ monitor_id: monitorIdsToSearch(ids), page: undefined });
+    setStripSearch({ monitor_id: monitorIdsToSearch(ids), page: undefined });
   const setNotesFilter = (values: string[]) =>
-    setSearch({ notes: notesToSearch(values), page: undefined });
+    setStripSearch({ notes: notesToSearch(values), page: undefined });
   const setGroupFilter = (ids: number[]) =>
-    setSearch({ group: groupIdsToSearch(ids), page: undefined });
+    setStripSearch({ group: groupIdsToSearch(ids), page: undefined });
   const setTagFilter = (picks: TagPick[]) =>
-    setSearch({ tag: tagsToSearch(pickTags(tagFilter, picks)), page: undefined });
+    setStripSearch({ tag: tagsToSearch(pickTags(tagFilter, picks)), page: undefined });
   const setArchivedFilter = (v: ArchivedFilter) =>
-    setSearch({ archived: v === 'all' ? undefined : v === 'archived', page: undefined });
+    setStripSearch({ archived: v === 'all' ? undefined : v === 'archived', page: undefined });
   const setDateInput = (v: string) => {
     // An explicit clear of the seeded hour is a clear, not "back to default".
     if (!v) setDefaultCleared(true);
-    setSearch({ start: v || undefined, page: undefined });
+    setStripSearch({ start: v || undefined, page: undefined });
   };
-  const setEndInput = (v: string) => setSearch({ end: v || undefined, page: undefined });
+  const setEndInput = (v: string) => setStripSearch({ end: v || undefined, page: undefined });
   const resetFilters = () => {
     setDefaultCleared(true);
+    clearStrip();
     setSearch({
       monitor_id: undefined, group: undefined, storage: undefined, cause: undefined, archived: undefined,
       start: undefined, end: undefined, notes: undefined, tag: undefined, q: undefined, page: undefined,
@@ -746,6 +788,10 @@ export function useEventsListPage(): EventsListPageState {
     return out;
   }, [search, dateFilter]);
 
+  const openEvent = (id: number) => {
+    navigate({ to: '/events/$eventId', params: { eventId: String(id) }, search: detailSearch });
+  };
+
   const hidden = useEventsColumnsStore((s) => s.hidden);
   const exportTable = (format: ExportFormat, cells?: EventsExportCells) => {
     const columns: EventsColumnKey[] = EVENTS_COLUMNS.map((c) => c.key).filter((k) => !hidden.includes(k));
@@ -826,6 +872,7 @@ export function useEventsListPage(): EventsListPageState {
     filterTerms,
     filterLinkSearch,
     detailSearch,
+    openEvent,
     exportTable,
 
     termsMode,

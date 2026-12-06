@@ -16,10 +16,15 @@ import type { PaginatedResponse, ZmEvent } from '@/types';
 import { renderRoute } from '@/test/renderRoute';
 import { setupMockServer, server, db } from '@/test/msw/server';
 import { makeEvent, makeGroupMonitor, makeTag, paginated } from '@/test/fixtures';
+import { useEventsStripStore } from '@/stores/eventsStrip';
 
 setupMockServer();
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  // The strip remembers its terms in localStorage; no test may inherit them.
+  useEventsStripStore.getState().clear();
+});
 
 /**
  * Replace `/events` with a recording handler. Returns the array of request
@@ -897,6 +902,76 @@ describe('EventsListPage — modern skin', () => {
     expect(json.data[0]).toMatchObject({ Name: 'Event-101' });
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:zm');
+  });
+
+  it('exports the time and size cells as the table shows them, not ISO and bytes', async () => {
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:zm');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    server.use(http.get('/api/v3/events', () => HttpResponse.json(paginated([
+      makeEvent({
+        id: 101, monitor_id: 1, name: 'Event-101',
+        start_date_time: '2026-08-21T12:00:00Z', end_date_time: '2026-08-21T12:00:30Z', disk_space: 596_010_598,
+      }),
+    ]))));
+    const user = userEvent.setup();
+
+    renderRoute('/events');
+    await rows();
+    const cells = row(101).getAllByRole('cell').map((c) => c.textContent ?? '');
+    const shownTime = cells.find((c) => /\d{2}:\d{2}/.test(c) && !c.includes('T12:00:00Z'));
+    const shownSize = cells.find((c) => /\d (MB|MiB)$/.test(c));
+    expect(shownTime).toBeDefined();
+    expect(shownSize).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
+    const csv = await createObjectURL.mock.calls[0][0].text();
+    expect(csv).toContain(shownTime!);
+    expect(csv).toContain(shownSize!);
+    expect(csv).not.toContain('2026-08-21T12:00:00Z');
+    expect(csv).not.toContain('596010598');
+  });
+
+  /* ------------------------------------------------------------------ */
+  /*  Double-click and remembered terms                                 */
+  /* ------------------------------------------------------------------ */
+
+  it('opens an event on a row double-click, with the list context', async () => {
+    const user = userEvent.setup();
+    const { router } = renderRoute('/events?sort=id&dir=desc');
+    await rows();
+
+    await user.dblClick(row(102).getByText('Event-102').closest('td')!.previousElementSibling!);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/events/102'));
+    expect(router.state.location.search).toMatchObject({ sort: 'id', dir: 'desc' });
+  });
+
+  it('brings the picked monitor back on the next visit, in the URL, with one request', async () => {
+    const user = userEvent.setup();
+    const first = renderRoute('/events');
+    await rows();
+    await pickMonitors(user, 'Driveway');
+    await waitFor(() => expect(first.router.state.location.search).toEqual({ monitor_id: 2 }));
+    first.unmount();
+
+    const urls = recordEventQueries();
+    const { router } = renderRoute('/events');
+    await waitFor(() => expect(router.state.location.search).toEqual({ monitor_id: 2 }));
+    await waitFor(() => expect(urls.length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(urls.map((u) => u.searchParams.get('monitor_id'))).toEqual(['2']);
+    expect(monitorChip()).toHaveAccessibleName('Monitor 1 active');
+  });
+
+  it('lets a link with a term win over the remembered ones', async () => {
+    useEventsStripStore.getState().save({ monitor_id: 2 });
+    const urls = recordEventQueries();
+    const { router } = renderRoute('/events?monitor_id=1');
+    await rows();
+    expect(router.state.location.search).toEqual({ monitor_id: 1 });
+    expect(urls.map((u) => u.searchParams.get('monitor_id'))).toEqual(['1']);
+    expect(useEventsStripStore.getState().terms).toEqual({ monitor_id: 2 });
   });
 
   it('opens the column chooser from the toolbar', async () => {

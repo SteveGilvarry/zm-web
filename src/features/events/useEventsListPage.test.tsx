@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
 import { useEventPlaybackStore } from '@/stores/eventPlayback';
+import { useEventsStripStore } from '@/stores/eventsStrip';
 import {
   dateInputToStartTime,
   defaultStartTimeLowerBound,
@@ -19,6 +20,10 @@ import {
 // `useNavigate` writes it. A tiny in-memory router stands in for both so
 // a setter call re-renders the hook with the new search, like the real one.
 let mockSearch: Record<string, unknown> = {};
+/** The URL search as the mock router last rendered it. */
+let urlSearch: Record<string, unknown> = {};
+/** Every navigate call that left the list (it names a `to`). */
+let navigatedTo: Array<{ to: string; params?: unknown; search?: unknown }> = [];
 type SearchUpdater = Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>);
 const SearchCtx = createContext<{
   search: Record<string, unknown>;
@@ -28,7 +33,10 @@ vi.mock('@tanstack/react-router', () => ({
   useSearch: () => useContext(SearchCtx).search,
   useNavigate: () => {
     const { set } = useContext(SearchCtx);
-    return ({ search }: { search: SearchUpdater }) => set(search);
+    return (opts: { to?: string; params?: unknown; search: SearchUpdater }) => {
+      if (opts.to) navigatedTo.push(opts as { to: string });
+      else set(opts.search);
+    };
   },
 }));
 
@@ -42,6 +50,10 @@ beforeAll(() => {
 afterEach(() => {
   server.resetHandlers();
   mockSearch = {};
+  navigatedTo = [];
+  // The strip remembers its terms in localStorage; no test may inherit them.
+  useEventsStripStore.getState().clear();
+  localStorage.clear();
 });
 afterAll(() => {
   server.close();
@@ -55,6 +67,7 @@ function wrapper() {
   return ({ children }: { children: ReactNode }) => {
     const [search, setSearch] = useState(mockSearch);
     const set = (u: SearchUpdater) => setSearch((prev) => (typeof u === 'function' ? u(prev) : u));
+    urlSearch = search;
     return (
       <SearchCtx.Provider value={{ search, set }}>
         <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -816,3 +829,126 @@ describe('useEventsListPage: one preview per load (waits for the server zone)', 
   });
 });
 
+
+describe('useEventsListPage: the strip remembers its terms (legacy zmFilter_* cookies)', () => {
+  it('restores the picked monitor on the next visit, with one list request', async () => {
+    stub();
+    const first = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(first.result.current.events).toHaveLength(2));
+    act(() => first.result.current.setMonitorFilter([1]));
+    await waitFor(() => expect(eventRequests.at(-1)?.get('monitor_id')).toBe('1'));
+    first.unmount();
+
+    // Back to a bare /events.
+    mockSearch = {};
+    eventRequests = [];
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    expect(result.current.monitorFilter).toEqual([1]);
+    await waitFor(() => expect(result.current.events).toHaveLength(2));
+    // The restored terms land in the URL, so links and back/forward carry them.
+    await waitFor(() => expect(urlSearch.monitor_id).toBe(1));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(eventRequests).toHaveLength(1);
+    expect(eventRequests[0].get('monitor_id')).toBe('1');
+    // Legacy keeps its last-hour default when no start was remembered.
+    expect(eventRequests[0].get('start_time')).not.toBeNull();
+    expect(result.current.showDefaultHourHint).toBe(true);
+  });
+
+  it('restores every strip term but not Cause or the search box', async () => {
+    useEventsStripStore.getState().save({
+      group: 3, start: '2026-12-01T08:00', notes: 'Motion', tag: 4, archived: true,
+    });
+    mockSearch = {};
+    stub();
+    let previews = 0;
+    server.use(http.post('/api/v3/filters/preview', () => {
+      previews += 1;
+      return HttpResponse.json({ items: [event(5)], total: 1, per_page: 25, current_page: 1, last_page: 1 });
+    }));
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    expect(result.current.groupFilter).toEqual([3]);
+    expect(result.current.notesFilter).toEqual(['Motion']);
+    expect(result.current.tagFilter).toEqual([4]);
+    expect(result.current.archivedFilter).toBe('archived');
+    expect(result.current.dateInputValue).toBe('2026-12-01T08:00');
+    expect(result.current.showDefaultHourHint).toBe(false);
+    await waitFor(() => expect(result.current.events.map((e) => e.id)).toEqual([5]));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(previews).toBe(1);
+    act(() => result.current.setCauseFilter('Alarm'));
+    await waitFor(() => expect(urlSearch.cause).toBe('Alarm'));
+    expect(useEventsStripStore.getState().terms).not.toHaveProperty('cause');
+  });
+
+  it('lets a URL with any term win, without overwriting what is remembered', async () => {
+    useEventsStripStore.getState().save({ monitor_id: 2, archived: true });
+    mockSearch = { monitor_id: 4 };
+    stub();
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events).toHaveLength(2));
+    expect(result.current.monitorFilter).toEqual([4]);
+    expect(result.current.archivedFilter).toBe('all');
+    expect(urlSearch).toEqual({ monitor_id: 4 });
+    expect(eventRequests.map((q) => q.get('monitor_id'))).toEqual(['4']);
+    expect(useEventsStripStore.getState().terms).toEqual({ monitor_id: 2, archived: true });
+  });
+
+  it('does not restore under a term list or a saved filter', async () => {
+    useEventsStripStore.getState().save({ monitor_id: 2 });
+    mockSearch = { filter_id: 12 };
+    stub();
+    server.use(http.get('/api/v3/filters/12', () => HttpResponse.json({ error: 'gone' }, { status: 404 })));
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    expect(result.current.monitorFilter).toEqual([]);
+    expect(urlSearch).toEqual({ filter_id: 12 });
+  });
+
+  it('remembers the whole strip after an edit on a deep-linked page, as legacy does', async () => {
+    mockSearch = { monitor_id: 4 };
+    stub();
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events).toHaveLength(2));
+    act(() => result.current.setArchivedFilter('unarchived'));
+    expect(useEventsStripStore.getState().terms).toEqual({ monitor_id: 4, archived: false });
+  });
+
+  it('keeps a term the operator cleared after a restore cleared', async () => {
+    useEventsStripStore.getState().save({ monitor_id: 1 });
+    mockSearch = {};
+    stub();
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(urlSearch.monitor_id).toBe(1));
+    await waitFor(() => expect(result.current.events).toHaveLength(2));
+    act(() => result.current.setMonitorFilter([]));
+    await waitFor(() => expect(urlSearch.monitor_id).toBeUndefined());
+    expect(result.current.monitorFilter).toEqual([]);
+    expect(useEventsStripStore.getState().terms).toEqual({});
+  });
+
+  it('Reset filters forgets the remembered terms too', async () => {
+    useEventsStripStore.getState().save({ monitor_id: 1, notes: 'Motion' });
+    mockSearch = {};
+    stub();
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events).toHaveLength(2));
+    act(() => result.current.resetFilters());
+    expect(useEventsStripStore.getState().terms).toEqual({});
+    await waitFor(() => expect(urlSearch).toEqual({}));
+    expect(result.current.monitorFilter).toEqual([]);
+  });
+});
+
+describe('useEventsListPage: openEvent', () => {
+  it('opens the event with the list context, for a row double-click', async () => {
+    mockSearch = { monitor_id: 1, sort: 'id', dir: 'desc' };
+    stub();
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events).toHaveLength(2));
+    act(() => result.current.openEvent(2));
+    expect(navigatedTo).toEqual([{
+      to: '/events/$eventId', params: { eventId: '2' }, search: result.current.detailSearch,
+    }]);
+    expect(navigatedTo[0].search).toMatchObject({ monitor_id: 1, sort: 'id', dir: 'desc' });
+  });
+});

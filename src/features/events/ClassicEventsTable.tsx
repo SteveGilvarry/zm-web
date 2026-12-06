@@ -21,6 +21,7 @@ import { useEventsColumnLabels } from './columnLabels';
 import { COLUMN_SORT_FIELD } from './sortColumns';
 import { maxScoreFrameParams } from './maxScoreLink';
 import type { EventNavSearch } from './eventsSearch';
+import { rowClickHandlers } from './rowClick';
 
 interface ClassicEventsTableProps {
   events: ZmEvent[];
@@ -73,6 +74,8 @@ interface ClassicEventsTableProps {
    * `footerData`, ajax/events.php:403); without them the footer sums the rows.
    */
   totals?: { duration: number; disk: number };
+  /** Double-click on a row opens the event (legacy events.js `dbl-click-row`). */
+  onOpenEvent?: (id: number) => void;
 }
 
 const NUMERIC: ReadonlySet<EventsColumnKey> = new Set([
@@ -91,7 +94,7 @@ const NUMERIC: ReadonlySet<EventsColumnKey> = new Set([
 export function ClassicEventsTable({
   events, monitorLookup, storageName, selectedIds, onToggleSelected, onSetSelected, token,
   sortField, sortDir = 'asc', onSort, showThumbs = false, thumbWidth = 48, columns, thumbsAtEnd = false, onDeleteRow, deleteDisabledReason,
-  detailSearch, showFooter = true, highlightNew = false, totals,
+  detailSearch, showFooter = true, highlightNew = false, totals, onOpenEvent,
 }: ClassicEventsTableProps) {
   const { t } = useTranslation();
   const labels = useEventsColumnLabels();
@@ -246,11 +249,12 @@ export function ClassicEventsTable({
           <tr
             key={e.id}
             // bootstrap-table's `data-click-to-select`: a click anywhere in
-            // the row that is not itself a control toggles the checkbox.
-            onClick={onDeleteRow ? undefined : (ev) => {
-              if ((ev.target as HTMLElement).closest('a, button, input, select, textarea, label')) return;
-              onToggleSelected(e.id);
-            }}
+            // the row that is not itself a control toggles the checkbox; a
+            // double-click opens the event.
+            {...(onDeleteRow ? {} : rowClickHandlers(
+              () => onToggleSelected(e.id),
+              onOpenEvent ? () => onOpenEvent(e.id) : undefined,
+            ))}
             className={selectedIds.has(e.id)
               ? '!bg-[#dbeafe]'
               : highlightNew && e.name === 'New Event' ? 'recent !bg-[#B0E0E6]' : undefined}

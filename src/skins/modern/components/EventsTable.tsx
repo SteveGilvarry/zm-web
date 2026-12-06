@@ -13,6 +13,7 @@ import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { EventCauseCell } from '@/features/events/EventCauseCell';
 import type { EventNavSearch } from '@/features/events/eventsSearch';
 import { maxScoreFrameParams } from '@/features/events/maxScoreLink';
+import { rowClickHandlers } from '@/features/events/rowClick';
 
 /**
  * The modern events list, as a table.
@@ -47,6 +48,8 @@ interface EventsTableProps {
    * page walk this list in this order (legacy `filterQuery` + `sortQuery`).
    */
   detailSearch?: EventNavSearch;
+  /** Double-click on a row opens the event (legacy events.js `dbl-click-row`). */
+  onOpenEvent?: (id: number) => void;
 }
 
 function thumbnailRotationStyle(orientation?: string | null): CSSProperties | undefined {
@@ -159,6 +162,7 @@ export function EventsTable({
   sortDir,
   onSort,
   detailSearch,
+  onOpenEvent,
 }: EventsTableProps) {
   const { t } = useTranslation();
   const { formatDateTime } = useDateTimeFormat();
@@ -287,11 +291,12 @@ export function EventsTable({
               <tr
                 key={event.id}
                 // Legacy's `data-click-to-select`: a click on the row itself
-                // (not on a control in it) toggles the checkbox.
-                onClick={(ev) => {
-                  if ((ev.target as HTMLElement).closest('a, button, input, select, textarea, label')) return;
-                  onToggleSelected(event.id);
-                }}
+                // (not on a control in it) toggles the checkbox; a
+                // double-click opens the event.
+                {...rowClickHandlers(
+                  () => onToggleSelected(event.id),
+                  onOpenEvent ? () => onOpenEvent(event.id) : undefined,
+                )}
                 className={clsx(
                   'border-b border-border-subtle last:border-0 transition-colors',
                   selected ? 'bg-accent/10' : 'hover:bg-surface-2',

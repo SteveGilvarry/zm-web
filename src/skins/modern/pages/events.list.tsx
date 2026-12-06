@@ -27,6 +27,7 @@ import { BulkActionBar } from '@/features/events/BulkActionBar';
 import { ColumnChooser } from '@/features/events/ColumnChooser';
 import { EventsSortBar } from '@/features/events/EventsSortBar';
 import { formatBytes } from '@/lib/format';
+import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { formatDuration } from '@/features/events/duration';
 import { useEventsListPage } from '@/features/events/useEventsListPage';
 import { useNoteTypeOptions } from '@/features/events/noteTypes';
@@ -68,8 +69,11 @@ export default function EventsListPage() {
     sortField, sortDir, toggleSort,
     page, pageSize, pageSizeOptions, setPageSize, totalPages, setPage, prevPage, nextPage,
     selectedIds, toggleSelected, clearSelection, showThumbs, monitorLookup,
-    filterLinkSearch, exportTable, detailSearch, termsMode, clearTerms, timelineSearch,
+    filterLinkSearch, exportTable, detailSearch, openEvent, termsMode, clearTerms, timelineSearch,
   } = state;
+  // The export writes each cell as the table shows it: server-zone times, sizes in units.
+  const { formatDateTime } = useDateTimeFormat();
+  const exportCells = { formatTime: formatDateTime, formatSize: formatBytes };
   const noteTypes = useNoteTypeOptions();
   const view = useEventsColumnsStore((st) => st.view);
   const setView = useEventsColumnsStore((st) => st.setView);
@@ -287,7 +291,7 @@ export default function EventsListPage() {
             </select>
           </label>
 
-          <ExportMenu label={t('Export data')} onExport={exportTable} disabled={events.length === 0} triggerClassName={clsx(toolBtn, 'inline-flex items-center gap-0.5')}>
+          <ExportMenu label={t('Export data')} onExport={(format) => exportTable(format, exportCells)} disabled={events.length === 0} triggerClassName={clsx(toolBtn, 'inline-flex items-center gap-0.5')}>
             <Download className="w-4 h-4" aria-hidden />
             <ChevronDown className="w-3 h-3" aria-hidden />
           </ExportMenu>
@@ -361,6 +365,7 @@ export default function EventsListPage() {
               sortDir={sortDir}
               onSort={toggleSort}
               detailSearch={detailSearch}
+              onOpenEvent={openEvent}
             />
           ) : (
             <div className="space-y-3">

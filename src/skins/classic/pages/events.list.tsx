@@ -285,6 +285,7 @@ export default function ClassicEventsListPage() {
               thumbWidth={s.thumbWidth}
               detailSearch={s.detailSearch}
               totals={s.totals}
+              onOpenEvent={s.openEvent}
             />
             {paginated && (
             <ClassicPager

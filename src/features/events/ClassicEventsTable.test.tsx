@@ -471,4 +471,44 @@ describe('ClassicEventsTable — click to select', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Select event 4' }));
     expect(onToggleSelected).toHaveBeenCalledTimes(1);
   });
+
+  it('opens the event on a double-click, leaving the row selected once', async () => {
+    const user = userEvent.setup();
+    const onToggleSelected = vi.fn();
+    const onOpenEvent = vi.fn();
+    render(
+      <ClassicEventsTable
+        events={[makeEvent({ id: 4 })]}
+        monitorLookup={noopMonitorLookup}
+        selectedIds={new Set()}
+        onToggleSelected={onToggleSelected}
+        onOpenEvent={onOpenEvent}
+      />,
+    );
+    const row = screen.getAllByRole('row')[1];
+    await user.dblClick(within(row).getAllByRole('cell').at(-1)!);
+    expect(onOpenEvent).toHaveBeenCalledWith(4);
+    // The second click of the pair does not undo the first: no bulk-bar flicker.
+    expect(onToggleSelected).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a double-click on a link or a control do what that control does', async () => {
+    const user = userEvent.setup();
+    const onToggleSelected = vi.fn();
+    const onOpenEvent = vi.fn();
+    render(
+      <ClassicEventsTable
+        events={[makeEvent({ id: 4 })]}
+        monitorLookup={noopMonitorLookup}
+        selectedIds={new Set()}
+        onToggleSelected={onToggleSelected}
+        onOpenEvent={onOpenEvent}
+      />,
+    );
+    await user.dblClick(screen.getByRole('link', { name: 'Event-0001' }));
+    expect(onOpenEvent).not.toHaveBeenCalled();
+    await user.dblClick(screen.getByRole('checkbox', { name: 'Select event 4' }));
+    expect(onOpenEvent).not.toHaveBeenCalled();
+    expect(onToggleSelected).toHaveBeenCalledTimes(2);
+  });
 });
