@@ -12,6 +12,8 @@ import {
   Filter,
   Columns3,
   ArrowDownUp,
+  Download,
+  GripVertical,
   RotateCw,
   Wifi,
   X,
@@ -64,7 +66,7 @@ export function MonitorsListLayout({
     isAuthenticated, isLoading, isError, error, monitors, matching, rows, totalPages, page, setPage,
     viewMode, setViewMode, searchQuery, setSearchQuery, statusFilter, setStatusFilter, filterCount,
     isVisible, toggleColumn, resetColumns, isDefaultSort, resetSort, pageSize, setPageSize, pageSizeOptions,
-    selectedIds, clearSelection, selectChecked,
+    selectedIds, clearSelection, selectChecked, canSelect, sortMode, toggleSortMode, exportMonitors, exporting,
     addSeed, openAdd, closeAdd, refetch,
   } = state;
 
@@ -196,6 +198,36 @@ export function MonitorsListLayout({
               className={toolBtn}
             >
               <ArrowDownUp className="w-4 h-4" />
+            </button>
+
+            {/* Legacy console SORT: drag rows to change the sequence. Editors only. */}
+            {viewMode === 'table' && canSelect && (
+              <button
+                type="button"
+                onClick={toggleSortMode}
+                aria-pressed={sortMode}
+                aria-label={t('Sort')}
+                title={t('Drag rows to change the sequence')}
+                className={clsx(
+                  'flex items-center gap-1.5 px-2 py-1 rounded text-xs border transition-colors',
+                  sortMode ? 'border-accent bg-accent/15 text-accent' : 'border-border-subtle text-fg hover:border-accent',
+                )}
+              >
+                <GripVertical size={12} aria-hidden />
+                <span className="max-sm:hidden">{t('Sort')}</span>
+              </button>
+            )}
+
+            {/* Legacy console EXPORT: every monitor's config as JSON. */}
+            <button
+              type="button"
+              onClick={exportMonitors}
+              disabled={exporting}
+              aria-label={t('Export monitors as JSON')}
+              title={t('Export monitors as JSON')}
+              className={toolBtn}
+            >
+              <Download className="w-4 h-4" />
             </button>
 
             <button

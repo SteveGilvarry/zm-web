@@ -1,7 +1,8 @@
+import { useState, type DragEvent } from 'react';
 import { Link } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronUp, Copy, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Copy, GripVertical, Trash2 } from 'lucide-react';
 import { MonitorPreview } from '@/components/monitors/MonitorPreview';
 import { Checkbox } from '@/components/common/Checkbox';
 import { MonitorsListLayout } from '../layouts/MonitorsListLayout';
@@ -211,7 +212,29 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
     rows, runtimeById, liveSessions, isVisible, sortKey, sortDir, toggleSort,
     canSelect, selectedIds, toggleSelected, toggleAllOnPage, clone, requestDelete, busy,
     manufacturerName, modelName, summaryFor, groupPathsFor, reviewGroup, canViewEvents,
+    sortMode, moveMonitor, stepMonitor, savingOrder, matching,
   } = state;
+  // Sort mode (console.js `sortMonitors`): rows drag by the HTML drag API,
+  // and each has up and down buttons for the keyboard and for touch.
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const firstId = matching[0]?.id;
+  const lastId = matching[matching.length - 1]?.id;
+  const dragProps = (id: number) => sortMode ? {
+    draggable: true,
+    onDragStart: (e: DragEvent<HTMLTableRowElement>) => {
+      e.dataTransfer.effectAllowed = 'move';
+      // Firefox starts no drag without data.
+      e.dataTransfer.setData('text/plain', String(id));
+      setDraggingId(id);
+    },
+    onDragOver: (e: DragEvent<HTMLTableRowElement>) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; },
+    onDrop: (e: DragEvent<HTMLTableRowElement>) => {
+      e.preventDefault();
+      if (draggingId != null && draggingId !== id) moveMonitor(draggingId, id);
+      setDraggingId(null);
+    },
+    onDragEnd: () => setDraggingId(null),
+  } : {};
   const countColumns = MONITORS_COUNT_PERIODS.filter(isVisible);
   const allOnPage = rows.length > 0 && rows.every((m) => selectedIds.has(m.id));
   const someOnPage = rows.some((m) => selectedIds.has(m.id));
@@ -245,6 +268,9 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
     <table className="w-full text-sm border-collapse">
       <thead className="sticky top-0 z-10 bg-surface text-xs">
         <tr className="border-b border-border-subtle">
+          {sortMode && (
+            <th scope="col" className="w-20 px-2 py-1.5"><span className="sr-only">{t('Order')}</span></th>
+          )}
           {canSelect && (
             <th scope="col" className="w-8 px-2 py-1.5">
               <Checkbox
@@ -283,6 +309,7 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
               key={monitor.id}
               data-monitor-id={monitor.id}
               data-selected={selected || undefined}
+              {...dragProps(monitor.id)}
               onClick={canSelect ? (e) => {
                 if ((e.target as Element).closest(OWN_CLICK)) return;
                 toggleSelected(monitor.id);
@@ -291,8 +318,30 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
                 'border-b border-border-subtle transition-colors',
                 selected ? 'bg-accent/10' : 'hover:bg-surface-2',
                 canSelect && 'cursor-pointer',
+                draggingId === monitor.id && 'opacity-40',
               )}
             >
+              {sortMode && (
+                <td className="px-2 py-1">
+                  <div className="flex items-center gap-0.5">
+                    <GripVertical size={14} aria-hidden className="text-fg-faint cursor-grab" />
+                    <RowBtn
+                      title={t('Move {{name}} up', { name: monitor.name })}
+                      onClick={() => stepMonitor(monitor.id, -1)}
+                      disabled={savingOrder || monitor.id === firstId}
+                    >
+                      <ArrowUp size={14} />
+                    </RowBtn>
+                    <RowBtn
+                      title={t('Move {{name}} down', { name: monitor.name })}
+                      onClick={() => stepMonitor(monitor.id, 1)}
+                      disabled={savingOrder || monitor.id === lastId}
+                    >
+                      <ArrowDown size={14} />
+                    </RowBtn>
+                  </div>
+                </td>
+              )}
               {canSelect && (
                 <td className="px-2 py-1">
                   <Checkbox
@@ -509,11 +558,11 @@ function MonitorsFooter({
 }: { state: MonitorsListPageState; countColumns: CountPeriod[] }) {
   const { t } = useTranslation();
   const {
-    isVisible, canSelect, matching, totals, runtimeTotals, hasRuntime, eventsScope, canViewEvents, zoneTotal,
+    isVisible, canSelect, matching, totals, runtimeTotals, hasRuntime, eventsScope, canViewEvents, zoneTotal, sortMode,
   } = state;
   // Everything left of Function shares one cell for the count.
   const lead: MonitorsColumnKey[] = ['id', 'thumbnail', 'name', 'manufacturer', 'model'];
-  const leadSpan = lead.filter(isVisible).length + (canSelect ? 1 : 0);
+  const leadSpan = lead.filter(isVisible).length + (canSelect ? 1 : 0) + (sortMode ? 1 : 0);
   const cell = 'px-2 py-1.5';
   return (
     <tfoot className="sticky bottom-0 bg-surface text-xs border-t border-border-subtle">

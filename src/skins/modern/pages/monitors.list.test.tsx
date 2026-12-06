@@ -8,7 +8,7 @@
  * exercised here from the URL down.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 
@@ -736,6 +736,109 @@ describe('Monitors list — table', () => {
     await user.click(within(await tile(1)).getByRole('checkbox', { name: 'Select Front Door' }));
     await user.click(screen.getByRole('button', { name: 'Clear selection' }));
     expect(within(await tile(1)).getByRole('checkbox', { name: 'Select Front Door' })).not.toBeChecked();
+  });
+
+  /** Record every monitor PATCH, then fall through to the mock store. */
+  function recordPatches() {
+    const patched: Array<[string, unknown]> = [];
+    server.use(http.patch('/api/v3/monitors/:id', async ({ request }) => {
+      patched.push([new URL(request.url).pathname, await request.clone().json()]);
+    }));
+    return patched;
+  }
+
+  it('Sort mode: dropping row 3 above row 1 patches the sequences in the new order', async () => {
+    const patched = recordPatches();
+    const user = userEvent.setup();
+    useMonitorsTableStore.getState().toggleSort('name');
+    await renderList();
+    await tile(1);
+    const sortBtn = screen.getByRole('button', { name: 'Sort' });
+    expect(sortBtn).toHaveAttribute('aria-pressed', 'false');
+    await user.click(sortBtn);
+    expect(sortBtn).toHaveAttribute('aria-pressed', 'true');
+    // Dragging only makes sense over the sequence order, so Sort puts it back.
+    expect(tableIds()).toEqual([2, 1, 3]);
+
+    const rows = [...document.querySelectorAll('tbody tr[data-monitor-id]')] as HTMLElement[];
+    expect(rows[2]).toHaveAttribute('draggable', 'true');
+    const dataTransfer = { effectAllowed: '', dropEffect: '', setData: vi.fn(), getData: () => '3' };
+    fireEvent.dragStart(rows[2], { dataTransfer });
+    fireEvent.dragOver(rows[0], { dataTransfer });
+    fireEvent.drop(rows[0], { dataTransfer });
+
+    // The rows move before the box answers, each taking one of the sequences the three held.
+    await waitFor(() => expect(tableIds()).toEqual([3, 2, 1]));
+    await waitFor(() => expect(patched).toHaveLength(3));
+    expect(patched).toEqual(expect.arrayContaining([
+      ['/api/v3/monitors/3', { sequence: 1 }],
+      ['/api/v3/monitors/2', { sequence: 2 }],
+      ['/api/v3/monitors/1', { sequence: 3 }],
+    ]));
+    await waitFor(() => expect(tableIds()).toEqual([3, 2, 1]));
+  });
+
+  it('Sort mode moves a row with its up and down buttons, the keyboard path', async () => {
+    const patched = recordPatches();
+    const user = userEvent.setup();
+    await renderList();
+    await tile(1);
+    expect(screen.queryByRole('button', { name: 'Move Attic up' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sort' }));
+
+    expect(screen.getByRole('button', { name: 'Move Driveway up' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move Attic down' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Move Attic up' }));
+    expect(tableIds()).toEqual([2, 3, 1]);
+    await waitFor(() => expect(patched).toHaveLength(2));
+    expect(patched).toEqual(expect.arrayContaining([
+      ['/api/v3/monitors/3', { sequence: 2 }],
+      ['/api/v3/monitors/1', { sequence: 3 }],
+    ]));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Move Driveway down' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Move Driveway down' }));
+    await waitFor(() => expect(tableIds()).toEqual([3, 2, 1]));
+
+    // Leaving Sort mode takes the handles away.
+    await user.click(screen.getByRole('button', { name: 'Sort' }));
+    expect(screen.queryByRole('button', { name: 'Move Attic up' })).not.toBeInTheDocument();
+    expect((await tile(1))).not.toHaveAttribute('draggable');
+  });
+
+  it('has no Sort for a view-only grant, but Export still', async () => {
+    await renderList('/monitors', { perms: { monitors: 'View' } });
+    await tile(1);
+    expect(screen.queryByRole('button', { name: 'Sort' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export monitors as JSON' })).toBeInTheDocument();
+  });
+
+  it('exports every monitor as zm_monitors_export.json under ZoneMinder\'s column names', async () => {
+    const user = userEvent.setup();
+    let saved: Blob | undefined;
+    const createObjectURL = vi.fn((b: Blob) => { saved = b; return 'blob:monitors'; });
+    const original = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const originalRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true, writable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true, writable: true });
+    const downloads: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) { downloads.push(this.download); });
+    try {
+      await renderList();
+      await tile(1);
+      await user.click(screen.getByRole('button', { name: 'Export monitors as JSON' }));
+      await waitFor(() => expect(downloads).toEqual(['zm_monitors_export.json']));
+      const doc = JSON.parse(await saved!.text());
+      expect(Object.keys(doc)).toEqual(['version', 'exported', 'monitors']);
+      expect(doc.monitors.map((m: { Name: string }) => m.Name)).toEqual(['Driveway', 'Front Door', 'Attic']);
+      expect(doc.monitors[0]).toHaveProperty('ManufacturerId');
+      expect(doc.monitors[0]).not.toHaveProperty('Sequence');
+    } finally {
+      click.mockRestore();
+      if (original) Object.defineProperty(URL, 'createObjectURL', original);
+      if (originalRevoke) Object.defineProperty(URL, 'revokeObjectURL', originalRevoke);
+    }
   });
 
   it('starts in sequence order, sorts on a header click, and resets', async () => {
