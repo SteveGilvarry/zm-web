@@ -8,6 +8,14 @@ import { useAuthStore } from '@/stores/auth';
 import type { UserClaims } from '@/types';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import { useWatchPage } from './useWatchPage';
+import { useMonitorEvents } from './useMonitorEvents';
+
+/** The watch page with its events table mounted, as both skins render it. */
+function useWatchWithEvents(id: number) {
+  const page = useWatchPage(id);
+  const table = useMonitorEvents(id, page.canViewEvents);
+  return { ...page, events: table.events };
+}
 
 vi.mock('@tanstack/react-router', () => ({
   useSearch: () => ({}),
@@ -135,12 +143,13 @@ function stubMonitor(overrides: Partial<typeof monitor> = {}) {
 }
 
 describe('useWatchPage', () => {
-  it('loads the monitor and its recent events, defaulting to WebRTC', async () => {
+  it('loads the monitor, defaulting to WebRTC, and leaves the events to the table hook', async () => {
     stubMonitor();
     const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
     expect(result.current.monitorLoading).toBe(true);
     await waitFor(() => expect(result.current.monitor?.name).toBe('Gate'));
-    await waitFor(() => expect(result.current.events.map((e) => e.id)).toEqual([101]));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(eventFetches.count).toBe(0);
     expect(result.current.protocol).toBe('webrtc');
     expect(result.current.activeStream).toBe(webrtcStream);
     expect(result.current.isActive).toBe(false);
@@ -155,7 +164,7 @@ describe('useWatchPage', () => {
     });
     try {
       stubMonitor();
-      const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+      const { result } = renderHook(() => useWatchWithEvents(7), { wrapper: makeWrapper() });
       await waitFor(() => expect(result.current.monitor?.name).toBe('Gate'));
       expect(result.current.canViewEvents).toBe(false);
       expect(result.current.events).toEqual([]);
@@ -480,7 +489,7 @@ describe('useWatchPage — live alarm state', () => {
     configs.value = { ZM_WEB_POPUP_ON_ALARM: '1' };
     live.value = { alarm_state: 'idle', alarms_disabled: false, analysing: true };
     stubMonitor();
-    const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+    const { result } = renderHook(() => useWatchWithEvents(7), { wrapper: makeWrapper() });
     await waitFor(() => expect(result.current.liveAlarm.state).toBe('idle'));
     await waitFor(() => expect(result.current.events).toHaveLength(1));
     // Let the config table land before the alarm does.

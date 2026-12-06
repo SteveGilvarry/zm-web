@@ -16,7 +16,6 @@ import {
   VolumeX,
   RefreshCw,
   Activity,
-  Clock,
   Info,
   AlertTriangle,
   ChevronRight,
@@ -28,8 +27,17 @@ import {
   Pencil,
   Camera,
   Image as ImageIcon,
-  Search, ChevronLeft, Plus, Minus, Repeat, Layers} from 'lucide-react';
-import { useWatchCycle } from '@/features/cycle/useWatchCycle';
+  Search, ChevronLeft, Plus, Minus, Repeat, Layers, Filter, Download, ChevronDown,
+} from 'lucide-react';
+import { useWatchCycle, watchCycleMonitors } from '@/features/cycle/useWatchCycle';
+import { useMonitorFilter } from '@/features/monitors/useMonitorFilter';
+import { MonitorFilterBar } from '@/features/monitors/MonitorFilterBar';
+import { useMonitorEvents } from '@/features/monitors/useMonitorEvents';
+import { ColumnChooser } from '@/features/events/ColumnChooser';
+import { ExportMenu } from '@/components/common/ExportMenu';
+import { useZmConfig } from '@/features/config/useZmConfig';
+import { ToolbarDisclosure } from '../components/ToolbarDisclosure';
+import { WatchEventsTable } from '../components/WatchEventsTable';
 import { useWatchArrowKeys } from '@/features/monitors/useWatchArrowKeys';
 import { ZonesOverlay } from '@/features/events/ZonesOverlay';
 import { usePerms } from '@/features/auth/usePerms';
@@ -52,12 +60,13 @@ import { ZoneEditor } from '@/features/zones/ZoneEditor';
 import { zoneViewDimensions } from '@/features/zones/useZonesPage';
 import { MonitorEditor } from '@/features/monitors/editor/MonitorEditor';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
-import { useWatchPage } from '@/features/monitors/useWatchPage';
+import { neighbourMonitorId, useWatchPage } from '@/features/monitors/useWatchPage';
 import { formatFps } from '@/features/monitors/useMonitorStatuses';
 import { displayDimensions, stageVideoClass, stageVideoStyle } from '@/features/monitors/orientation';
 import { WatchLoading, WatchNotFound } from '../layouts/WatchStates';
 import { useDocumentTitle } from '../layouts/useDocumentTitle';
 
+const noop = () => {};
 const toolBtn = 'p-1.5 rounded text-fg-dim hover:text-fg hover:bg-surface-2 transition-colors disabled:opacity-50';
 const segBtn = (active: boolean) =>
   clsx(
@@ -84,7 +93,7 @@ const modeBtn = (active: boolean) =>
 export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.watch']) {
   const { t, i18n } = useTranslation();
   const page = useWatchPage(monitorId);
-  const { formatTime } = useDateTimeFormat();
+  const { formatDateTime } = useDateTimeFormat();
   // Digital zoom on the live picture; the camera is not moved.
   // Double-click fullscreens the picture, as legacy's does on the stream.
   const stageBoxRef = useRef<HTMLDivElement | null>(null);
@@ -94,10 +103,9 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
     onDoubleClick: () => page.toggleStageFullscreen(stageBoxRef.current),
   });
   const {
-    monitor, monitorLoading, events, liveStats, runtime, protocol, activeStream,
+    monitor, monitorLoading, liveStats, runtime, protocol, activeStream,
     isStreaming, isConnecting, isActive, fellBackToHls, ptzState, alarm, liveAlarm, monitorActions,
     isMuted, volume, setVolume,
-    cycleMonitors, siblingIndex, prevMonitorId, nextMonitorId,
     isFullscreen, isWide,
     editorOpen, openEditor, closeEditor, editorTab, setEditorTab, updateModes, isUpdating,
     startStream, stopStream, pauseStream, isPaused, viewingFps, changeProtocol, toggleFullscreen,
@@ -106,6 +114,21 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
   const id = monitorId;
   const { can } = usePerms();
   const [stageRef, box] = useMeasuredBox<HTMLDivElement>();
+  // Legacy's watch page filters the monitors it walks with the console's
+  // filter bar (watch.php:257-272). Here the bar sits behind a disclosure
+  // and the page applies the shared selections whether it is open or not,
+  // so prev/next, the pick list, the cycle and the arrow keys all walk the
+  // filtered list. Capturing monitors only, plus the one on screen.
+  const monitorFilter = useMonitorFilter(page.siblings);
+  const cycleMonitors = watchCycleMonitors(monitorFilter.filtered, page.siblings, monitorId);
+  const siblingIndex = cycleMonitors.findIndex((m) => m.id === monitorId);
+  const prevMonitorId = neighbourMonitorId(cycleMonitors, monitorId, -1);
+  const nextMonitorId = neighbourMonitorId(cycleMonitors, monitorId, 1);
+  // Legacy `#eventList`: the newest 20 events, only with `canView('Events')`
+  // and never for a WebSite monitor, which records nothing.
+  const showEvents = page.canViewEvents && !page.isWebSite;
+  const events = useMonitorEvents(monitorId, page.isAuthenticated && !!monitor && showEvents);
+  const animateThumbs = useZmConfig('ZM_WEB_ANIMATE_THUMBS', true);
   // Rotation through the capturing cameras — legacy's cycle sidebar, here a
   // cluster in the control line. Opens running only with `?cycle=true`.
   const [cycleOn, setCycleOn] = useState(page.cycleRequested);
@@ -196,6 +219,17 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
   const alarmTone: 'danger' | 'warn' | undefined = liveAlarm.state === 'alarm'
     ? 'danger'
     : liveAlarm.state === 'alert' || liveAlarm.state === 'prealarm' ? 'warn' : undefined;
+
+  // What the footer under the picture says about the stream. Colour is the
+  // state: red dot for live (recording colour, as the console's tiles), the
+  // danger colour once the start has failed for good.
+  const streamStateMark: { label: string; dot: string; text: string } = streamState === 'failed'
+    ? { label: t('Failed'), dot: 'bg-danger', text: 'text-danger' }
+    : isConnecting
+      ? { label: t('Connecting'), dot: 'bg-warn', text: 'text-white' }
+      : isPaused
+        ? { label: t('Paused'), dot: 'bg-fg-dim', text: 'text-white' }
+        : { label: t('LIVE'), dot: 'bg-recording', text: 'text-white' };
 
   const videoPanel = (
     <div
@@ -313,10 +347,10 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
       {!stills && (isActive || isStreaming) && (
         <div className="absolute inset-x-0 bottom-0 px-2 py-1.5 bg-black/55 z-10">
           <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5 shrink-0">
-              <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-recording" />
-              <span className="text-xs font-medium text-white">
-                {t('LIVE')} {isStreaming && <>&middot; {protocolLabel}</>}
+            <span className="flex items-center gap-1.5 shrink-0" data-testid="watch-stream-state">
+              <span aria-hidden className={clsx('w-1.5 h-1.5 rounded-full', streamStateMark.dot)} />
+              <span className={clsx('text-xs font-medium', streamStateMark.text)}>
+                {streamStateMark.label} {isStreaming && <>&middot; {protocolLabel}</>}
               </span>
             </span>
 
@@ -633,42 +667,63 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
     </Panel>
   );
 
-  // Legacy shows the events table only with `canView('Events')`.
-  const eventsPanel = page.isWebSite || !page.canViewEvents ? null : (
-    <Panel
-      title={t('Recent Events')}
-      icon={<Video size={16} />}
-      action={
+  // The events table under the stage (legacy `#eventList`).
+  const canDeleteEvents = can('events', 'Edit');
+  const eventsSection = !showEvents ? null : (
+    <section aria-labelledby="watch-events-heading" className="border-t border-border-subtle bg-surface">
+      <div className="flex items-center gap-2 px-3 h-11 border-b border-border-subtle">
+        <h2 id="watch-events-heading" className="text-sm font-medium text-fg">{t('Events')}</h2>
+        <span className="text-xs font-mono tabular-nums text-fg-faint">{events.events.length}</span>
         <Link
           to="/events"
           search={{ monitor_id: id }}
           className="text-xs text-accent hover:underline"
         >
-          {t('View all')}
+          {t('All events')}
         </Link>
-      }
-    >
-      {events.length === 0 ? (
-        <p className="text-sm text-fg-dim py-2 text-center">{t('No recent events')}</p>
+        <div className="ms-auto flex items-center gap-1">
+          <ColumnChooser variant="modern" source={events.columnSource} />
+          <ExportMenu
+            label={t('Export data')}
+            onExport={(format) => events.exportTable(format, monitor.name, { formatTime: formatDateTime })}
+            disabled={events.events.length === 0}
+            triggerClassName={clsx(toolBtn, 'inline-flex items-center gap-0.5')}
+          >
+            <Download size={16} aria-hidden />
+            <ChevronDown size={12} aria-hidden />
+          </ExportMenu>
+          <button type="button" onClick={events.refetch} className={toolBtn} aria-label={t('Refresh events')} title={t('Refresh events')}>
+            <RefreshCw size={16} aria-hidden />
+          </button>
+        </div>
+      </div>
+      {events.isError ? (
+        <div role="alert" className="flex items-center gap-2 px-3 py-3 text-sm text-danger">
+          <AlertTriangle size={14} aria-hidden />
+          {t('Could not load the events.')}
+          <Button size="sm" onClick={events.refetch}>{t('Retry')}</Button>
+        </div>
+      ) : events.isLoading ? (
+        <p className="px-3 py-3 text-sm text-fg-dim">{t('Loading…')}</p>
+      ) : events.events.length === 0 ? (
+        <p className="px-3 py-3 text-sm text-fg-dim">{t('No events for this monitor')}</p>
       ) : (
-        <div className="flex flex-col">
-          {events.map((event) => (
-            <Link
-              key={event.id}
-              to="/events/$eventId"
-              params={{ eventId: String(event.id) }}
-              className="flex items-center justify-between gap-2 py-1 rounded hover:bg-surface-2 transition-colors"
-            >
-              <span className="text-sm text-fg truncate">{event.name}</span>
-              <span className="flex items-center gap-1 shrink-0 text-xs font-mono tabular-nums text-fg-dim">
-                <Clock size={11} aria-hidden />
-                {event.start_date_time ? formatTime(event.start_date_time) : t('Unknown')}
-              </span>
-            </Link>
-          ))}
+        // Wide on a phone: the table scrolls sideways inside its own box.
+        <div className="overflow-x-auto">
+          <WatchEventsTable
+            events={events.events}
+            columns={events.columns}
+            formatTime={formatDateTime}
+            onDelete={canDeleteEvents ? events.deleteOne : undefined}
+            showThumbs={events.showThumbs}
+            thumbWidth={events.thumbWidth}
+            animateThumbs={animateThumbs}
+            token={events.accessToken}
+            labelledBy="watch-events-heading"
+          />
         </div>
       )}
-    </Panel>
+    </section>
   );
 
   // Motion-detection polygons. Drawn in ZoneMinder's view space, so rotated
@@ -760,6 +815,34 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
               </Link>
             </div>
           )}
+
+          {/* The monitor filter and the list it leaves (legacy's filter bar
+              and cycle sidebar), one click away. */}
+          <ToolbarDisclosure label={t('Filters')} icon={Filter} count={monitorFilter.activeCount} className="shrink-0">
+            <div className="space-y-3">
+              <MonitorFilterBar monitors={page.siblings} onChange={noop} />
+              <div>
+                <h3 id="watch-monitor-list" className="text-xs text-fg-dim mb-1">{t('Monitors')}</h3>
+                <ul aria-labelledby="watch-monitor-list" className="max-h-64 overflow-auto">
+                  {cycleMonitors.map((m) => (
+                    <li key={m.id}>
+                      <Link
+                        to="/monitors/$monitorId"
+                        params={{ monitorId: String(m.id) }}
+                        aria-current={m.id === monitorId ? 'page' : undefined}
+                        className={clsx(
+                          'block px-2 py-1 rounded text-sm transition-colors',
+                          m.id === monitorId ? 'bg-accent/15 text-accent' : 'text-fg hover:bg-surface-2',
+                        )}
+                      >
+                        {m.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </ToolbarDisclosure>
 
           {prevMonitorId !== null && (
             <div className="flex items-center gap-1 shrink-0" role="group" aria-label={t('Cycle')}>
@@ -973,9 +1056,13 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
           </div>
         )}
 
+        {/* The stage and rail fill the region exactly; the events table
+            follows below them, so the picture never ends below the fold and
+            the table is one scroll away, where legacy puts it. */}
+        <div className="flex-1 min-h-0 overflow-y-auto" data-testid="watch-scroll">
         {/* Fullscreen takes this whole region, rail included, as legacy's
             Fullscreen takes `#content` with the PTZ panel. */}
-        <div ref={contentRef} className="flex-1 min-h-0 flex bg-bg">
+        <div ref={contentRef} className="h-full flex bg-bg">
           {/* The picture takes the frame; the rail scrolls beside it. */}
           <section
             ref={stageRef}
@@ -997,9 +1084,10 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
             {controlsPanel}
             {statusPanel}
             {connectionPanel}
-            {eventsPanel}
             {zonesPanel}
           </aside>
+        </div>
+        {eventsSection}
         </div>
       </main>
 
@@ -1008,6 +1096,15 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
         <p className="text-sm text-fg-muted mb-4">{t('Video paused. Continue watching?')}</p>
         <div className="flex justify-end">
           <Button variant="primary" onClick={idle.resume}>{t('Continue watching')}</Button>
+        </div>
+      </Modal>
+
+      {/* Legacy `delconfirm`: the trash icon asks first; shift+click skips it. */}
+      <Modal isOpen={events.pendingDeleteId != null} onClose={events.cancelDelete} title={t('Delete Confirmation')}>
+        <p className="text-sm text-fg-muted mb-4">{t('Are you sure you wish to delete the selected events?')}</p>
+        <div className="flex justify-end gap-2">
+          <Button onClick={events.cancelDelete}>{t('Cancel')}</Button>
+          <Button variant="danger" onClick={events.confirmDelete}>{t('Delete')}</Button>
         </div>
       </Modal>
 
