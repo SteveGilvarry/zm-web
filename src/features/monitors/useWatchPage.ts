@@ -307,6 +307,17 @@ export function useWatchPage(monitorId: number): WatchPageState {
   const hls = useHlsStream(id);
   const runtime = useMonitorStatus(id, isAuthenticated && !isNaN(id));
 
+  // WebRTC gave up (its /start was refused three times, or ICE never
+  // completed): move to HLS once, automatically, the way legacy's
+  // MonitorStream moves to its next player. Decided during render, so the
+  // WebRTC failure never commits: the stage never flashes its error and the
+  // cycle never skips a monitor HLS has not tried. The failed WebRTC
+  // session is let go so it does not sit acquired under the HLS player. A
+  // manual protocol pick clears the flag.
+  if (protocol === 'webrtc' && webrtc.state === 'failed' && !fellBackToHls) {
+    setFellBackToHls(true);
+    setProtocol('hls');
+  }
   const activeStream = protocol === 'webrtc' ? webrtc : hls;
   const isStreaming = activeStream.state === 'connected';
   const isConnecting = activeStream.state === 'connecting' || activeStream.state === 'signaling';
@@ -375,20 +386,10 @@ export function useWatchPage(monitorId: number): WatchPageState {
     }
   }, [monitor, activeStream, protocol, viewMode]);
 
-  // WebRTC gave up (its /start was refused three times, or ICE never
-  // completed): move to HLS once, automatically, the way legacy's
-  // MonitorStream moves to its next player. The failed WebRTC session is
-  // let go so it does not sit acquired under the HLS player. A manual
-  // protocol pick clears the flag.
-  const webrtcFailed = webrtc.state === 'failed';
   const releaseWebRtc = webrtc.pause;
   useEffect(() => {
-    if (protocol !== 'webrtc' || !webrtcFailed || fellBackToHls) return;
-    if (autoStarted.current !== 'webrtc') return;
-    releaseWebRtc();
-    setFellBackToHls(true);
-    setProtocol('hls');
-  }, [protocol, webrtcFailed, fellBackToHls, releaseWebRtc]);
+    if (fellBackToHls) releaseWebRtc();
+  }, [fellBackToHls, releaseWebRtc]);
 
   // Fetch recent events for this monitor
   const { data: eventsData } = useQuery({
@@ -608,6 +609,9 @@ export function useWatchPage(monitorId: number): WatchPageState {
     if (retryTimer.current) clearTimeout(retryTimer.current);
     retryTimer.current = null;
     if (fellBackToHls) {
+      // Drop the failed WebRTC session now: a `failed` snapshot left in the
+      // manager's grace period would send the page straight back to HLS.
+      webrtc.stop();
       setFellBackToHls(false);
       setProtocol('webrtc');
       // The auto-start effect starts it on the next commit.
