@@ -18,7 +18,7 @@
  * Refresh the snapshot from `<backend>/api-docs/openapi.json` when the
  * backend changes; see legacy-requirements/review-2026-08-21/.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { http, HttpResponse } from 'msw/http';
@@ -65,6 +65,17 @@ const routes = Object.entries(spec.paths).map(([template, ops]) => ({
 function routeFor(method: string, pathname: string): string | null {
   const hit = routes.find((r) => r.re.test(pathname) && r.methods.includes(method));
   return hit ? `${method} ${hit.template}` : null;
+}
+
+/**
+ * The operation a request is served by when several templates match: the one
+ * with the fewest `{params}`, so `/monitors/summary` beats `/monitors/{id}`.
+ */
+function operationFor(method: string, pathname: string): string | null {
+  const hits = routes
+    .filter((r) => r.re.test(pathname) && r.methods.includes(method))
+    .sort((a, b) => (a.template.match(/\{/g)?.length ?? 0) - (b.template.match(/\{/g)?.length ?? 0));
+  return hits.length ? `${method} ${hits[0].template}` : null;
 }
 
 /**
@@ -547,6 +558,10 @@ describe('API wrappers match the OpenAPI paths', () => {
   });
 
   const drifted = new Set<string>();
+  // Every operation the wrappers reach. The nightly spec diff
+  // (scripts/openapi-diff.mjs) fails only when one of these drifts, and gets
+  // the list by running this file with ZM_CALLED_OPERATIONS_OUT set.
+  const called = new Set<string>();
 
   for (const [file, mod] of Object.entries(modules)) {
     const name = moduleName(file);
@@ -567,6 +582,10 @@ describe('API wrappers match the OpenAPI paths', () => {
           hits = recorded;
           expect(hits.length, `${id} issued no request`).toBeGreaterThan(0);
         }
+        for (const h of hits) {
+          const op = operationFor(h.method, h.pathname);
+          if (op) called.add(op);
+        }
         const unmatched = hits.filter((h) => !routeFor(h.method, h.pathname)).map((h) => `${h.method} ${h.pathname}`);
         if (KNOWN_DRIFT[id]) {
           if (unmatched.length > 0) drifted.add(id);
@@ -579,6 +598,12 @@ describe('API wrappers match the OpenAPI paths', () => {
 
   it('KNOWN_DRIFT entries are still drifted (remove fixed ones)', () => {
     expect([...drifted].sort()).toEqual(Object.keys(KNOWN_DRIFT).sort());
+  });
+
+  it('records the operations src/api/ calls', () => {
+    expect(called.size).toBeGreaterThan(0);
+    const out = process.env.ZM_CALLED_OPERATIONS_OUT;
+    if (out) writeFileSync(out, JSON.stringify([...called].sort(), null, 2) + '\n');
   });
 });
 

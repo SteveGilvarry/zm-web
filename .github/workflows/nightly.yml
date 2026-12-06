@@ -1,0 +1,143 @@
+name: Nightly
+
+# Checks that need no pull request to trigger them. A scheduled workflow runs
+# only from the default branch of ZoneMinder/zm-web; a fork can still run it
+# by hand with workflow_dispatch.
+on:
+  schedule:
+    - cron: '30 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  # The live e2e job (plan R3, Task 8) goes here once a runner can reach a dev
+  # box. It is not written yet on purpose.
+
+  spec-diff:
+    # Builds zm-api master the way the seeded e2e job in ci.yml does, fetches
+    # its OpenAPI spec, and diffs it against src/test/openapi/openapi.json.
+    # The contract test only sees what the tracked snapshot says, so this is
+    # how drift in zm-api is found before it reaches a user.
+    name: zm-api contract diff
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'ZoneMinder/zm-web'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: zm-web }
+      - uses: actions/checkout@v7
+        with:
+          repository: ZoneMinder/zm-api
+          ref: master
+          path: zm_api
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: zm-web/.nvmrc
+          cache: npm
+          cache-dependency-path: zm-web/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        # The same key as ci.yml, so a warm zm_api build is shared both ways.
+        with: { workspaces: zm_api, shared-key: zm-api }
+      - name: ffmpeg dev libraries (zm_api build)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config clang libavcodec-dev libavformat-dev \
+            libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev
+      - run: npm ci
+        working-directory: zm-web
+
+      - name: MariaDB + schema + seed
+        run: npm run e2e:seed:up
+        working-directory: zm-web
+        env:
+          ZM_API_DIR: ${{ github.workspace }}/zm_api
+
+      - name: Build zm_api
+        run: cargo build --release --locked
+        working-directory: zm_api
+
+      - name: Start zm_api against the seeded database
+        run: |
+          npm run e2e:seed:api -- --release > "$RUNNER_TEMP/zm_api.log" 2>&1 &
+          for _ in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:8089/api/v3/server/health_check >/dev/null; then
+              echo "zm_api healthy"; exit 0
+            fi
+            sleep 2
+          done
+          echo "zm_api never became healthy"; tail -100 "$RUNNER_TEMP/zm_api.log"; exit 1
+        working-directory: zm-web
+        env:
+          ZM_API_DIR: ${{ github.workspace }}/zm_api
+
+      - name: Fetch zm-api master's OpenAPI spec
+        run: curl -fsS http://127.0.0.1:8089/api-docs/openapi.json -o "$RUNNER_TEMP/openapi.json"
+
+      # The contract test records every operation the src/api/ wrappers reach;
+      # the diff fails only when one of those was removed or changed.
+      - name: Operations src/api/ calls
+        run: npx vitest run src/api/contract.test.ts
+        working-directory: zm-web
+        env:
+          ZM_CALLED_OPERATIONS_OUT: ${{ runner.temp }}/called.json
+
+      - name: Diff against the tracked snapshot
+        id: diff
+        run: |
+          node scripts/openapi-diff.mjs \
+            --base src/test/openapi/openapi.json \
+            --head "$RUNNER_TEMP/openapi.json" \
+            --called "$RUNNER_TEMP/called.json" \
+            --out "$RUNNER_TEMP/spec-diff.md" \
+            --base-label "tracked snapshot" \
+            --head-label "zm-api master $(git -C "$GITHUB_WORKSPACE/zm_api" rev-parse --short HEAD)"
+        working-directory: zm-web
+
+      - name: Report to the job summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/spec-diff.md" ]; then
+            cat "$RUNNER_TEMP/spec-diff.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # One open issue, updated each night it still fails, not one per night.
+      # Off until a maintainer sets the repository variable
+      # NIGHTLY_FILE_ISSUES to 'true'; until then the failed run and its
+      # summary are the report.
+      - name: Open or update the drift issue
+        if: failure() && steps.diff.outcome == 'failure' && vars.NIGHTLY_FILE_ISSUES == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: zm-api contract drift
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body="$RUNNER_TEMP/issue.md"
+          {
+            echo "The nightly spec diff found a removed or changed zm-api operation that src/api/ calls."
+            echo "Latest run: $run_url"
+            echo
+            head -c 60000 "$RUNNER_TEMP/spec-diff.md"
+          } > "$body"
+          number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title \
+            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          if [ -n "$number" ]; then
+            # The body carries the latest run and report. No comment each
+            # night: that would notify every watcher daily.
+            gh issue edit "$number" --body-file "$body"
+          else
+            gh issue create --title "$TITLE" --body-file "$body"
+          fi
+
+      - if: always()
+        run: tail -200 "$RUNNER_TEMP/zm_api.log" || true

@@ -14,3 +14,29 @@ npm test          # contract + fixture tests tell you what drifted
 
 Captured 2026-12-06 from the dev box (zm-api master 2bf3a04, 3.0.0-alpha.1,
 220 paths, ZoneMinder 1.39.59).
+
+## How drift is found
+
+The contract test only sees what this snapshot says, so it cannot notice zm-api
+changing underneath it. The nightly workflow (`.github/workflows/nightly.yml`,
+job `spec-diff`) does: it builds zm-api `master` against the seeded database,
+fetches its spec, and runs `scripts/openapi-diff.mjs` against this file. The
+report goes to the job summary.
+
+The run fails only when an operation that `src/api/` calls was removed or
+changed. Added paths and changes to operations nobody calls are reported and
+pass. With the repository variable `NIGHTLY_FILE_ISSUES` set to `true`, a
+failed run also opens or updates one issue titled "zm-api contract drift";
+without it the failed run and its summary are the report. The list
+of called operations comes from the contract test itself, so it never needs
+editing by hand:
+
+```sh
+ZM_CALLED_OPERATIONS_OUT=called.json npx vitest run src/api/contract.test.ts
+curl -s http://<zm-api-host>/api-docs/openapi.json -o fresh.json
+node scripts/openapi-diff.mjs --base src/test/openapi/openapi.json \
+  --head fresh.json --called called.json
+```
+
+When the run fails, refresh this file as above, run `npm test`, fix what the
+contract and fixture tests name, and close the issue with the pull request.
