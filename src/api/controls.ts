@@ -170,6 +170,24 @@ export async function deleteControl(id: number): Promise<void> {
   return apiDelete(`/controls/${id}`);
 }
 
+/**
+ * Name a cloned profile starts with. Legacy `views/controlcap.php` (the
+ * `dupId` branch) prefixes "Clone of " untranslated and trims to the 64
+ * characters `Controls.Name` holds; the copy is a saved name, not UI text.
+ */
+export function cloneControlName(name: string): string {
+  return `Clone of ${name}`.slice(0, 64);
+}
+
+/**
+ * The form seed for a clone: every field of the source under the clone name.
+ * Saving it goes through `createControl` (`POST /controls`), so the source's
+ * `id` never reaches the wire and the copy is a new row.
+ */
+export function cloneControlSeed(source: Control): Control {
+  return { ...source, name: cloneControlName(source.name) };
+}
+
 /** Compact capability summary for the list view. */
 export function summarizeCapabilities(c: Control): string {
   const t = i18next.t.bind(i18next);

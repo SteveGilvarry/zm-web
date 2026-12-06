@@ -26,6 +26,7 @@ vi.mock('@tanstack/react-router', () => ({
   useSearch: () => ({ ...mockSearch }),
   useNavigate: () => mockNavigate,
   useRouter: () => ({ history: { back: historyBack } }),
+  useCanGoBack: () => true,
 }));
 vi.mock('@/skins/AppShell', () => ({
   AppShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -143,12 +144,18 @@ async function mountedList(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('ClassicSettingsPtzControlsPage', () => {
-  it('renders the legacy capability table with the presets and monitor columns', async () => {
+  it('renders the legacy capability table: legacy\'s headers, no Id or Monitors column', async () => {
     signIn();
     seed();
     await mount();
 
     const row = (await screen.findByRole('button', { name: 'Onvif PTZ' })).closest('tr')!;
+    // _options_controlcaps.php: Id is hidden on first run (controlcaps.js) and there is no Monitors column.
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent?.replace(/[▲▼⇅]/g, '').trim())).toEqual([
+      '', 'Name', 'Protocol', 'Can Move', 'Can Zoom', 'Can Focus', 'Can Iris', 'Can White Bal.',
+      'Can Light', 'Can Indicator Light', 'Can Play Audio', 'Has Presets',
+    ]);
+    expect(within(row).queryByText('5')).toBeNull();
     // 1.39.39 dropped the Type column.
     expect(screen.queryByRole('columnheader', { name: /^Type/ })).toBeNull();
     expect(within(row).queryByText(/Ffmpeg/)).toBeNull();
@@ -158,12 +165,10 @@ describe('ClassicSettingsPtzControlsPage', () => {
     expect(within(row).getAllByText('No')).toHaveLength(5);    // iris, white, light, indicator light, audio
     // has_home_preset + 64 presets → legacy prints "H64".
     expect(within(row).getByText('H64')).toBeInTheDocument();
-    // Two live monitors reference it; the soft-deleted one does not count.
-    await waitFor(() => expect(within(row).getByTitle('Front Door, Gate')).toHaveTextContent('2'));
 
-    // No presets and no monitors: a zero in both of those columns.
+    // No presets: a zero in that column.
     const amcrest = screen.getByRole('button', { name: 'Amcrest HTTP' }).closest('tr')!;
-    await waitFor(() => expect(within(amcrest).getAllByText('0')).toHaveLength(2));
+    expect(within(amcrest).getAllByText('0')).toHaveLength(1);
     expect(screen.getByText('Showing 2 of 2 rows')).toBeInTheDocument();
   });
 
@@ -175,7 +180,7 @@ describe('ClassicSettingsPtzControlsPage', () => {
 
     await screen.findByRole('button', { name: 'Onvif PTZ' });
     const names = () => screen.getAllByRole('row').slice(1)
-      .map((r) => r.querySelector('td:nth-child(3)')?.textContent);
+      .map((r) => r.querySelector('td:nth-child(2)')?.textContent);
     expect(names()).toEqual(['Amcrest HTTP', 'Onvif PTZ']);
 
     const nameTh = screen.getByRole('columnheader', { name: /^Name/ });
@@ -184,10 +189,10 @@ describe('ClassicSettingsPtzControlsPage', () => {
     expect(nameTh).toHaveAttribute('aria-sort', 'descending');
     expect(names()).toEqual(['Onvif PTZ', 'Amcrest HTTP']);
 
-    // Switching column resets to ascending and sorts numerically on Id.
-    const idTh = screen.getByRole('columnheader', { name: /^Id/ });
-    await user.click(within(idTh).getByRole('button'));
-    expect(idTh).toHaveAttribute('aria-sort', 'ascending');
+    // Switching column resets to ascending.
+    const protocolTh = screen.getByRole('columnheader', { name: /^Protocol/ });
+    await user.click(within(protocolTh).getByRole('button'));
+    expect(protocolTh).toHaveAttribute('aria-sort', 'ascending');
     expect(names()).toEqual(['Amcrest HTTP', 'Onvif PTZ']);
   });
 
@@ -215,6 +220,59 @@ describe('ClassicSettingsPtzControlsPage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('No matching records found');
   });
 
+  it('the toolbar is legacy\'s: Back, Refresh, Add New Control, Edit Control, Clone, Delete', async () => {
+    signIn();
+    seed();
+    await mount();
+    await screen.findByRole('button', { name: 'Onvif PTZ' });
+    const titles = ['Back', 'Refresh', 'Add New Control', 'Edit Control', 'Clone', 'Delete'];
+    for (const title of titles) {
+      expect(screen.getByRole('button', { name: title })).toHaveAttribute('title', title);
+    }
+  });
+
+  it('Clone needs exactly one marked row and opens the clone form', async () => {
+    signIn();
+    seed();
+    const user = userEvent.setup();
+    await mount();
+
+    await screen.findByRole('button', { name: 'Onvif PTZ' });
+    expect(screen.getByRole('button', { name: 'Clone' })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Mark Amcrest HTTP' }));
+    expect(screen.getByRole('button', { name: 'Clone' })).toBeEnabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Mark Onvif PTZ' }));
+    expect(screen.getByRole('button', { name: 'Clone' })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Mark Onvif PTZ' }));
+
+    await user.click(screen.getByRole('button', { name: 'Clone' }));
+    expect(mockSearch).toEqual({ dupId: 2 });
+  });
+
+  it('?dupId=<n> renders the form as "Clone of" and saves a new profile', async () => {
+    signIn();
+    seed();
+    mockSearch = { dupId: 2 };
+    const user = userEvent.setup();
+    await mount();
+
+    expect(await screen.findByText('Control Capability - Clone of Amcrest HTTP')).toBeInTheDocument();
+    const name = screen.getByLabelText('Name');
+    expect(name).toHaveValue('Clone of Amcrest HTTP');
+    await user.clear(name);
+    await user.type(name, 'zz-copy');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].method).toBe('POST');
+    expect(sent[0].path).toBe('/controls');
+    expect(sent[0].body!.name).toBe('zz-copy');
+    expect(sent[0].body!.protocol).toBe('amcrest');
+    expect(sent[0].body!.can_move).toBe(1);
+    expect(sent[0].body).not.toHaveProperty('id');
+    await waitFor(() => expect(mockSearch).toEqual({}));
+  });
+
   it('mark-and-Edit needs exactly one row; Delete needs at least one', async () => {
     signIn();
     seed();
@@ -222,16 +280,16 @@ describe('ClassicSettingsPtzControlsPage', () => {
     await mount();
 
     await screen.findByRole('button', { name: 'Onvif PTZ' });
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit Control' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
 
     await user.click(screen.getByRole('checkbox', { name: 'Mark Amcrest HTTP' }));
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Edit Control' })).toBeEnabled();
 
     await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
     expect(screen.getByRole('checkbox', { name: 'Mark Onvif PTZ' })).toBeChecked();
     // Two marked → Edit goes back to disabled, Delete stays live.
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit Control' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
 
     // Select-all again clears.
@@ -262,12 +320,12 @@ describe('ClassicSettingsPtzControlsPage', () => {
     await mount();
 
     await screen.findByRole('button', { name: 'Onvif PTZ' });
-    await waitFor(() => expect(screen.getByTitle('Front Door, Gate')).toBeInTheDocument());
     await user.click(screen.getByRole('checkbox', { name: 'Mark Onvif PTZ' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Cannot delete');
+    // The blockers come from the monitors query, which may land after the click.
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('Cannot delete'));
+    const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('These monitors still use the profile.');
     expect(within(dialog).getByText('Front Door')).toBeInTheDocument();
     expect(within(dialog).getByText('Gate')).toBeInTheDocument();
@@ -284,7 +342,7 @@ describe('ClassicSettingsPtzControlsPage', () => {
     await mount();
 
     await screen.findByRole('button', { name: 'Onvif PTZ' });
-    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: 'Add New Control' }));
     expect(mockSearch).toEqual({ id: 'new' });
   });
 
@@ -429,8 +487,8 @@ describe('ClassicSettingsPtzControlsPage', () => {
     await waitFor(() => expect(screen.getByText('Onvif PTZ')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Onvif PTZ' })).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
-    // _options_controlcaps.php:12-15: Add, Edit and Delete shown, disabled.
-    for (const name of ['Add', 'Edit', 'Delete']) {
+    // _options_controlcaps.php:12-16: Add, Edit, Clone and Delete shown, disabled.
+    for (const name of ['Add New Control', 'Edit Control', 'Clone', 'Delete']) {
       const button = screen.getByRole('button', { name });
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute('title', `${name}: disabled because cannot edit Control`);
