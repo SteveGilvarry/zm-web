@@ -257,7 +257,9 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
         )}
       </div>
 
-      {/* Collapse toggle (desktop only) */}
+      {/* Collapse toggle: desktop only. The Button's own display class beats
+          `hidden`, so the drawer leaves it out of the tree instead. */}
+      {isDesktop && (
       <Button
         variant="secondary"
         size="sm"
@@ -266,7 +268,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
         aria-label={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
         aria-expanded={!collapsed}
         className={clsx(
-          'absolute -end-3 top-20 z-50 hidden lg:flex',
+          'absolute -end-3 top-20 z-50',
           'w-6 h-6 p-0 rounded-full border-border hover:bg-surface-3',
         )}
       >
@@ -274,6 +276,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
           ? <ChevronRight size={14} className="rtl:-scale-x-100" aria-hidden />
           : <ChevronLeft size={14} className="rtl:-scale-x-100" aria-hidden />}
       </Button>
+      )}
 
       {/* Main navigation */}
       <nav aria-label={t('Main')} className="flex-1 px-2 py-3 overflow-y-auto">

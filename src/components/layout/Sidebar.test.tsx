@@ -28,6 +28,7 @@ const { Sidebar } = await import('./Sidebar');
 let logTotals: Record<string, number> = {};
 let menu: MenuItem[] | 'fail' = [];
 let configRows: Array<{ name: string; value: string }> = [];
+let desktop = true;
 const server = setupServer(
   http.get('/api/v3/system/menu', () => (menu === 'fail'
     ? HttpResponse.json({ error: 'x' }, { status: 500 })
@@ -42,7 +43,7 @@ const server = setupServer(
 beforeAll(() => {
   // jsdom has no matchMedia; the sidebar asks whether it is on a desktop.
   window.matchMedia = ((query: string) => ({
-    matches: true, media: query, onchange: null,
+    matches: desktop, media: query, onchange: null,
     addEventListener: () => {}, removeEventListener: () => {},
     addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
@@ -52,7 +53,7 @@ beforeAll(() => {
   });
   server.listen({ onUnhandledFrame: 'error' });
 });
-afterEach(() => { server.resetHandlers(); logTotals = {}; menu = []; configRows = []; });
+afterEach(() => { server.resetHandlers(); logTotals = {}; menu = []; configRows = []; desktop = true; });
 afterAll(() => { server.close(); useAuthStore.getState().clearAuth(); });
 
 describe('Sidebar — Log state', () => {
@@ -75,6 +76,19 @@ describe('Sidebar — Log state', () => {
     logTotals = { '-2': 1 };
     renderWithProviders(<Sidebar />);
     await waitFor(() => expect(screen.getByTestId('nav-state-/logs')).toHaveClass('bg-warn'));
+  });
+});
+
+describe('Sidebar — collapse toggle', () => {
+  it('offers the toggle on a desktop', () => {
+    renderWithProviders(<Sidebar />);
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
+  });
+
+  it('leaves it out of the phone-width drawer, where collapse does nothing', () => {
+    desktop = false;
+    renderWithProviders(<Sidebar />);
+    expect(screen.queryByRole('button', { name: /sidebar/, hidden: true })).toBeNull();
   });
 });
 
