@@ -14,6 +14,8 @@ import { pageSlice } from '@/features/console/consoleTable';
 import { lookupSummary } from '@/features/console/useConsoleData';
 import { eventsScopeFor, type EventsScope } from '@/features/console/useClassicConsolePage';
 import { useMonitorGroupPaths, type GroupPath } from '@/features/console/monitorGroupPaths';
+import { moveId, useSaveMonitorOrder } from '@/features/console/monitorOrder';
+import { useExportMonitors } from '@/features/console/exportMonitors';
 import { listEventSummaries, type EventSummary } from '@/api/eventSummaries';
 import { useMonitorStatuses, summarizeRuntime, type MonitorRuntime, type RuntimeTotals } from './useMonitorStatuses';
 import { useMonitorFilter } from './useMonitorFilter';
@@ -120,6 +122,20 @@ export interface MonitorsListPageState {
   clearSelection: () => void;
   /** Legacy Select: the Monitor filter takes the checked rows. */
   selectChecked: () => void;
+
+  /* Legacy SORT: drag rows, or move them a step, to save each monitor's sequence. Editors only. */
+  sortMode: boolean;
+  toggleSortMode: () => void;
+  /** Drop `id` where `targetId` stands in the list as shown, and save the order. */
+  moveMonitor: (id: number, targetId: number) => void;
+  /** Move `id` one row up (-1) or down (1) and save the order. */
+  stepMonitor: (id: number, delta: -1 | 1) => void;
+  /** A new order is being saved. */
+  savingOrder: boolean;
+
+  /** Legacy EXPORT: every live monitor's config, zones and groups as `zm_monitors_export.json`. */
+  exportMonitors: () => void;
+  exporting: boolean;
 
   /** What the Add / Clone editor starts from; null while it is closed. */
   addSeed: MonitorEditorSeed | null;
@@ -298,6 +314,24 @@ export function useMonitorsListPage(): MonitorsListPageState {
     clearSelection();
   };
 
+  /* ----- Sort mode -------------------------------------------------------- */
+  const [sortModeOn, setSortMode] = useState(false);
+  const sortMode = sortModeOn && canSelect;
+  const order = useSaveMonitorOrder(monitors);
+  const descending = sortKey === 'sequence' && sortDir === 'desc';
+  const toggleSortMode = () => {
+    // Dragging only makes sense over the sequence order (console.js `sortMonitors`).
+    if (!sortMode) table.resetSort();
+    setSortMode(!sortMode);
+  };
+  const moveMonitor = (id: number, targetId: number) =>
+    order.save(moveId(matchingIds, id, targetId), { descending });
+  const stepMonitor = (id: number, delta: -1 | 1) => {
+    const target = matchingIds[matchingIds.indexOf(id) + delta];
+    if (target != null) moveMonitor(id, target);
+  };
+  const exporter = useExportMonitors();
+
   const requestDelete = (id: number, name: string) => {
     if (confirm(t('Delete monitor "{{name}}"? This removes its config and any future captures; existing event recordings are kept until storage is reclaimed.', { name }))) {
       deleteMutation.mutate(id);
@@ -353,6 +387,13 @@ export function useMonitorsListPage(): MonitorsListPageState {
     toggleAllOnPage,
     clearSelection,
     selectChecked,
+    sortMode,
+    toggleSortMode,
+    moveMonitor,
+    stepMonitor,
+    savingOrder: order.isPending,
+    exportMonitors: exporter.exportMonitors,
+    exporting: exporter.isPending,
     addSeed,
     openAdd: () => addMutation.mutate(),
     closeAdd: () => setAddSeed(null),

@@ -8,7 +8,7 @@ import { setupServer } from 'msw/node';
 import type { Monitor } from '@/types';
 import type { Zone } from '@/api/zones';
 import { useAuthStore } from '@/stores/auth';
-import { buildMonitorsExport, fetchMonitorsExport } from './exportMonitors';
+import { buildMonitorsExport, fetchMonitorsExport, isoLocal } from './exportMonitors';
 
 const mon = (over: Partial<Monitor>) => ({
   id: 1, name: 'Cam', sequence: 1, server_id: 2, storage_id: 3, zone_count: 1, deleted: false,
@@ -27,13 +27,53 @@ describe('buildMonitorsExport', () => {
       groupMonitors: [{ id: 1, group_id: 5, monitor_id: 1 }, { id: 2, group_id: 99, monitor_id: 1 }],
     });
     expect(doc.version).toBe('1.39.41');
-    expect(doc.exported).toBe('2026-10-18T12:00:00.000Z');
-    expect(doc.monitors.map((m) => m.name)).toEqual(['Front', 'Back']);
+    expect(doc.monitors.map((m) => m.Name)).toEqual(['Front', 'Back']);
     const front = doc.monitors[0];
-    for (const k of ['id', 'deleted', 'server_id', 'storage_id', 'sequence', 'zone_count']) expect(front).not.toHaveProperty(k);
-    expect(front).toMatchObject({ capturing: 'Always', path: 'rtsp://x', Groups: ['Outside'] });
-    expect(front.Zones).toEqual([{ name: 'All', type: 'Active' }]);
-    expect(doc.monitors[1]).toMatchObject({ Groups: [], Zones: [] });
+    for (const k of ['Id', 'Deleted', 'ServerId', 'StorageId', 'Sequence', 'ZoneCount', 'id', 'name', 'sequence']) {
+      expect(front).not.toHaveProperty(k);
+    }
+    expect(front).toMatchObject({ Capturing: 'Always', Path: 'rtsp://x', Groups: ['Outside'], GroupIds: [5, 99] });
+    expect(front.Zones).toEqual([expect.objectContaining({ Name: 'All', Type: 'Active' })]);
+    expect(front.Zones[0]).not.toHaveProperty('Id');
+    expect(front.Zones[0]).not.toHaveProperty('MonitorId');
+    expect(doc.monitors[1]).toMatchObject({ Groups: [], GroupIds: [], Zones: [] });
+  });
+
+  it('writes ZoneMinder\'s column names in Monitor.php order, Groups and Zones last', () => {
+    const doc = buildMonitorsExport({
+      version: '1.39.59', now: new Date('2026-10-18T12:00:00Z'),
+      monitors: [mon({ notes: '', model_id: null, manufacturer_id: 7, onvif_url: 'http://cam/onvif', rtsp2_web_enabled: 1, save_jpe_gs: 3, initial_scale: 100 } as Partial<Monitor>)],
+      zonesByMonitor: {}, groups: [], groupMonitors: [],
+    });
+    const keys = Object.keys(doc.monitors[0]);
+    expect(keys.slice(0, 4)).toEqual(['Name', 'Notes', 'ManufacturerId', 'ModelId']);
+    expect(keys.slice(-2)).toEqual(['Groups', 'Zones']);
+    expect(doc.monitors[0]).toMatchObject({ ManufacturerId: 7, ONVIF_URL: 'http://cam/onvif', RTSP2WebEnabled: 1, SaveJPEGs: 3 });
+    // Legacy's keys that zm-api serves no field for stay out rather than being made up.
+    for (const k of ['Pass', 'ONVIF_Password', 'OutputCodecName', 'initial_scale']) expect(keys).not.toContain(k);
+    // Fields zm-api adds that legacy's Monitor has no column for stay out too.
+    expect(keys).not.toContain('function');
+    expect(keys).not.toContain('Function');
+    expect(keys.every((k) => !/^[a-z]+_[a-z]/.test(k) || k === 'use_Amcrest_API')).toBe(true);
+  });
+
+  it('stamps exported the way PHP date(\'c\') does: seconds and the local offset', () => {
+    const doc = buildMonitorsExport({
+      version: '1.39.59', now: new Date('2026-10-18T12:00:00.250Z'),
+      monitors: [], zonesByMonitor: {}, groups: [], groupMonitors: [],
+    });
+    expect(Object.keys(doc)).toEqual(['version', 'exported', 'monitors']);
+    expect(doc.exported).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/);
+    expect(new Date(doc.exported).getTime()).toBe(new Date('2026-10-18T12:00:00Z').getTime());
+  });
+});
+
+describe('isoLocal', () => {
+  it('prints a negative and a positive offset', () => {
+    const at = new Date('2026-10-18T12:00:00Z');
+    expect(isoLocal(at, -600)).toBe('2026-10-18T22:00:00+10:00');
+    expect(isoLocal(at, 330)).toBe('2026-10-18T06:30:00-05:30');
+    expect(isoLocal(at, 0)).toBe('2026-10-18T12:00:00+00:00');
   });
 });
 
