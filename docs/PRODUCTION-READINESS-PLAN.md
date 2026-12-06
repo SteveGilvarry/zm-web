@@ -713,13 +713,36 @@ Row-weighted over 747 scored rows: classic 633.5 / 747 = 84.8; modern 660 / 747 
 
 Row-weighted over 747 scored rows: classic 642.5 / 747 = 86.0; modern 677 / 747 = 90.6. At 85 or above: classic 5 of 7 (console and options are short), modern 5 of 7 (console and watch are short).
 
-Found by the re-measure and not yet fixed (they go to the watch and montage tasks in waves 4 to 6; wave 4 carries the first four):
+**Merged in R2 wave 4** (#102 to #108), scored the same way.
 
-- The viewing timeout can never switch on: zm-web reads `ZM_WEB_VIEWING_TIMEOUT`, which does not exist. Legacy reads `ZM_WEB_H_VIEWING_TIMEOUT` and its M and L siblings by bandwidth.
-- WebSite monitors: montage tiles never reload; classic watch draws "Monitor is disabled" over the site; a `default-src 'self'` policy with no `frame-src` blocks the embedded page.
-- A user with Events None still sees ALL EVENTS on classic watch and an empty Recent Events card on modern.
-- The classic group filter descends one level; 1.39.59 walks the whole tree.
+- #102 (CON-1): the classic navbar Log link shows its state colour; an empty period reads `0.00B`; Clone needs exactly one row; group segments open Montage Review for that group. Monitors without a Sequence list first in both skins, as legacy orders them. The classic group filter covers every group below the one picked.
+- #103 (MZ-2): the classic editor header links to the monitor's events; Control Type has Edit in both skins; the Go2RTC back channel box is greyed unless Device Class is Camera; a clone gets a new web colour.
+- #104 (OPT-2): the log page has a Monitor filter, daemon components link to their monitor, classic has Advanced search and legacy's Clear labels, modern picks several components.
+- #105 (W-1): Left and Right switch monitors on watch; Show and Hide Zones; a user without Events view gets no events controls and no events request; classic no longer draws "Monitor is disabled" over a WebSite monitor.
+- #107 (MON-1): Pause All in both skins; classic restores a layout's status position and stops scrolled-away tiles at once; WebSite tiles reload on the monitor's Refresh.
+- #107 and #108: the viewing timeout reads `ZM_WEB_H_VIEWING_TIMEOUT` and its M and L siblings by `ZM_BANDWIDTH_DEFAULT`, on montage and on watch. Not scored: the box has no timeout set, so rows M24 and watch's timeout row wait for the R2 exit re-measure.
+- #106 fixes a test only.
+
+| Area | Classic | Modern | Scored rows | Gained (classic / modern) |
+|---|---|---|---|---|
+| Console | 87.8 (65) | 83.1 (61.5) | 74 | +2.5 / 0 |
+| Watch | 91.3 (57.5) | 84.1 (53) | 63 | +2.5 / +2.5 |
+| Events list + Filter + Timeline | 85.4 (84.5) | 90.9 (90) | 99 | 0 / 0 |
+| Event view + Frames + Stats | 91.8 (90) | 94.9 (93) | 98 | 0 / 0 |
+| Montage + Cycle + Review | 90.9 (70) | 90.9 (70) | 77 | +3.5 / +2 |
+| Monitor editor + Zones + Groups | 87.4 (181) | 95.2 (197) | 207 | +2.5 / +1 |
+| Options + admin | 84.1 (108.5) | 93.4 (120.5) | 129 | +3 / +2.5 |
+
+Row-weighted over 747 scored rows: classic 656.5 / 747 = 87.9; modern 685 / 747 = 91.7. At 85 or above: classic 6 of 7 (options is short), modern 5 of 7 (console and watch are short).
+
+Two of these points rest on unit tests, not a browser: watch row 60 in modern (the fixture user's password was not at hand) and the modern half of monitor row 144 (clone colour, shared code).
+
+Still open from the re-measure and wave 4:
+
+- WebSite monitors: a `default-src 'self'` policy with no `frame-src` blocks the embedded page, so the frame stays blank on the box.
+- Log Advanced search has no PID, File or Line: zm-api cannot filter logs by them (no ticket yet). Options L23 stays at 0.5 in both skins.
 - zm-api ignores `null` for `manufacturer_id` and `model_id` in a monitor PATCH, so a monitor cannot be set back to Unknown (no ticket yet).
+- The clear buttons on classic Chosen boxes show through a modal's backdrop.
 
 Fixtures added on the box, removed when R2 exits: monitor 77 `zz-r2-website`, monitor action 1 on monitor 72, user 9 `zz_r2_noevents`, manufacturer 26 and model 29 (linked to monitor 73).
 
