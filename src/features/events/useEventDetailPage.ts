@@ -636,7 +636,9 @@ export function useEventDetailPage(id: number): EventDetailPageState {
   // Keyed by event id so a new event clears it in the same render, with no
   // reset effect: the overlay belongs to the event that ran out of neighbours.
   const [noMoreFor, setNoMoreFor] = useState<number | null>(null);
-  const noMoreEvents = noMoreFor === id;
+  // Playback can end before the neighbour lookup answers; the notice that
+  // raised goes as soon as a next event is known.
+  const noMoreEvents = noMoreFor === id && nextEventId == null;
   const setNoMoreEvents = (on: boolean) => setNoMoreFor(on ? id : null);
   // `all` waits the real gap between this event's end and the next one's
   // start, counting it down over the player (legacy `vjsReplay`).
