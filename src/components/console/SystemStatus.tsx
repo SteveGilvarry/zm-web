@@ -102,7 +102,7 @@ export function SystemStatus({
           </span>
         </div>
 
-        <dl className="space-y-1 text-xs">
+        <dl className="space-y-1 text-xs" data-visual-mask>
           {systemUptimeSec > 0 && (
             <Reading label={t('Uptime')} value={formatDuration(systemUptimeSec, t)} />
           )}

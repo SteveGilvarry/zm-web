@@ -326,6 +326,9 @@ function StreamVideo({
       ref={containerRef}
       dir="ltr"
       className="relative w-full h-full bg-bg-sunken overflow-hidden"
+      // A live tile: its video, state overlay and protocol label change as the
+      // stream starts, retries or falls back, so visual baselines mask it.
+      data-visual-mask
       onClick={onClick}
       onDoubleClick={onDoubleClick}
     >

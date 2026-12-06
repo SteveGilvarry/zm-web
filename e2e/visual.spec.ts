@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Page, Request } from '@playwright/test';
 import { test, expect, gotoSkin, hideDevtools, seededOnly, ANONYMOUS, type Skin } from './fixtures';
 import { ROUTES, type RouteEntry } from './routes';
@@ -29,6 +31,7 @@ import { ROUTES, type RouteEntry } from './routes';
  *     coloured by how many errors the log holds.
  */
 const VISUAL = process.env.E2E_VISUAL === '1';
+const STYLE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'visual.css');
 
 interface Look {
   id: string;
@@ -58,28 +61,48 @@ function countsTowardsQuiet(request: Request): boolean {
   return type === 'fetch' || type === 'xhr';
 }
 
-/** Count the page's own API calls in flight, so a screenshot waits for them. */
-function trackRequests(page: Page): () => number {
+interface Traffic {
+  /** API calls in flight now. */
+  inFlight: () => number;
+  /** Milliseconds since the last API call started or ended. */
+  quietFor: () => number;
+}
+
+/** Follow the page's own API calls, so a screenshot waits for them. */
+function trackRequests(page: Page): Traffic {
   const inFlight = new Set<Request>();
+  let last = Date.now();
   page.on('request', (r) => {
-    if (countsTowardsQuiet(r)) inFlight.add(r);
+    if (!countsTowardsQuiet(r)) return;
+    inFlight.add(r);
+    last = Date.now();
   });
-  const done = (r: Request) => inFlight.delete(r);
+  const done = (r: Request) => {
+    if (inFlight.delete(r)) last = Date.now();
+  };
   page.on('requestfinished', done);
   page.on('requestfailed', done);
-  return () => inFlight.size;
+  return { inFlight: () => inFlight.size, quietFor: () => Date.now() - last };
 }
 
 /**
- * Wait until the page has settled: web fonts loaded, no API call in flight,
- * and none of the page's own loading indicators showing.
+ * How long the network must stay quiet. A query that depends on another (the
+ * event's monitor, after the event) starts a moment after the first one
+ * answers, so "nothing in flight" alone can land in that gap.
  */
-async function waitForSettled(page: Page, inFlight: () => number): Promise<void> {
+const QUIET_MS = 500;
+
+/**
+ * Wait until the page has settled: web fonts loaded, no API call in flight
+ * for QUIET_MS, and none of the page's own loading indicators showing.
+ */
+async function waitForSettled(page: Page, traffic: Traffic): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect
     .poll(
       async () => {
-        if (inFlight() > 0) return `${inFlight()} request(s) in flight`;
+        if (traffic.inFlight() > 0) return `${traffic.inFlight()} request(s) in flight`;
+        if (traffic.quietFor() < QUIET_MS) return 'network quiet for less than QUIET_MS';
         const busy = await page
           .locator('[aria-busy="true"], .animate-spin, .animate-pulse, [role="progressbar"]:not([aria-valuenow])')
           .filter({ visible: true })
@@ -101,7 +124,8 @@ async function waitForSettled(page: Page, inFlight: () => number): Promise<void>
  * loaded, so these differ on every run. Masking alone is not enough: "9:05"
  * and "10:05" are different widths, so an auto-sized table column moves and
  * shifts everything beside it. The placeholder keeps the layout the same on
- * every run. Date fields get a fixed value for the same reason.
+ * every run. Date fields are masked, and `visual.css` pins their width for
+ * the same reason.
  */
 async function markVolatileText(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -115,13 +139,7 @@ async function markVolatileText(page: Page): Promise<void> {
       /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? /,
     ];
     const volatile = (text: string) => patterns.some((p) => p.test(text));
-    const FIXED_INPUT_VALUES: Record<string, string> = {
-      date: '2000-01-01',
-      time: '00:00:00',
-      'datetime-local': '2000-01-01T00:00:00',
-      month: '2000-01',
-      week: '2000-W01',
-    };
+    const DATE_INPUT = /^(date|time|datetime-local|month|week)$/;
     const maxArea = window.innerWidth * window.innerHeight * 0.25;
     const mark = (el: Element | null): boolean => {
       if (!el || el === document.body || el === document.documentElement) return false;
@@ -131,26 +149,35 @@ async function markVolatileText(page: Page): Promise<void> {
       return true;
     };
 
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const hits: Text[] = [];
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node.textContent && volatile(node.textContent)) hits.push(node as Text);
-    }
-    for (const node of hits) {
-      if (mark(node.parentElement)) node.textContent = '00:00';
-    }
-    for (const input of Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))) {
-      const value = input instanceof HTMLSelectElement ? (input.selectedOptions[0]?.text ?? '') : input.value;
-      const fixed = FIXED_INPUT_VALUES[input.type];
-      if (fixed !== undefined) {
-        // A date field's width follows its digits, so it gets a fixed value
-        // too. Assigning the DOM property fires no event: the app keeps its own.
-        input.value = fixed;
-        mark(input);
-      } else if (volatile(value)) {
-        mark(input);
+    const PLACEHOLDER = '00:00';
+    const sweep = () => {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const hits: Text[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent;
+        if (text && text !== PLACEHOLDER && volatile(text)) hits.push(node as Text);
       }
-    }
+      for (const node of hits) {
+        if (mark(node.parentElement)) node.textContent = PLACEHOLDER;
+      }
+      for (const input of Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))) {
+        const value = input instanceof HTMLSelectElement ? (input.selectedOptions[0]?.text ?? '') : input.value;
+        // A date field's width is pinned by visual.css; its contents are masked.
+        if (DATE_INPUT.test(input.type) || volatile(value)) mark(input);
+      }
+    };
+    sweep();
+    // Text that arrives later (a "file not found" notice after a media probe,
+    // a row refetched) is caught as it lands, before the next frame paints.
+    let queued = false;
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        sweep();
+      });
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
   });
 }
 
@@ -191,13 +218,16 @@ test.describe('Visual baselines', () => {
 
           test(`${look.id}: ${route.key}`, async ({ page }) => {
             await hideDevtools(page);
-            const inFlight = trackRequests(page);
+            const traffic = trackRequests(page);
 
             await open(page, route, look);
-            await waitForSettled(page, inFlight);
+            await waitForSettled(page, traffic);
             await markVolatileText(page);
 
-            await expect(page).toHaveScreenshot(`${look.id}-${route.key}.png`, { mask: masks(page) });
+            await expect(page).toHaveScreenshot(`${look.id}-${route.key}.png`, {
+              mask: masks(page),
+              stylePath: STYLE_PATH,
+            });
           });
         });
       }

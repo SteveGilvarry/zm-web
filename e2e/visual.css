@@ -1,0 +1,18 @@
+/*
+ * Applied by e2e/visual.spec.ts while it takes a screenshot (toHaveScreenshot's
+ * stylePath), never in the app.
+ *
+ * A date or time field sizes itself to its digits and to AM or PM, and the
+ * seed's times change on every run, so its width moved whatever sat beside
+ * it. Its contents are masked; this pins its width so the layout around it
+ * stays put.
+ */
+input[type='date'],
+input[type='time'],
+input[type='datetime-local'],
+input[type='month'],
+input[type='week'] {
+  width: 15rem !important;
+  min-width: 15rem !important;
+  max-width: 15rem !important;
+}
