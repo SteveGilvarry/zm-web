@@ -173,9 +173,12 @@ export default function MontagePage() {
                 <SavedLayoutsMenu
                   currentTree={tree}
                   statusPosition={statusPosition}
+                  ratioFor={ratios.ratioFor}
                   onLoad={(layout) => {
                     setTree(layout.tree);
                     if (layout.statusPosition) setStatusPosition(layout.statusPosition);
+                    // Legacy `selectLayout` sets each tile's Ratio from `monitorRatio`.
+                    if (layout.monitorRatio) ratios.setRatios(layout.monitorRatio);
                   }}
                 />
               </div>

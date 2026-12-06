@@ -118,6 +118,26 @@ describe('SavedLayoutsMenu — save', () => {
     promptSpy.mockRestore();
   });
 
+  it('saves each tile\'s Ratio as legacy monitorRatio', async () => {
+    const user = userEvent.setup();
+    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('Ratios');
+    let createBody: { positions?: string } | null = null;
+    server.use(
+      listResponse([]),
+      http.post('/api/v3/montage_layouts', async ({ request }) => {
+        createBody = (await request.json()) as { positions?: string };
+        return HttpResponse.json({ id: 98, name: 'Ratios', positions: '', user_id: 1 });
+      }),
+    );
+    const ratioFor = (id: number) => (id === 2 ? '1:1' : '16:9');
+    renderMenu({ currentTree: sampleTree, statusPosition: 'inside', ratioFor });
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(createBody).not.toBeNull());
+    expect(createBody!.positions).toBe(serialisePositions(sampleTree, 'inside', { 1: '16:9', 2: '1:1' }));
+    expect(JSON.parse(createBody!.positions!).monitorRatio).toEqual({ 1: '16:9', 2: '1:1' });
+    promptSpy.mockRestore();
+  });
+
   it('does nothing if the user cancels the name prompt', async () => {
     const user = userEvent.setup();
     const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue(null);

@@ -627,6 +627,48 @@ describe('MontagePage (modern) — ratio', () => {
     expect(useMontageStore.getState().montageRatio).toBe('1:1');
   });
 
+  it('a saved layout keeps each tile\'s ratio across Save and Load', async () => {
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.post('/api/v3/montage_layouts', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(
+          makeMontageLayout({ id: 7, name: String(body.name), positions: String(body.positions) }),
+          { status: 201 },
+        );
+      }),
+    );
+    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('Ratios');
+    const user = userEvent.setup();
+    renderRoute('/montage');
+    await findWall();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ratio for Driveway' }), '4:3');
+    await openLayout(user);
+    await user.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(body).toBeDefined());
+    expect(JSON.parse(String(body!.positions)).monitorRatio).toEqual({ 1: 'auto', 2: '4:3' });
+    promptSpy.mockRestore();
+  });
+
+  it('loading a saved layout applies its per-tile ratios', async () => {
+    db.montageLayouts = [makeMontageLayout({
+      id: 1,
+      name: 'Square drive',
+      positions: serialisePositions(split('row', [leaf(1), leaf(2)]), 'inside', { 1: '16:9', 2: '1:1' }),
+    })];
+    const user = userEvent.setup();
+    renderRoute('/montage');
+    await findWall();
+
+    await openLayout(user);
+    await user.selectOptions(screen.getByLabelText('Saved layouts'), 'Square drive');
+
+    await waitFor(() => expect(screen.getByTestId('montage-tile-2').style.aspectRatio).toBe('1 / 1'));
+    expect(screen.getByTestId('montage-tile-1').style.aspectRatio).toBe(`${16 / 9} / 1`);
+    expect(screen.getByRole('combobox', { name: 'Ratio for Driveway' })).toHaveValue('1:1');
+  });
+
   it('a tile\'s own ratio overrides the one for all', async () => {
     const user = userEvent.setup();
     useMontageStore.setState({ montageRatio: '1:1' });
