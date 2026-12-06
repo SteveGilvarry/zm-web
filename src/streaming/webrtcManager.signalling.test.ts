@@ -12,6 +12,7 @@ import { describe, expect, it, vi, beforeAll, beforeEach, afterEach, afterAll } 
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import { useAuthStore } from '@/stores/auth';
+import { ApiClientError } from '@/api/client';
 
 const { startLiveStream } = vi.hoisted(() => ({ startLiveStream: vi.fn() }));
 
@@ -380,7 +381,7 @@ describe('webrtcManager — server-reported problems', () => {
 
     const snap = webrtcManager.getSnapshot(MID);
     expect(snap.state).toBe('connecting');
-    expect(snap.error).toMatch(/monitor 7 has no source, retrying \(1\/5\)/);
+    expect(snap.error).toMatch(/monitor 7 has no source, retrying \(1\/2\)/);
     expect(transports.sockets).toHaveLength(0);
 
     // The scheduled retry does open a socket.
@@ -449,6 +450,102 @@ describe('webrtcManager — server-reported problems', () => {
 
     expect(startLiveStream).toHaveBeenCalledTimes(1);
     expect(webrtcManager.getSnapshot(MID).state).toBe('idle');
+  });
+});
+
+describe('webrtcManager — a /start that keeps failing', () => {
+  // Legacy MonitorStream gives each player two attempts, then moves on or
+  // shows its fatal error. Five backed-off attempts here (31 s) followed by
+  // five more on HLS kept the watch page on "Loading" for a minute.
+  it('settles in failed with the server message after three attempts', async () => {
+    startLiveStream.mockRejectedValue(new ApiClientError('Monitor 7 is not capturing', 500));
+    webrtcManager.acquire(MID);
+    await settle();
+    expect(startLiveStream).toHaveBeenCalledTimes(1);
+    expect(webrtcManager.getSnapshot(MID).state).toBe('connecting');
+
+    await vi.advanceTimersByTimeAsync(WEBRTC_TIMING.BASE_RECONNECT_DELAY_MS);
+    expect(startLiveStream).toHaveBeenCalledTimes(2);
+    expect(webrtcManager.getSnapshot(MID).error).toMatch(/\(2\/2\)/);
+    await vi.advanceTimersByTimeAsync(WEBRTC_TIMING.BASE_RECONNECT_DELAY_MS * 2);
+    expect(startLiveStream).toHaveBeenCalledTimes(3);
+
+    const snap = webrtcManager.getSnapshot(MID);
+    expect(snap.state).toBe('failed');
+    expect(snap.error).toBe('Monitor 7 is not capturing');
+    // No timer is left behind to try again on its own.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(startLiveStream).toHaveBeenCalledTimes(3);
+    expect(transports.sockets).toHaveLength(0);
+  });
+
+  it('never fails on 429: it waits and asks again', async () => {
+    startLiveStream.mockRejectedValue(new ApiClientError('Too Many Requests', 429, undefined, 1000));
+    webrtcManager.acquire(MID);
+    await settle();
+    for (let i = 0; i < 10; i++) {
+      await vi.advanceTimersByTimeAsync(WEBRTC_TIMING.BASE_RECONNECT_DELAY_MS);
+      expect(webrtcManager.getSnapshot(MID).state).toBe('connecting');
+    }
+    expect(startLiveStream.mock.calls.length).toBeGreaterThan(5);
+
+    startLiveStream.mockResolvedValue({ monitor_id: MID, status: 'started' });
+    await vi.advanceTimersByTimeAsync(WEBRTC_TIMING.BASE_RECONNECT_DELAY_MS);
+    expect(transports.sockets).toHaveLength(1);
+  });
+
+  it('a 429 between failures does not use up an attempt', async () => {
+    startLiveStream
+      .mockRejectedValueOnce(new ApiClientError('boom', 500))
+      .mockRejectedValueOnce(new ApiClientError('Too Many Requests', 429))
+      .mockRejectedValueOnce(new ApiClientError('boom', 500))
+      .mockResolvedValue({ monitor_id: MID, status: 'started' });
+    webrtcManager.acquire(MID);
+    await settle();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(startLiveStream).toHaveBeenCalledTimes(4);
+    expect(transports.sockets).toHaveLength(1);
+    expect(webrtcManager.getSnapshot(MID).state).not.toBe('failed');
+  });
+
+  it('a new consumer of a failed session starts it again', async () => {
+    startLiveStream.mockRejectedValue(new ApiClientError('boom', 500));
+    webrtcManager.acquire(MID);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(webrtcManager.getSnapshot(MID).state).toBe('failed');
+
+    startLiveStream.mockResolvedValue({ monitor_id: MID, status: 'started' });
+    webrtcManager.acquire(MID);
+    expect(webrtcManager.getSnapshot(MID).state).toBe('connecting');
+    await settle();
+    expect(transports.sockets).toHaveLength(1);
+  });
+
+  it('restart() retries a failed session with a fresh budget, and leaves a healthy one alone', async () => {
+    startLiveStream.mockRejectedValue(new ApiClientError('boom', 500));
+    webrtcManager.acquire(MID);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(startLiveStream).toHaveBeenCalledTimes(3);
+
+    webrtcManager.restart(MID);
+    await settle();
+    expect(startLiveStream).toHaveBeenCalledTimes(4);
+    expect(webrtcManager.getSnapshot(MID).state).toBe('connecting');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(startLiveStream).toHaveBeenCalledTimes(6);
+    expect(webrtcManager.getSnapshot(MID).state).toBe('failed');
+
+    startLiveStream.mockResolvedValue({ monitor_id: MID, status: 'started' });
+    webrtcManager.restart(MID);
+    await settle();
+    expect(transports.sockets).toHaveLength(1);
+    // Not failed: nothing to restart.
+    webrtcManager.restart(MID);
+    await settle();
+    expect(startLiveStream).toHaveBeenCalledTimes(7);
+    // No session at all: nothing happens.
+    webrtcManager.restart(MID + 500_000);
+    expect(webrtcManager.getSnapshot(MID + 500_000).state).toBe('idle');
   });
 });
 

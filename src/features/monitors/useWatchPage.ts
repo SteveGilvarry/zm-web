@@ -375,15 +375,20 @@ export function useWatchPage(monitorId: number): WatchPageState {
     }
   }, [monitor, activeStream, protocol, viewMode]);
 
-  // WebRTC exhausted its retries (no TURN, ICE never completes): move to
-  // HLS once, automatically. A manual protocol pick clears the flag.
+  // WebRTC gave up (its /start was refused three times, or ICE never
+  // completed): move to HLS once, automatically, the way legacy's
+  // MonitorStream moves to its next player. The failed WebRTC session is
+  // let go so it does not sit acquired under the HLS player. A manual
+  // protocol pick clears the flag.
   const webrtcFailed = webrtc.state === 'failed';
+  const releaseWebRtc = webrtc.pause;
   useEffect(() => {
     if (protocol !== 'webrtc' || !webrtcFailed || fellBackToHls) return;
     if (autoStarted.current !== 'webrtc') return;
+    releaseWebRtc();
     setFellBackToHls(true);
     setProtocol('hls');
-  }, [protocol, webrtcFailed, fellBackToHls]);
+  }, [protocol, webrtcFailed, fellBackToHls, releaseWebRtc]);
 
   // Fetch recent events for this monitor
   const { data: eventsData } = useQuery({
@@ -586,10 +591,33 @@ export function useWatchPage(monitorId: number): WatchPageState {
     }
   }, [docVisible, isActive, isPaused, activeStream, idle.prompted, queryClient]);
 
+  // Retry after a failure starts over from the operator's player, as
+  // legacy's Play clears every player's error count: if WebRTC had fallen
+  // back to HLS, WebRTC gets its chance again (and falls back again if it
+  // still fails). Otherwise the same player restarts after a short pause.
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Cancelled on unmount and when the monitor changes under the page, so a
+  // pending restart never starts the previous monitor.
+  useEffect(() => () => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+  }, [id]);
   const retry = () => {
+    setIsPaused(false);
     activeStream.stop();
-    // Small delay before restarting
-    setTimeout(() => activeStream.start(), 200);
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+    if (fellBackToHls) {
+      setFellBackToHls(false);
+      setProtocol('webrtc');
+      // The auto-start effect starts it on the next commit.
+      autoStarted.current = null;
+      return;
+    }
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      activeStream.start();
+    }, 200);
   };
 
   const refresh = () => {
