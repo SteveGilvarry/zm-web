@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLASSIC_TABS, encoderFitsCodec, estimatedRamUse } from './classicFields';
-import { visibleFields, visibleTabs, type FieldValue } from './fields';
+import { disabledSaveValues, visibleFields, visibleTabs, type FieldValue } from './fields';
 
 const allow = () => true;
 const labelsOf = (tabId: string, draft: Record<string, FieldValue>, stored: Record<string, FieldValue> = draft) => {
@@ -13,7 +13,9 @@ const labelsOf = (tabId: string, draft: Record<string, FieldValue>, stored: Reco
  * (captured `monitor_mid_2.html` from the 1.39.41 box), group headings
  * included. Encoder Template is missing because it shows only when the
  * encoder has templates (none are loaded here), Stream source because
- * neither Go2RTC nor RTSP2Web is on.
+ * neither Go2RTC nor RTSP2Web is on. monitor.js then hides, at load, Audio
+ * Threshold and Audio Alarm Score (Audio Detection is off) and Use RTSP
+ * Restream (RTSP Server is off), so those are left out too.
  */
 const LEGACY_FFMPEG: Record<string, string[]> = {
   general: ['Name', 'Notes', 'Device Class', 'Manufacturer', 'Model', 'Server', 'Source Type', 'Groups', 'Triggers'],
@@ -24,8 +26,7 @@ const LEGACY_FFMPEG: Record<string, string[]> = {
   ],
   analysis: [
     'Motion detection', 'Motion Detection', 'Analysis Image', 'Analysis FPS', 'Reference Image Blend %ge',
-    'Alarm Reference Image Blend %ge', 'Audio detection', 'Audio Detection', 'Audio Threshold', 'Current Level',
-    'Audio Alarm Score',
+    'Alarm Reference Image Blend %ge', 'Audio detection', 'Audio Detection', 'Current Level',
     'Other', 'Linked Monitors', 'Use Amcrest API',
   ],
   recording: [
@@ -35,7 +36,7 @@ const LEGACY_FFMPEG: Record<string, string[]> = {
   ],
   viewing: [
     'Show', 'RTSPServer', 'RTSP Stream Name', 'Go2RTC Live Stream', 'RTSP2Web Live Stream', 'Janus Live Stream',
-    'Use RTSP Restream', 'Default Player', 'Default Rate', 'Default Scale', 'Default Method For Event View',
+    'Default Player', 'Default Rate', 'Default Scale', 'Default Method For Event View',
   ],
   onvif: [
     'ONVIF URL', 'ONVIF Events Path', 'Username', 'Password', 'ONVIF Options', 'ONVIF Alarm Text',
@@ -59,7 +60,9 @@ const LEGACY_FFMPEG: Record<string, string[]> = {
 };
 
 // Monitor 2 on the box: Ffmpeg, no second path, VideoWriter passthrough, Janus off.
-const ffmpeg: Record<string, FieldValue> = { type: 'Ffmpeg', device_class: 'Camera', video_writer: 2, janus_enabled: 0, deleted: 0 };
+const ffmpeg: Record<string, FieldValue> = {
+  type: 'Ffmpeg', device_class: 'Camera', video_writer: 2, janus_enabled: 0, deleted: 0, analysing: 'Always', audio_detection: 0,
+};
 
 describe('classic catalogue follows monitor.php', () => {
   it('has the legacy tabs in the legacy order', () => {
@@ -127,7 +130,36 @@ describe('classic catalogue follows monitor.php', () => {
     expect(labelsOf('viewing', { ...ffmpeg, janus_enabled: 1 })).toEqual(expect.arrayContaining([
       'Janus Live Stream Audio', 'Janus Profile-ID Override', 'Janus RTSP Session Timeout Override',
     ]));
-    expect(labelsOf('viewing', { ...ffmpeg, restream: 1 })).toContain('User for RTSP Server Auth');
+    expect(labelsOf('viewing', { ...ffmpeg, rtsp_server: 1, janus_enabled: 1, restream: 1 })).toContain('User for RTSP Server Auth');
+  });
+
+  it('Motion Detection None hides the analysis rows and audio detection (monitor.js Analysing_onChange)', () => {
+    const none = labelsOf('analysis', { ...ffmpeg, analysing: 'None', audio_detection: 1 });
+    for (const label of [
+      'Analysis Image', 'Analysis FPS', 'Reference Image Blend %ge', 'Alarm Reference Image Blend %ge',
+      'Audio detection', 'Audio Detection', 'Audio Threshold', 'Audio Alarm Score',
+    ]) expect(none).not.toContain(label);
+    expect(none).toEqual(expect.arrayContaining(['Motion Detection', 'Current Level', 'Linked Monitors']));
+  });
+
+  it('Audio Threshold and Audio Alarm Score show once Audio Detection is ticked (monitor.js AudioDetection_onChange)', () => {
+    expect(labelsOf('analysis', ffmpeg)).not.toContain('Audio Threshold');
+    const on = labelsOf('analysis', { ...ffmpeg, audio_detection: 1 });
+    expect(on.slice(on.indexOf('Audio Detection'))).toEqual(
+      ['Audio Detection', 'Audio Threshold', 'Current Level', 'Audio Alarm Score', 'Other', 'Linked Monitors', 'Use Amcrest API'],
+    );
+    // Not Ffmpeg: legacy posts the box as a hidden input, which is never checked.
+    expect(labelsOf('analysis', { ...ffmpeg, type: 'Local', audio_detection: 1 })).not.toContain('Audio Threshold');
+  });
+
+  it('Use RTSP Restream needs RTSP Server and a streaming service on (monitor.js updateRestreamVisibility)', () => {
+    expect(labelsOf('viewing', { ...ffmpeg, rtsp_server: 1 })).not.toContain('Use RTSP Restream');
+    expect(labelsOf('viewing', { ...ffmpeg, go2rtc_enabled: 1 })).not.toContain('Use RTSP Restream');
+    for (const service of ['janus_enabled', 'go2rtc_enabled', 'rtsp2_web_enabled']) {
+      expect(labelsOf('viewing', { ...ffmpeg, rtsp_server: 1, [service]: 1 })).toContain('Use RTSP Restream');
+    }
+    // The auth user follows the restream row as well as its own box.
+    expect(labelsOf('viewing', { ...ffmpeg, restream: 1 })).not.toContain('User for RTSP Server Auth');
   });
 
   it('Undelete shows on a monitor stored as deleted, and stays while it is being undeleted', () => {
@@ -155,5 +187,14 @@ describe('estimatedRamUse (monitor.js update_estimated_ram_use)', () => {
     expect(estimatedRamUse({ ...base, max_image_buffer_count: 0 })).toEqual({ min: '63.28MB', max: null });
     expect(estimatedRamUse({ ...base, max_image_buffer_count: 121 })).toEqual({ min: '63.28MB', max: '1GB' });
     expect(estimatedRamUse({ ...base, width: null })).toBeNull();
+  });
+});
+
+describe('disabledSaveValues (a disabled box is not posted; actions/monitor.php fills it with 0)', () => {
+  it('writes the back channel as 0 on a monitor that is not a camera, whether or not the row shows', () => {
+    expect(disabledSaveValues(CLASSIC_TABS, { device_class: 'Speaker', go2rtc_enabled: 0, go2rtc_disable_back_channel: 1 }))
+      .toEqual({ go2rtc_disable_back_channel: 0 });
+    expect(disabledSaveValues(CLASSIC_TABS, { device_class: 'Speaker', go2rtc_disable_back_channel: 0 })).toEqual({});
+    expect(disabledSaveValues(CLASSIC_TABS, { device_class: 'Camera', go2rtc_disable_back_channel: 1 })).toEqual({});
   });
 });

@@ -10,7 +10,7 @@ import { usePerms } from '@/features/auth/usePerms';
 import type { Monitor } from '@/types';
 import {
   validateDraft, fieldErrorsFromDetails, tabForField, lockedKeys, visibleTabs, columnFields, playerOffered,
-  PLAYER_SERVER_KEYS,
+  PLAYER_SERVER_KEYS, disabledSaveValues,
   type TabDef, type FieldValue, type FieldErrors, type FieldContext,
 } from './fields';
 import { useGroupMembership } from './useGroupMembership';
@@ -241,7 +241,7 @@ export function useMonitorEditor({
     mutationFn: async () => {
       if (!monitor) throw new Error('save called without a monitor');
       const created = await resolveNewNames();
-      const body = { ...diff, ...created };
+      const body = { ...diff, ...created, ...disabledSaveValues(tabs, draft) };
       if (Object.keys(body).length > 0) await patchMonitor(monitor.id, toWire(body));
       if (groupsDirty && groupsDraft) {
         const want = new Set(groupsDraft);
@@ -273,7 +273,7 @@ export function useMonitorEditor({
     mutationFn: async () => {
       const body: Record<string, unknown> = { ...seed!.values };
       const named = await resolveNewNames();
-      for (const [k, v] of Object.entries(toWire({ ...draft, ...named }))) {
+      for (const [k, v] of Object.entries(toWire({ ...draft, ...named, ...disabledSaveValues(tabs, draft) }))) {
         if (!isUnsetSecret(k, v as FieldValue)) body[k] = v;
       }
       body.deleted = false;

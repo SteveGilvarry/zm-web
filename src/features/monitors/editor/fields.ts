@@ -50,6 +50,8 @@ export type FieldKind =
   | 'user-select'
   /** Legacy checkbox, 0/1. */
   | 'checkbox'
+  /** No input: the row is its label and `note` (legacy Show without audioMotion installed). */
+  | 'notice'
   /** Legacy radio group over `options`. */
   | 'radio'
   /** "Monitor is Deleted, Undelete?": shown on a deleted monitor; checking it writes `deleted: false`. */
@@ -148,6 +150,8 @@ export interface FieldDef {
   /**
    * The input is greyed out for the current draft and shows as cleared
    * (legacy greys the Go2RTC back channel box unless Device Class is Camera).
+   * Save writes it as 0: a disabled box is not posted, and legacy
+   * `actions/monitor.php` fills a missing checkbox with 0.
    */
   disabledIf?: (draft: Record<string, FieldValue>) => boolean;
   /** Option values greyed out for the current draft (legacy filters Encoder by Output Codec). */
@@ -1077,7 +1081,19 @@ export function lockedKeys(
   return new Set(columnFields(tabs).filter((f) => isFieldLocked(f, can)).map((f) => f.key));
 }
 
-/** Only the fields of `tab` that apply to the draft (groups whose every field is hidden are dropped too). */
+/**
+ * What Save writes for fields greyed out by `disabledIf`: 0, whatever the
+ * draft holds. Only keys whose draft value is not already 0 are returned.
+ */
+export function disabledSaveValues(tabs: TabDef[], draft: Record<string, FieldValue>): Record<string, FieldValue> {
+  const out: Record<string, FieldValue> = {};
+  for (const f of columnFields(tabs)) {
+    if (f.disabledIf?.(draft) && Number(draft[f.key]) !== 0) out[f.key] = 0;
+  }
+  return out;
+}
+
+/** Only the fields of `tab` that apply to the draft (groups whose every field is hidden, or whose own `visibleIf` fails, are dropped too). */
 export function visibleFields(
   tab: TabDef,
   draft: Record<string, FieldValue>,
@@ -1088,6 +1104,7 @@ export function visibleFields(
   for (let i = 0; i < tab.fields.length; i++) {
     const f = tab.fields[i];
     if (f.kind === 'group') {
+      if (f.visibleIf && !f.visibleIf(draft, stored, ctx)) continue;
       let hasVisible = false;
       for (let j = i + 1; j < tab.fields.length && tab.fields[j].kind !== 'group'; j++) {
         if (isFieldVisible(tab.fields[j], draft, stored, ctx)) { hasVisible = true; break; }

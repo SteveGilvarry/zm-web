@@ -158,6 +158,8 @@ export function FieldInput({
     return <AudioLevelMeter monitorId={monitorId} threshold={draft.audio_threshold} />;
   }
 
+  if (field.kind === 'notice') return null;
+
   if (field.kind === 'checkbox') {
     const disabled = field.disabledIf?.(draft) ?? false;
     return (

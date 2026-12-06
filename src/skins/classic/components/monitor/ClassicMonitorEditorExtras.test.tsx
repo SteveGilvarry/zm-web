@@ -92,6 +92,7 @@ describe('ClassicMonitorEditor — Viewing streaming rows', () => {
     renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
     await user.click(tab('Viewing'));
     expect(screen.getByText(/audioMotion-analyzer\.js/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Show' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Stream source' })).toBeNull();
     expect(optionValues('Default Player')).toEqual(['', 'zms']);
 
@@ -100,10 +101,9 @@ describe('ClassicMonitorEditor — Viewing streaming rows', () => {
     expect(optionValues('Default Player')).toEqual(['', 'zms', 'go2rtc', 'go2rtc_webrtc', 'go2rtc_mse', 'go2rtc_hls']);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Default Player' }), 'go2rtc_mse');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Stream source' }), 'CameraDirectSecondary');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'VideoAudioVisualization');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(patched()).toEqual({
-      go2rtc_enabled: 1, default_player: 'go2rtc_mse', stream_channel: 'CameraDirectSecondary', what_display: 'VideoAudioVisualization',
+      go2rtc_enabled: 1, default_player: 'go2rtc_mse', stream_channel: 'CameraDirectSecondary',
     }));
 
     await user.click(screen.getByRole('checkbox', { name: 'Go2RTC Live Stream' }));
@@ -180,6 +180,7 @@ describe('ClassicMonitorEditor — Current Level', () => {
     const meter = screen.getByRole('meter', { name: 'Current Level' });
     await waitFor(() => expect(meter).toHaveAttribute('aria-valuenow', '42'));
     expect(screen.queryByTestId('audio-threshold-mark')).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Audio Detection' }));
     await user.type(screen.getByRole('spinbutton', { name: 'Audio Threshold' }), '30');
     expect(screen.getByTestId('audio-threshold-mark')).toHaveStyle({ left: '30%' });
     await waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2), { timeout: 3500 });
