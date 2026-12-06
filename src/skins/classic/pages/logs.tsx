@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCanGoBack } from '@/features/nav/useCanGoBack';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import {
@@ -112,6 +113,7 @@ function useHiddenColumns(): [ClassicLogColumn[], (c: ClassicLogColumn) => void]
  */
 export default function ClassicLogsPage() {
   const { t } = useTranslation();
+  const canGoBack = useCanGoBack();
   const s = useLogsPage();
   const { can } = usePerms();
   const canEdit = can('system', 'Edit');
@@ -300,7 +302,7 @@ export default function ClassicLogsPage() {
               </>
             )}
           >
-            <ClassicButton onClick={() => window.history.back()} aria-label={t('Back')} title={t('Back')}>
+            <ClassicButton onClick={() => window.history.back()} disabled={!canGoBack} aria-label={t('Back')} title={t('Back')}>
               <ArrowLeft size={14} className="rtl:-scale-x-100" aria-hidden />
             </ClassicButton>
             <ClassicButton tone="primary" onClick={s.refetch} aria-label={t('Refresh')} title={t('Refresh')}>
