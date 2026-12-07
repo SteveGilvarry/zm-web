@@ -449,6 +449,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
                         max={duration || 100}
                         value={currentTime}
                         onChange={s.handleSeek}
+                        aria-label={t('Playback position')}
                         className="w-full h-1 bg-white/30 rounded-full appearance-none cursor-pointer
                           [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
                           [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
@@ -514,6 +515,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
                         {/* Volume */}
                         <button
                           onClick={s.handleToggleMute}
+                          aria-label={isMuted ? t('Unmute') : t('Mute')}
                           className="p-2 rounded text-white/70 hover:text-white transition-colors"
                         >
                           {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
@@ -532,6 +534,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
                         {/* Fullscreen */}
                         <button
                           onClick={s.handleToggleFullscreen}
+                          aria-label={t('Fullscreen')}
                           className="p-2 rounded text-white/70 hover:text-white transition-colors"
                         >
                           <Maximize2 size={18} />

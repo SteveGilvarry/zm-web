@@ -329,6 +329,10 @@ export default function MontageReviewPage() {
                 // overlap the row below. Max-content rows let the wall scroll.
                 className="flex-1 min-h-0 overflow-auto p-2 grid gap-2 content-start auto-rows-max"
                 data-testid="review-modern-grid"
+                // Focusable and named, so a keyboard can scroll the wall.
+                tabIndex={0}
+                role="group"
+                aria-label={t('Review grid')}
                 style={{
                   gridTemplateColumns: `repeat(${reviewGridColumns(selectedMonitors.length)}, minmax(0, 1fr))`,
                 }}

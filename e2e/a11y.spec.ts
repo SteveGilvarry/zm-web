@@ -28,7 +28,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BASELINE_FILE = path.join(HERE, 'a11y-baseline.json');
 const UPDATING = process.env.E2E_A11Y_UPDATE === '1';
 
-type Baseline = Record<string, string[]>;
+/**
+ * What may still fail, and why. An entry stays only with a `reason`, and
+ * only for classic: it reproduces ZoneMinder 1.39's colours, some of which
+ * miss WCAG contrast. Modern has no exceptions.
+ */
+type Baseline = Record<string, { rules: string[]; reason: string }>;
 
 function readBaseline(): Baseline {
   try {
@@ -41,7 +46,9 @@ function readBaseline(): Baseline {
 /** Update pass only, and only under `--workers=1` (read-modify-write). */
 function recordBaseline(key: string, rules: string[]) {
   const current = readBaseline();
-  if (rules.length) current[key] = rules;
+  // A new entry is written with an empty reason, which fails the suite
+  // until someone says why it may stay.
+  if (rules.length) current[key] = { rules, reason: current[key]?.reason ?? '' };
   else delete current[key];
   const sorted = Object.fromEntries(Object.entries(current).sort(([a], [b]) => a.localeCompare(b)));
   fs.writeFileSync(BASELINE_FILE, `${JSON.stringify(sorted, null, 2)}\n`);
@@ -75,12 +82,24 @@ async function audit(page: Page, key: string) {
     contentType: 'application/json',
   });
 
+  // E2E_A11Y_DUMP=<file>: every failing node with its colours, one JSON line
+  // per rule and page, for grouping a batch of findings by cause.
+  if (process.env.E2E_A11Y_DUMP) {
+    for (const v of blocking) {
+      const nodes = v.nodes.map((n) => ({
+        target: n.target.join(' '),
+        html: n.html.slice(0, 200),
+        data: n.any[0]?.data ?? n.all[0]?.data ?? n.none[0]?.data,
+      }));
+      fs.appendFileSync(process.env.E2E_A11Y_DUMP, `${JSON.stringify({ key, id: v.id, nodes })}\n`);
+    }
+  }
   if (UPDATING) {
     recordBaseline(key, found);
     return;
   }
 
-  const allowed = new Set(readBaseline()[key] ?? []);
+  const allowed = new Set(readBaseline()[key]?.rules ?? []);
   const regressions = blocking.filter((v) => !allowed.has(v.id));
   expect(
     regressions.map(
@@ -107,6 +126,16 @@ const AXE_PROJECT = 'chromium';
 // Nothing here writes to the stack, so its tests run side by side instead of
 // one after another on a single worker.
 test.describe.configure({ mode: 'parallel' });
+
+test.describe('Accessibility baseline', () => {
+  test('holds only classic entries, each with a reason', () => {
+    const problems = Object.entries(readBaseline()).flatMap(([key, entry]) => [
+      ...(key.startsWith('classic/') ? [] : [`${key}: only classic may keep an exception`]),
+      ...(entry.reason?.trim() ? [] : [`${key}: no reason given`]),
+    ]);
+    expect(problems).toEqual([]);
+  });
+});
 
 test.describe('Accessibility', () => {
   test.skip(seededOnly.condition, seededOnly.reason);

@@ -192,6 +192,16 @@ async function mount() {
 }
 
 describe('EventDetailPage — playback toolbar', () => {
+  it('names the seek bar, the mute button and the fullscreen button', async () => {
+    stubBase();
+    await mount();
+    await waitFor(() => expect(screen.getByText('Event 100')).toBeInTheDocument());
+
+    expect(screen.getByRole('slider', { name: 'Playback position' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^(Mute|Unmute)$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument();
+  });
+
   it('renders the replay mode selector with the four legacy modes', async () => {
     stubBase();
     await mount();

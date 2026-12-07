@@ -358,6 +358,20 @@ describe('ClassicEventsTable — fixed column set (legacy watch table)', () => {
 });
 
 describe('ClassicEventsTable — thumbnail placement', () => {
+  it('names the thumbnail link after its event, picture or not', () => {
+    render(
+      <ClassicEventsTable
+        events={[makeEvent({ id: 5 })]}
+        monitorLookup={noopMonitorLookup}
+        selectedIds={new Set()}
+        onToggleSelected={() => {}}
+        columns={['name']}
+        showThumbs
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Event 5' })).toHaveAttribute('data-params', JSON.stringify({ eventId: '5' }));
+  });
+
   it('puts the thumbnail first by default and last with thumbsAtEnd', () => {
     const headers = () =>
       within(screen.getAllByRole('rowgroup')[0]).getAllByRole('columnheader')
