@@ -36,6 +36,18 @@ export function watchCycleMonitors(candidates: Monitor[], all: Monitor[], curren
   return out;
 }
 
+/**
+ * Where the monitor on screen sits in the rotation, for a "2/5" counter.
+ * `index` is null for a monitor that is not part of it (not capturing,
+ * deleted or filtered out): `watchCycleMonitors` appends that one so the
+ * page can show it, and counting it gave "6/6" on a five-camera rotation.
+ */
+export function watchCyclePosition(candidates: Monitor[], currentId: number): { index: number | null; count: number } {
+  const rotation = candidates.filter((m) => m.capturing !== 'None' && !isDeleted(m));
+  const index = rotation.findIndex((m) => m.id === currentId);
+  return { index: index < 0 ? null : index, count: rotation.length };
+}
+
 export interface WatchCycleState extends CycleRotationState {
   /** Values for the period select, in legacy order. */
   periods: number[];

@@ -474,7 +474,8 @@ export function useWatchPage(monitorId: number): WatchPageState {
   };
 
   const alarm: WatchAlarmState = {
-    available: can('monitors', 'Edit') && !!monitor && monitor.capturing !== 'None',
+    // A WebSite monitor has no capture process to alarm.
+    available: can('monitors', 'Edit') && !!monitor && monitor.capturing !== 'None' && monitor.type !== 'WebSite',
     forced: alarmStatus.state != null
       ? alarmStatus.state === 'alarm' || alarmStatus.state === 'alert'
       : alarmForced,

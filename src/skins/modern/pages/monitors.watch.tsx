@@ -29,7 +29,7 @@ import {
   Image as ImageIcon,
   Search, ChevronLeft, Plus, Minus, Repeat, Layers, Filter, Download, ChevronDown,
 } from 'lucide-react';
-import { useWatchCycle, watchCycleMonitors } from '@/features/cycle/useWatchCycle';
+import { useWatchCycle, watchCycleMonitors, watchCyclePosition } from '@/features/cycle/useWatchCycle';
 import { useMonitorFilter } from '@/features/monitors/useMonitorFilter';
 import { MonitorFilterBar } from '@/features/monitors/MonitorFilterBar';
 import { useMonitorEvents } from '@/features/monitors/useMonitorEvents';
@@ -121,7 +121,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
   // filtered list. Capturing monitors only, plus the one on screen.
   const monitorFilter = useMonitorFilter(page.siblings);
   const cycleMonitors = watchCycleMonitors(monitorFilter.filtered, page.siblings, monitorId);
-  const siblingIndex = cycleMonitors.findIndex((m) => m.id === monitorId);
+  const cyclePosition = watchCyclePosition(monitorFilter.filtered, monitorId);
   const prevMonitorId = neighbourMonitorId(cycleMonitors, monitorId, -1);
   const nextMonitorId = neighbourMonitorId(cycleMonitors, monitorId, 1);
   // Legacy `#eventList`: the newest 20 events, only with `canView('Events')`
@@ -528,7 +528,9 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
   const controlsPanel = (
     <Panel title={t('Controls')} icon={<Settings size={16} />}>
       <div className="space-y-4">
-        {/* Stream Protocol Toggle */}
+        {/* Stream Protocol Toggle. A WebSite monitor is a page in a frame:
+            there is no stream to pick a transport for. */}
+        {!page.isWebSite && (
         <div>
           <label className="text-xs text-fg-dim mb-1.5 block">{t('Stream Protocol')}</label>
           {/* data-visual-mask: the player falls back from WebRTC to HLS on its own when a stream fails. */}
@@ -558,6 +560,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
               : t('Universal compatibility (~3-6s delay)')}
           </p>
         </div>
+        )}
 
         {/* Capturing */}
         <div>
@@ -803,7 +806,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
                 <ChevronLeft size={14} className="rtl:-scale-x-100" aria-hidden />
               </Link>
               <span className="text-xs font-mono tabular-nums text-fg-faint">
-                {siblingIndex + 1}/{cycleMonitors.length}
+                {cyclePosition.index === null ? '–' : cyclePosition.index + 1}/{cyclePosition.count}
               </span>
               <Link
                 to="/monitors/$monitorId"

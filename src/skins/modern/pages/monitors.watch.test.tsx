@@ -170,6 +170,29 @@ describe('modern Watch page', () => {
     expect(screen.queryByRole('button', { name: 'Force Alarm' })).toBeNull();
   });
 
+  it('leaves the stream controls off a WebSite monitor', async () => {
+    db.monitors = [makeMonitor({ id: 1, name: 'Status Page', type: 'WebSite' })];
+    renderRoute('/monitors/1');
+
+    await findWatch('Status Page');
+    // A page in a frame has no transport to pick and no capture to alarm.
+    expect(screen.queryByText('Stream Protocol')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Force Alarm' })).toBeNull();
+  });
+
+  it('counts the rotation without a monitor that is outside it', async () => {
+    db.monitors = [
+      makeMonitor({ id: 1, name: 'Front Door' }),
+      makeMonitor({ id: 2, name: 'Garage' }),
+      makeMonitor({ id: 3, name: 'Shed', capturing: 'None' }),
+    ];
+    renderRoute('/monitors/3');
+
+    await findWatch('Shed');
+    // Not "3/3": the rotation is the two capturing cameras.
+    expect(await screen.findByText('–/2')).toBeInTheDocument();
+  });
+
   /* ----- stage overlays ------------------------------------------------- */
 
   it('starts the active stream from the stage button', async () => {

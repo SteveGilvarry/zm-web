@@ -14,6 +14,10 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
+vi.mock('@/components/common/StreamCell', () => ({
+  StreamCell: () => <div data-testid="stream-cell" />,
+}));
+
 // Import AFTER the mock so MonitorThumbnail picks up the stubbed Link.
 const { MonitorThumbnail } = await import('./MonitorThumbnail');
 
@@ -89,5 +93,17 @@ describe('MonitorThumbnail — runtime status', () => {
     renderWithProviders(<MonitorThumbnail monitor={m} />);
     expect(screen.getByLabelText('Capturing').className).toContain('bg-fg-faint');
     expect(screen.queryByTestId('thumb-fps')).toBeNull();
+  });
+});
+
+describe('MonitorThumbnail — live cell', () => {
+  it('streams a camera when the wall is live', () => {
+    renderWithProviders(<MonitorThumbnail monitor={m} liveProtocol="hls" />);
+    expect(screen.getByTestId('stream-cell')).toBeInTheDocument();
+  });
+
+  it('does not ask for a stream from a WebSite monitor', () => {
+    renderWithProviders(<MonitorThumbnail monitor={{ ...m, type: 'WebSite' } as Monitor} liveProtocol="hls" />);
+    expect(screen.queryByTestId('stream-cell')).toBeNull();
   });
 });

@@ -15,7 +15,7 @@ vi.mock('@/features/config/useZmConfig', () => ({
   useZmConfig: (_name: string, fallback: unknown) => fallback,
 }));
 
-const { watchCyclePeriods, WATCH_CYCLE_PERIODS, useWatchCycle, watchCycleMonitors } = await import('./useWatchCycle');
+const { watchCyclePeriods, WATCH_CYCLE_PERIODS, useWatchCycle, watchCycleMonitors, watchCyclePosition } = await import('./useWatchCycle');
 
 /** The navigation the rotation asks for; `search` keeps `cycle=true`. */
 const goTo = (monitorId: string) => ({
@@ -196,5 +196,12 @@ describe('watchCycleMonitors', () => {
     act(() => { vi.advanceTimersByTime(1_000); });
     expect(navigate).not.toHaveBeenCalled();
     expect(result.current.current?.id).toBe(2);
+  });
+
+  it('counts the rotation without the appended monitor, so the counter never reads 6/6 of five', () => {
+    const all = [m(1), none(2), deleted(3), m(4)];
+    expect(watchCyclePosition(all, 4)).toEqual({ index: 1, count: 2 });
+    expect(watchCyclePosition(all, 2)).toEqual({ index: null, count: 2 });
+    expect(watchCyclePosition([m(1)], 4)).toEqual({ index: null, count: 1 });
   });
 });

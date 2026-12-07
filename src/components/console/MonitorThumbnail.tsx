@@ -76,7 +76,8 @@ export function MonitorThumbnail({
         className="relative bg-void"
         style={{ aspectRatio: `${effW} / ${effH}` }}
       >
-        {isEnabled && liveProtocol ? (
+        {/* A WebSite monitor is a page, not a camera: asking for its stream only fails. */}
+        {isEnabled && liveProtocol && monitor.type !== 'WebSite' ? (
           <>
             <div className="absolute inset-0">
               <StreamCell

@@ -295,6 +295,13 @@ describe('useWatchPage', () => {
     }
   });
 
+  it('offers no alarm control on a WebSite monitor, which has no capture process', async () => {
+    stubMonitor({ type: 'WebSite' });
+    const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.monitor).toBeDefined());
+    expect(result.current.alarm.available).toBe(false);
+  });
+
   it('does not probe the alarm endpoint for a monitor that is not capturing', async () => {
     stubMonitor({ capturing: 'None' });
     const { result } = renderHook(() => useWatchPage(7), { wrapper: makeWrapper() });
