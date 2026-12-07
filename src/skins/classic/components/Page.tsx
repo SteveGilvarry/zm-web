@@ -25,15 +25,21 @@ interface ClassicHeaderProps {
   onRefresh?: () => void;
   /** Controls at the inline end. */
   end?: ReactNode;
+  /**
+   * A control with a slot of its own between the title and `end`. With it the
+   * four parts are spread evenly, as legacy's monitor header is (back and
+   * refresh, title, Events, the end buttons).
+   */
+  middle?: ReactNode;
   children?: ReactNode;
 }
 
 /** Legacy `#header`: back + refresh squares, centred title, end cluster. */
-export function ClassicHeader({ title, backTo, backDisabled = false, onBack, onRefresh, end, children }: ClassicHeaderProps) {
+export function ClassicHeader({ title, backTo, backDisabled = false, onBack, onRefresh, end, middle, children }: ClassicHeaderProps) {
   const { t } = useTranslation();
   const square = 'inline-flex items-center justify-center w-9 h-8 rounded-sm border text-white transition-colors';
   return (
-    <div className="flex flex-wrap items-center gap-2 mb-3">
+    <div className={clsx('flex flex-wrap items-center gap-2 mb-3', middle && 'justify-between')} data-testid="classic-header">
       <div className="flex items-center gap-1">
         {backTo ? (
           <Link to={backTo} aria-label={t('Back')} title={t('Back')} className={clsx(square, 'bg-[#8a9299] border-[#7b838a] hover:bg-[#6f777e]')}>
@@ -50,10 +56,11 @@ export function ClassicHeader({ title, backTo, backDisabled = false, onBack, onR
           </button>
         )}
       </div>
-      {title && <h1 className="flex-1 text-center text-base font-bold text-zinc-900 min-w-0 truncate">{title}</h1>}
+      {title && <h1 className={clsx('text-center text-base font-bold text-zinc-900 min-w-0 truncate', !middle && 'flex-1')}>{title}</h1>}
+      {middle}
       {children}
       {/* Wraps, so a long row of buttons fits a phone. */}
-      {end && <div className="flex flex-wrap items-center justify-end gap-1 ms-auto min-w-0">{end}</div>}
+      {end && <div className={clsx('flex flex-wrap items-center justify-end gap-1 min-w-0', !middle && 'ms-auto')}>{end}</div>}
     </div>
   );
 }

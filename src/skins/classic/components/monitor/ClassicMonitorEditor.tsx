@@ -158,11 +158,10 @@ function ClassicMonitorEditorBody({
                 </ClassicIconButton>
               </>
             ) : undefined}
-          >
-            {/* Legacy #eventsBtn (monitor.php:490-503): this monitor's events,
-                for a saved monitor and Events view. A blue btn-normal in its
-                own slot between the title and the right-hand buttons. */}
-            {showEvents && monitor && (
+            // Legacy #eventsBtn (monitor.php:490-503): this monitor's events,
+            // for a saved monitor and Events view. A blue btn-normal in a
+            // slot of its own between the title and the right-hand buttons.
+            middle={showEvents && monitor && (
               <Link
                 to="/events"
                 search={{ monitor_id: monitor.id }}
@@ -173,6 +172,7 @@ function ClassicMonitorEditorBody({
                 <Calendar size={16} aria-hidden />
               </Link>
             )}
+          >
             {canEdit && ed.clonedFrom && (
               <div role="status" className="px-3 py-1.5 text-sm rounded-sm border border-[#bce8f1] bg-[#d9edf7] text-[#31708f]">
                 {t('Configuration cloned from Monitor: {{name}}', { name: ed.clonedFrom })}

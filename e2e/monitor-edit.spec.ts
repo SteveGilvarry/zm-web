@@ -141,6 +141,16 @@ test.describe('Monitor editor', () => {
 
     const link = editor.getByRole('link', { name: 'Events', exact: true });
     await expect(link).toHaveAttribute('href', `/events?monitor_id=${id}`);
+    // Legacy gives it a slot of its own: clear of the title on one side and
+    // of the ONVIF and Presets buttons on the other.
+    const box = async (l: ReturnType<typeof editor.locator>) => (await l.boundingBox())!;
+    const [title, events, onvif] = await Promise.all([
+      box(editor.getByRole('heading', { level: 1 })),
+      box(link),
+      box(editor.getByTestId('classic-header').getByRole('button', { name: 'ONVIF', exact: true })),
+    ]);
+    expect(events.x - (title.x + title.width)).toBeGreaterThan(100);
+    expect(onvif.x - (events.x + events.width)).toBeGreaterThan(100);
     // The events list for one monitor id asks GET /api/v3/events for that monitor.
     const listed = page.waitForRequest((r) => {
       const url = new URL(r.url());
