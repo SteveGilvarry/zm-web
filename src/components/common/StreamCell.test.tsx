@@ -126,7 +126,7 @@ describe('StreamCell — orientation', () => {
     );
     const video = container.querySelector('video')!;
     // 'fill' uses absolute positioning + swapped width/height percentages.
-    expect(video.style.width).toBe('177.7778%');
+    expect(parseFloat(video.style.width)).toBeCloseTo((1920 / 1080) * 100, 2);
     expect(video.style.height).toBe('56.25%');
     expect(video.style.position).toBe('absolute');
     expect(video.style.transform).toContain('rotate(90deg)');

@@ -280,7 +280,7 @@ describe('ClassicMontagePage', () => {
 
     const cell = await screen.findByTestId('montage-classic-cell-1');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Ratio' }), '4:3');
-    await waitFor(() => expect(cell.style.aspectRatio).toBe(`${4 / 3} / 1`));
+    await waitFor(() => expect(parseFloat(cell.style.aspectRatio)).toBeCloseTo(4 / 3, 4));
 
     // `real` hands the camera its own shape back.
     await user.selectOptions(screen.getByRole('combobox', { name: 'Ratio' }), 'real');

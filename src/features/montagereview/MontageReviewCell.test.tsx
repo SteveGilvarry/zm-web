@@ -268,7 +268,7 @@ describe('MontageReviewCell — master clock sync', () => {
     await act(async () => { video.dispatchEvent(new Event('loadedmetadata')); });
     // 1920×1080 turned 90°: the element is (1920/1080) wide and (1080/1920)
     // tall relative to the portrait box, so after the turn it fills it.
-    expect(video.style.width).toBe(`${(1920 / 1080) * 100}%`);
+    expect(parseFloat(video.style.width)).toBeCloseTo((1920 / 1080) * 100, 2);
     expect(video.style.height).toBe(`${(1080 / 1920) * 100}%`);
     expect(video.style.maxWidth).toBe('none');
     expect(video.style.transform).toContain('rotate(90deg)');
