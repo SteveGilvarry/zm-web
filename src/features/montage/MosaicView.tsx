@@ -370,6 +370,8 @@ function Cell({
         <div
           draggable
           onDragStart={handleDragStart}
+          // `img`: a bare div may not carry an accessible name.
+          role="img"
           aria-label={t('Drag tile')}
           title={t('Drag to reorder')}
           className={clsx(

@@ -13,7 +13,8 @@ import type { PagePropsMap } from '@/skins/types';
 
 const TEXT = 'space-y-3 text-sm leading-relaxed text-fg-muted';
 const HEADING = 'pt-2 text-xs font-medium text-fg';
-const LINK = 'text-accent hover:underline';
+// Underlined at rest: inside a paragraph, colour alone does not mark a link.
+const LINK = 'text-accent underline';
 const LIST = 'list-disc ps-5 space-y-0.5';
 
 /**

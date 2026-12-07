@@ -441,7 +441,7 @@ export default function ClassicMontageReviewPage() {
             </div>
           </RequirePerm>
           {/* Legacy `<p id="fps">` under the wall (`montagereview.php:477`). */}
-          <p id="fps" className="mt-1 text-sm" data-testid="review-fps">
+          <p id="fps" className="mt-1 text-sm" data-testid="review-fps" data-visual-mask>
             {clock.displayRate == null
               ? t('evaluating fps')
               : t('Display refresh rate is {{rate}} per second', { rate: clock.displayRate.toFixed(1) })}

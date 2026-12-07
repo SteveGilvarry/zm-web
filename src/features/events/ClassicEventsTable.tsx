@@ -185,7 +185,13 @@ export function ClassicEventsTable({
 
   const thumbCell = (e: ZmEvent) => (
     <ClassicTd center className="colThumbnail">
-      <Link to="/events/$eventId" params={{ eventId: String(e.id) }} search={detailSearch}>
+      <Link
+        to="/events/$eventId"
+        params={{ eventId: String(e.id) }}
+        search={detailSearch}
+        // Named here: the picture inside can be missing, which left the link empty.
+        aria-label={t('Event {{id}}', { id: e.id })}
+      >
         <EventThumbnail eventId={e.id} token={token} width={thumbWidth} animate={animateThumbs} />
       </Link>
     </ClassicTd>

@@ -1,116 +1,200 @@
 {
-  "classic/audit": [
-    "color-contrast"
-  ],
-  "classic/console": [
-    "color-contrast"
-  ],
-  "classic/cycle": [
-    "color-contrast"
-  ],
-  "classic/events.detail": [
-    "color-contrast"
-  ],
-  "classic/events.frame": [
-    "color-contrast"
-  ],
-  "classic/events.frames": [
-    "color-contrast"
-  ],
-  "classic/events.list": [
-    "color-contrast",
-    "link-name"
-  ],
-  "classic/events.stats": [
-    "color-contrast"
-  ],
-  "classic/filters": [
-    "color-contrast"
-  ],
-  "classic/groups": [
-    "color-contrast"
-  ],
-  "classic/logs": [
-    "color-contrast"
-  ],
-  "classic/monitors.list": [
-    "color-contrast"
-  ],
-  "classic/monitors.watch": [
-    "color-contrast",
-    "link-name"
-  ],
-  "classic/monitors.zones": [
-    "color-contrast"
-  ],
-  "classic/montage": [
-    "color-contrast"
-  ],
-  "classic/montagereview": [
-    "color-contrast"
-  ],
-  "classic/reports.detail": [
-    "color-contrast"
-  ],
-  "classic/reports.list": [
-    "color-contrast"
-  ],
-  "classic/settings.ai": [
-    "color-contrast"
-  ],
-  "classic/settings.apiTokens": [
-    "color-contrast"
-  ],
-  "classic/settings.cron": [
-    "color-contrast"
-  ],
-  "classic/settings.encoderTemplates": [
-    "color-contrast"
-  ],
-  "classic/settings.menu": [
-    "color-contrast"
-  ],
-  "classic/settings.options": [
-    "color-contrast"
-  ],
-  "classic/settings.privacy": [
-    "color-contrast"
-  ],
-  "classic/settings.ptzControls": [
-    "color-contrast"
-  ],
-  "classic/settings.roles": [
-    "color-contrast"
-  ],
-  "classic/settings.roles.edit": [
-    "color-contrast"
-  ],
-  "classic/settings.servers": [
-    "color-contrast"
-  ],
-  "classic/settings.state": [
-    "color-contrast"
-  ],
-  "classic/settings.storage": [
-    "color-contrast"
-  ],
-  "classic/settings.users": [
-    "color-contrast"
-  ],
-  "classic/timeline": [
-    "color-contrast"
-  ],
-  "modern/events.detail": [
-    "button-name",
-    "label"
-  ],
-  "modern/montage": [
-    "aria-prohibited-attr"
-  ],
-  "modern/montagereview": [
-    "scrollable-region-focusable"
-  ],
-  "modern/settings.privacy": [
-    "link-in-text-block"
-  ]
+  "classic/audit": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/console": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/cycle": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/events.detail": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/events.frame": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/events.frames": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/events.list": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/events.stats": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/filters": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/groups": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/logs": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/monitors.list": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/monitors.watch": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/monitors.zones": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/montage": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/montagereview": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/reports.detail": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/reports.list": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.ai": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.apiTokens": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.cron": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.encoderTemplates": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.menu": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.options": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.privacy": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.ptzControls": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.roles": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.roles.edit": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.servers": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.state": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.storage": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/settings.users": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/timeline": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  }
 }
