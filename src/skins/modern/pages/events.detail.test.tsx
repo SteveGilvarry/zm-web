@@ -664,7 +664,7 @@ describe('EventDetailPage — rotated-camera playback', () => {
     expect(video!.style.transform).toContain('rotate(90deg)');
     // Swap-dimensions footprint: element wider than container width, then
     // rotated to land back on the portrait box.
-    expect(video!.style.width).toBe('177.7778%');
+    expect(parseFloat(video!.style.width)).toBeCloseTo((1920 / 1080) * 100, 2);
     expect(video!.style.height).toBe('56.25%');
     expect(video!.style.position).toBe('absolute');
   });

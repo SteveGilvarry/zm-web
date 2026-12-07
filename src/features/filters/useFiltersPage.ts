@@ -403,7 +403,7 @@ export function useFiltersPage(): FiltersPageState {
    * first, and a notice is shown but does not stand in the way.
    */
   const guard = (go: () => void) => {
-    const { errors, confirms, notices } = validateDraft(draftQuery, draftColumns, t);
+    const { errors, confirms, notices } = validateDraft(draftQuery, draftColumns, (key, opts) => t(key, opts ?? {}));
     if (errors.length > 0) {
       toast.error(errors[0]);
       return;

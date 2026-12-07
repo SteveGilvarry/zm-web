@@ -326,7 +326,7 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
               <ClassicSelect
                 label={t('Cycle period')}
                 value={String(cycle.intervalS)}
-                options={cycle.periods.map((secs) => ({ value: String(secs), label: cyclePeriodLabel(t, secs) }))}
+                options={cycle.periods.map((secs) => ({ value: String(secs), label: cyclePeriodLabel((key, opts) => t(key, opts ?? {}), secs) }))}
                 onChange={(v) => cycle.setInterval(Number(v))}
               />
               <p className="text-sm tabular-nums my-2" data-testid="seconds-to-cycle">

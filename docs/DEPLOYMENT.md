@@ -24,7 +24,7 @@ supported path, and B/C exist for people who already run a web server.
 
 ## Option A: the container
 
-The image builds the app with Node 24 and serves it from `nginx:1.31-alpine`.
+The image builds the app with Node 26 and serves it from `nginx:1.31-alpine`.
 The entrypoint renders the nginx config and `/config.js` from environment
 variables on every start, so one image serves every install.
 

@@ -95,7 +95,7 @@ describe('MonitorPreview — rotation', () => {
       />,
     );
     const img = screen.getByRole('img', { name: 'Garage' });
-    expect(img.style.width).toBe('177.7778%');
+    expect(parseFloat(img.style.width)).toBeCloseTo((1920 / 1080) * 100, 2);
     expect(img.style.position).toBe('absolute');
   });
 

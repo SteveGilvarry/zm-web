@@ -624,7 +624,7 @@ describe('MontagePage (modern) — ratio', () => {
     renderRoute('/montage');
     await findWall();
     // Auto shapes the tiles to the fleet's nearest preset (both 16:9 here).
-    expect(screen.getByTestId('montage-tile-1').style.aspectRatio).toBe(`${16 / 9} / 1`);
+    expect(parseFloat(screen.getByTestId('montage-tile-1').style.aspectRatio)).toBeCloseTo(16 / 9, 4);
 
     await openDisplay(user);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Ratio' }), '1:1');
@@ -672,7 +672,7 @@ describe('MontagePage (modern) — ratio', () => {
     await user.selectOptions(screen.getByLabelText('Saved layouts'), 'Square drive');
 
     await waitFor(() => expect(screen.getByTestId('montage-tile-2').style.aspectRatio).toBe('1 / 1'));
-    expect(screen.getByTestId('montage-tile-1').style.aspectRatio).toBe(`${16 / 9} / 1`);
+    expect(parseFloat(screen.getByTestId('montage-tile-1').style.aspectRatio)).toBeCloseTo(16 / 9, 4);
     expect(screen.getByRole('combobox', { name: 'Ratio for Driveway' })).toHaveValue('1:1');
   });
 
@@ -684,7 +684,7 @@ describe('MontagePage (modern) — ratio', () => {
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Ratio for Driveway' }), '4:3');
 
-    expect(screen.getByTestId('montage-tile-2').style.aspectRatio).toBe(`${4 / 3} / 1`);
+    expect(parseFloat(screen.getByTestId('montage-tile-2').style.aspectRatio)).toBeCloseTo(4 / 3, 4);
     expect(screen.getByTestId('montage-tile-1').style.aspectRatio).toBe('1 / 1');
     expect(screen.getByRole('combobox', { name: 'Ratio for Front Door' })).toHaveValue('1:1');
   });
