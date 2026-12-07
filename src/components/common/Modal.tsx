@@ -10,6 +10,8 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
+  /** `wide` is for a dialog that holds a table. */
+  size?: 'default' | 'wide';
 }
 
 const FOCUSABLE =
@@ -26,7 +28,7 @@ const FOCUSABLE =
  * sits against that element instead of the viewport. Skin tokens live on
  * <html>, so the portal keeps them.
  */
-export function Modal({ isOpen, onClose, title, children }: ModalProps) {
+export function Modal({ isOpen, onClose, title, children, size = 'default' }: ModalProps) {
   const { t } = useTranslation();
   const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -100,7 +102,8 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
         aria-labelledby={titleId}
         tabIndex={-1}
         className={clsx(
-          'w-full max-w-lg outline-none',
+          'w-full outline-none',
+          size === 'wide' ? 'max-w-3xl' : 'max-w-lg',
           'bg-surface border border-border rounded',
           'shadow-elevated',
         )}

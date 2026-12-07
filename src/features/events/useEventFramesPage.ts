@@ -84,10 +84,11 @@ export interface EventFramesPageState {
  * `ZM_WEB_EVENTS_PER_PAGE` row the events list uses.
  *
  * Rows come newest first by Frame Id, legacy's default order; Frame Id is
- * the one sort that spans pages (see `fetchFramesPage`). Searching, the other
- * sorts, the column chooser and the export are client side over the fetched
- * rows, because `/frames` accepts only `event_id`/`page`/`page_size`; with
- * the page size set to All that is the whole event.
+ * the one sort the server can page (see `fetchFramesPage`). `/frames` accepts
+ * only `event_id`/`page`/`page_size`, so a search or a sort on another column
+ * loads every frame of the event and pages the result here, which keeps both
+ * across the whole event as legacy has them. The column chooser and the
+ * export work on the rows shown.
  */
 export function useEventFramesPage(eventId: number): EventFramesPageState {
   const { isAuthenticated, accessToken } = useAuthStore();
@@ -133,26 +134,43 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
   // table names no order) and sorts Frame Id at the server; other columns
   // sort the rows on screen.
   const order = sort === 'frame_id' && dir === 'asc' ? 'asc' : 'desc';
+  // Legacy searches and sorts every frame of the event at the server.
+  // `/frames` can do neither, so a search or a sort on any other column
+  // loads the whole event and pages it here; plain paging and the Frame Id
+  // sort still fetch one page at a time.
+  const wholeEvent = showAll || query.trim() !== '' || (sort !== null && sort !== 'frame_id');
   const framesQuery = useQuery({
-    queryKey: ['frames', eventId, showAll ? 'all' : page, pageSize, order],
-    queryFn: () => fetchFramesPage(eventId, showAll ? 1 : page, pageSize, order),
+    queryKey: ['frames', eventId, wholeEvent ? 'all' : page, wholeEvent ? 0 : pageSize, order],
+    queryFn: () => fetchFramesPage(eventId, wholeEvent ? 1 : page, wholeEvent ? FRAMES_ALL_PAGE_SIZE : pageSize, order),
     enabled: isAuthenticated,
+    // Keep the page on screen while the whole event loads behind a search.
+    placeholderData: (prev) => prev,
   });
 
   const fetched = useMemo(() => framesQuery.data?.items ?? [], [framesQuery.data]);
-  const total = framesQuery.data?.total ?? 0;
-  const totalPages = showAll
-    ? 1
-    : Math.max(1, framesQuery.data?.last_page ?? Math.ceil(total / Math.max(pageSize, 1)));
 
   const visibleColumns = useMemo(
     () => FRAMES_COLUMNS.map((c) => c.key).filter((k) => !hiddenColumns.includes(k)),
     [hiddenColumns],
   );
 
-  const frames = useMemo(
+  const matched = useMemo(
     () => sortFrames(filterFrames(fetched, query, visibleColumns), sort, dir),
     [fetched, query, visibleColumns, sort, dir],
+  );
+  // With the whole event in hand the pages are cut here, from the rows that
+  // match, so the count and the pager follow the search as legacy's do.
+  const pagedHere = wholeEvent && !showAll && !framesQuery.isPlaceholderData;
+  const total = pagedHere ? matched.length : framesQuery.data?.total ?? 0;
+  const totalPages = showAll
+    ? 1
+    : Math.max(1, pagedHere
+      ? Math.ceil(total / Math.max(pageSize, 1))
+      : framesQuery.data?.last_page ?? Math.ceil(total / Math.max(pageSize, 1)));
+  const shownPage = Math.min(page, totalPages);
+  const frames = useMemo(
+    () => (pagedHere ? matched.slice((shownPage - 1) * pageSize, shownPage * pageSize) : matched),
+    [matched, pagedHere, shownPage, pageSize],
   );
   const maxScore = frames.reduce((m, f) => Math.max(m, f.score), 0);
   // Both skins' tables print Time Stamp through this formatter; the export
@@ -168,7 +186,7 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
     event: eventQuery.data,
     frames,
     total,
-    page,
+    page: shownPage,
     pageSize,
     totalPages,
     pageSizeOptions: FRAMES_PAGE_SIZE_OPTIONS,
@@ -182,7 +200,11 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
     maxScore,
 
     query,
-    setQuery,
+    // A new search starts from its first page, as legacy's table does.
+    setQuery: (q) => {
+      setQuery(q);
+      if (page > 1) setSearch({ page: undefined });
+    },
     sort,
     dir,
     toggleSort: (key) => {

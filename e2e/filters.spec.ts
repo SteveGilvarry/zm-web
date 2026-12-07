@@ -241,6 +241,12 @@ test.describe('Filters — Export Matches', () => {
       const listed = (await modal.locator('tbody tr td:first-child').allTextContents()).map((t) => Number(t.replace('*', '')));
       expect(listed.length).toBeGreaterThan(0);
       for (const id of listed) expect(motion, `event ${id} is not a Motion event`).toContain(id);
+      // The last column fits: the table does not scroll sideways to reach it.
+      const fits = await modal.locator('table').evaluate((table) => {
+        const box = table.parentElement!;
+        return box.scrollWidth <= box.clientWidth;
+      });
+      expect(fits, 'the events table is wider than its box, so Disk Space is cut off').toBe(true);
       await page.getByRole('dialog').getByRole('button', { name: /^close$/i }).last().click();
       await expect(modal).toHaveCount(0);
     });

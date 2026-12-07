@@ -82,7 +82,7 @@ function ExportForm({
   const diskTotal = rows.reduce((sum, e) => sum + (e.disk_space ?? 0), 0);
 
   return (
-    <Modal isOpen onClose={onClose} title={t('Export Options')}>
+    <Modal isOpen onClose={onClose} title={t('Export Options')} size="wide">
       <div className="space-y-3 text-sm text-fg" data-testid="export-modal">
         <p>{t('Export the following {{count}} events:', { count: cap.ids.length })}</p>
         {matched > cap.ids.length && (

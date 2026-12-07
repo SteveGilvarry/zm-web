@@ -211,6 +211,38 @@ describe('useEventFramesPage — client-side table controls', () => {
     expect(result.current.frames).toHaveLength(0);
   });
 
+  it('searches and sorts across the whole event, not just the page on screen', async () => {
+    // 60 frames, 25 to a page: frame 5 is on page 3 of the newest-first list.
+    stub([frame(1), frame(2), frame(3), frame(4), frame(5, { type: 'Alarm', score: 91 })], undefined, 60);
+    const { result } = renderHook(() => useEventFramesPage(42), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.frames).toHaveLength(25));
+    expect(result.current.frames[0].frame_id).toBe(60);
+
+    act(() => result.current.setQuery('alarm'));
+    await waitFor(() => expect(result.current.frames.map((f) => f.frame_id)).toEqual([5]));
+    expect(result.current.total).toBe(1);
+    expect(result.current.totalPages).toBe(1);
+
+    act(() => result.current.setQuery(''));
+    act(() => result.current.toggleSort('score'));
+    act(() => result.current.toggleSort('score'));
+    // Highest score first: the alarm frame leads, and the pager still counts 60.
+    await waitFor(() => expect(result.current.frames[0].frame_id).toBe(5));
+    expect(result.current.frames).toHaveLength(25);
+    expect(result.current.total).toBe(60);
+    expect(result.current.totalPages).toBe(3);
+  });
+
+  it('goes back to the first page when a search starts on a later one', async () => {
+    mockSearch = { page: 3 };
+    stub(undefined, undefined, 60);
+    const { result } = renderHook(() => useEventFramesPage(42), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.frames).toHaveLength(10));
+
+    act(() => result.current.setQuery('alarm'));
+    expect(applyNavigate({ page: 3 })).toEqual({});
+  });
+
   it('starts with Event Id hidden and restores the defaults on reset', async () => {
     stub();
     const { result } = renderHook(() => useEventFramesPage(42), { wrapper: wrapper() });
