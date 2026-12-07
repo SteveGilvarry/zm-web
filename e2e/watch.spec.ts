@@ -411,7 +411,9 @@ test.describe('Watch', () => {
       r.method() === 'POST' && new URL(r.url()).pathname === `/api/v3/ptz/monitors/${dome}/move/stop`);
     await pad.getByRole('button', { name: 'Stop moving' }).click();
     await stop;
-    expect(commands).toEqual([`/api/v3/ptz/monitors/${dome}/move/stop`]);
+    // Polled: the request is seen leaving before the route handler above
+    // has recorded it, and Firefox lost that race once.
+    await expect.poll(() => commands).toEqual([`/api/v3/ptz/monitors/${dome}/move/stop`]);
 
     // The power buttons sit under legacy's "Control" heading.
     await expect(panel.getByRole('group', { name: 'Control' }).getByRole('button', { name: 'Wake' })).toBeVisible();
