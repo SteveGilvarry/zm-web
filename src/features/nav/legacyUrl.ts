@@ -95,7 +95,7 @@ export function mapLegacyUrl(pathname: string, searchString: string): LegacyTarg
         ? { to: `/monitors/${mid}`, search: { edit: true } }
         : { to: '/monitors', search: { new: true } };
     case 'zones':
-      return mid != null ? { to: `/monitors/${mid}/zones`, search: {} } : { to: '/monitors', search: {} };
+      return mid != null ? { to: `/monitors/${mid}/zones`, search: {} } : { to: '/zones', search: {} };
     case 'zone': {
       if (mid == null) return { to: '/monitors', search: {} };
       // `zid=0` is legacy's Add New Zone.
