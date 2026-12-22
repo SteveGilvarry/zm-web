@@ -15,7 +15,7 @@ export interface Zone {
   name: string;
   type: ZoneType | string;
   units: 'Pixels' | 'Percent' | string;
-  /** Space-separated "x,y" pairs — the polygon's vertex list, in pixels. */
+  /** Space-separated "x,y" pairs: percent of the frame when any value has a decimal point, else pixels. */
   coords: string;
   num_coords: number;
   /** Smallest object that should alarm, as `x1,y1 x2,y2` in percent of the frame. */
@@ -25,7 +25,7 @@ export interface Zone {
    * required, so they are typed as such — a zm-api older than the
    * zone-detail work (zm-api#22) omits them and this typing would lie.
    * Create/UpdateZoneRequest accept all of them (see `ZoneSettingsPayload`). */
-  /** ZoneMinder's stored `Zones.Area` — square pixels, recomputed on save. */
+  /** `Zones.Area`: the polygon's area in the unit of `coords`, so square pixels or percent × percent. */
   area: number;
   check_method: string;
   min_pixel_threshold?: number | null;
@@ -151,6 +151,16 @@ export async function listZonePresets(): Promise<PaginatedResponse<ZonePreset>> 
   return apiGet<PaginatedResponse<ZonePreset>>('/zone-presets', {
     page: 1, page_size: 100,
   });
+}
+
+export type CreateZonePresetPayload = Omit<ZonePreset, 'id'>;
+
+export async function createZonePreset(payload: CreateZonePresetPayload): Promise<ZonePreset> {
+  return apiPost<CreateZonePresetPayload, ZonePreset>('/zone-presets', payload);
+}
+
+export async function deleteZonePreset(id: number): Promise<void> {
+  return apiDelete(`/zone-presets/${id}`);
 }
 
 /* ------------------------------------------------------------------------ */
