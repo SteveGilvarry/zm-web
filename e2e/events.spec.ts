@@ -369,8 +369,14 @@ test.describe('Events list', () => {
       await page.getByTestId(`event-thumb-${id}`).hover();
       const popup = page.getByTestId(`event-thumb-popup-${id}`);
       await expect(popup).toBeVisible();
-      const box = (await popup.locator('img').boundingBox())!;
-      expect(box.width).toBeGreaterThan(page.viewportSize()!.width * 0.4);
+      // The last event is from a camera mounted on its side, which modern turns
+      // upright: whichever way round, the still fills its frame and no more.
+      const still = popup.locator('img');
+      const box = (await still.boundingBox())!;
+      const frame = (await still.locator('..').boundingBox())!;
+      expect(Math.max(box.width, box.height)).toBeGreaterThan(page.viewportSize()!.height * 0.6);
+      expect(Math.abs(box.width - frame.width)).toBeLessThan(2);
+      expect(Math.abs(box.height - frame.height)).toBeLessThan(2);
       await page.mouse.move(0, 0);
       await expect(popup).toHaveCount(0);
     });

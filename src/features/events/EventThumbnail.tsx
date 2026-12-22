@@ -95,10 +95,14 @@ function EventPopup({ eventId, token, stillSrc, stillSize, stillStyle, startTime
   startTime?: string | null;
 }) {
   const { formatDateTime } = useDateTimeFormat();
-  const [media, setMedia] = useState(stillSize);
+  // A camera mounted on its side: the still is turned a quarter, so the frame
+  // takes its sides the other way round and the still fills it once turned.
+  const turned = /rotate\((90|270)deg\)/.test(String(stillStyle?.transform ?? ''));
+  const [media, setMedia] = useState(turned ? { width: stillSize.height, height: stillSize.width } : stillSize);
   const [failed, setFailed] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const startMs = startTime ? Date.parse(startTime) : NaN;
+  const frame = popupSize(media);
 
   return createPortal(
     <div
@@ -106,8 +110,18 @@ function EventPopup({ eventId, token, stillSrc, stillSize, stillStyle, startTime
       data-testid={`event-thumb-popup-${eventId}`}
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 pointer-events-none"
     >
-      <div className="relative overflow-hidden rounded bg-black shadow-2xl" style={popupSize(media)}>
-        <img src={stillSrc} alt="" className="absolute inset-0 w-full h-full object-contain" style={stillStyle} />
+      <div className="relative overflow-hidden rounded bg-black shadow-2xl" style={frame}>
+        <img
+          src={stillSrc}
+          alt=""
+          className="absolute max-w-none object-contain"
+          style={turned
+            ? {
+              ...stillStyle, width: frame.height, height: frame.width,
+              left: (frame.width - frame.height) / 2, top: (frame.height - frame.width) / 2,
+            }
+            : { ...stillStyle, ...frame, left: 0, top: 0 }}
+        />
         {!failed && (
           <video
             src={getEventStreamUrl(eventId, token ?? undefined)}

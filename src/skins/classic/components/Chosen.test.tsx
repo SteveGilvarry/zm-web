@@ -4,7 +4,7 @@
  * caller owns the selection — so every expectation is on `onChange`.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { ClassicChosen } from './Chosen';
@@ -233,6 +233,14 @@ describe('ClassicChosen single mode', () => {
     expect(screen.getByRole('listbox')).toBeInTheDocument();
     await userEvent.keyboard('{Enter}');
     expect(single).toHaveBeenCalledWith('9003');
+  });
+
+  it('hears the keyboard after a click that moves no focus, as in Safari', async () => {
+    mountSingle(null, {}, [{ value: '', label: 'Choose' }, { value: '3', label: 'Recent motion' }]);
+    fireEvent.click(trigger());
+    expect(trigger()).toHaveFocus();
+    await userEvent.keyboard('Rec{Enter}');
+    expect(single).toHaveBeenCalledWith('3');
   });
 
   it('searches by substring above ten options and picks with Enter', async () => {

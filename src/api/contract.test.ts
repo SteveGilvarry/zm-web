@@ -412,6 +412,7 @@ const CALLS: Record<string, Record<string, Call>> = {
   tags: {
     listTags: { args: [] },
     createTag: { args: ['t'] },
+    renameTag: { args: [1, 't'] },
     deleteTag: { args: [1] },
     getTagDetail: { args: [1] },
     attachTag: { args: [1, 2] },

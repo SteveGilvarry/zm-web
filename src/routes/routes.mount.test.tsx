@@ -49,6 +49,7 @@ const ROUTES: Array<{ id: string; path: string; heading: RegExp; anonymous?: tru
   { id: '/logs/', path: '/logs', heading: /^Log$/ },
   { id: '/monitors/', path: '/monitors', heading: /^Monitors$/ },
   { id: '/monitors/$monitorId', path: '/monitors/1', heading: /^Front Door$/ },
+  { id: '/monitors/edit', path: '/monitors/edit', heading: /^Edit monitors$/ },
   { id: '/monitors/$monitorId_/zones', path: '/monitors/1/zones', heading: /^Zones$/ },
   { id: '/montage/', path: '/montage', heading: /^Montage$/ },
   { id: '/montagereview/', path: '/montagereview', heading: /^Montage Review$/ },

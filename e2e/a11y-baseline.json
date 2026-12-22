@@ -23,6 +23,12 @@
     ],
     "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
   },
+  "classic/events.export": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
   "classic/events.frame": {
     "rules": [
       "color-contrast"
@@ -47,6 +53,12 @@
     ],
     "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
   },
+  "classic/events.tags": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
   "classic/filters": {
     "rules": [
       "color-contrast"
@@ -60,6 +72,12 @@
     "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
   },
   "classic/logs": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/monitors.edit": {
     "rules": [
       "color-contrast"
     ],
@@ -192,6 +210,12 @@
     "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
   },
   "classic/timeline": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
+  "classic/zones.all": {
     "rules": [
       "color-contrast"
     ],

@@ -34,20 +34,23 @@ export function ColumnMenu<K extends string>({
     const onDoc = (e: MouseEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
     };
+    // On the document: Safari leaves focus on the page when a button or a
+    // checkbox is clicked, so a handler on this element would not hear it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
     document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   return (
-    <div
-      ref={wrapRef}
-      className="relative inline-flex"
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !open) return;
-        setOpen(false);
-        triggerRef.current?.focus();
-      }}
-    >
+    <div ref={wrapRef} className="relative inline-flex">
       <button
         ref={triggerRef}
         type="button"

@@ -40,6 +40,19 @@ describe('EventThumbnail', () => {
     vi.unstubAllGlobals();
   });
 
+  it('gives a still turned a quarter a frame on its side', () => {
+    vi.stubGlobal('innerWidth', 1000);
+    vi.stubGlobal('innerHeight', 800);
+    renderWithProviders(<EventThumbnail eventId={7} width={48} animate style={{ transform: 'rotate(90deg)' }} />);
+    hover(7);
+    const still = screen.getByTestId('event-thumb-popup-7').querySelector('img')!;
+    // 16:9 turned is 9:16, held to 70% of the window's height.
+    expect(still.parentElement).toHaveStyle({ width: '315px', height: '560px' });
+    // Unturned, the still has the frame's sides swapped and shares its centre.
+    expect(still).toHaveStyle({ width: '560px', height: '315px', left: '-122.5px', top: '122.5px' });
+    vi.unstubAllGlobals();
+  });
+
   it('runs a clock from the event start under the video', () => {
     renderWithProviders(<EventThumbnail eventId={12} width={48} animate startTime={new Date(2026, 7, 21, 14, 10, 0).toISOString()} />);
     hover(12);
