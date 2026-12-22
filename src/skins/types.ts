@@ -29,6 +29,7 @@ export type PageKey =
   | 'login'
   | 'console'
   | 'monitors.list'
+  | 'monitors.edit'
   | 'monitors.watch'
   | 'monitors.zones'
   | 'montage'
@@ -66,6 +67,8 @@ export interface PagePropsMap {
   login: Record<never, never>;
   console: Record<never, never>;
   'monitors.list': Record<never, never>;
+  /** Several monitors edited at once (legacy `views/monitors.php`). */
+  'monitors.edit': { monitorIds: number[] };
   'monitors.watch': { monitorId: number };
   'monitors.zones': { monitorId: number };
   montage: Record<never, never>;

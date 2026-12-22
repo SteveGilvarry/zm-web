@@ -706,6 +706,25 @@ describe('Monitors list — table', () => {
     expect(screen.queryByRole('toolbar', { name: 'Selected monitors' })).not.toBeInTheDocument();
   });
 
+  it('Edit opens the editor for one checked row', async () => {
+    const user = userEvent.setup();
+    const { router } = await renderList();
+    await user.click(within(await tile(1)).getByRole('checkbox', { name: 'Select Front Door' }));
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selected monitors' })).getByRole('button', { name: 'Edit' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/monitors/1'));
+    expect(router.state.location.search).toEqual({ edit: true });
+  });
+
+  it('Edit opens the multi-monitor page for several checked rows', async () => {
+    const user = userEvent.setup();
+    const { router } = await renderList();
+    await user.click(within(await tile(1)).getByRole('checkbox', { name: 'Select Front Door' }));
+    await user.click(within(await tile(3)).getByRole('checkbox', { name: 'Select Attic' }));
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selected monitors' })).getByRole('button', { name: 'Edit' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/monitors/edit'));
+    expect(router.state.location.search).toEqual({ ids: '1,3' });
+  });
+
   it('Select narrows the list to the checked rows through the Monitor filter', async () => {
     const user = userEvent.setup();
     await renderList();

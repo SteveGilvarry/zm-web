@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { getAllMonitors, getMonitor, getLiveSessions } from '@/api/monitors';
 import { deleteMonitor } from '@/api/monitors-crud';
@@ -18,6 +19,7 @@ import { moveId, useSaveMonitorOrder } from '@/features/console/monitorOrder';
 import { useExportMonitors } from '@/features/console/exportMonitors';
 import { listEventSummaries, type EventSummary } from '@/api/eventSummaries';
 import { useMonitorStatuses, summarizeRuntime, type MonitorRuntime, type RuntimeTotals } from './useMonitorStatuses';
+import { monitorIdsParam } from './monitorIds';
 import { useMonitorFilter } from './useMonitorFilter';
 import { useRouteSearch, searchFlag } from './useRouteSearch';
 import { cloneSeed, newMonitorSeed } from './editor/newMonitor';
@@ -120,6 +122,8 @@ export interface MonitorsListPageState {
   toggleSelected: (id: number) => void;
   toggleAllOnPage: () => void;
   clearSelection: () => void;
+  /** Legacy Edit: one checked row opens its editor, several the multi-monitor page. */
+  editChecked: () => void;
   /** Legacy Select: the Monitor filter takes the checked rows. */
   selectChecked: () => void;
 
@@ -163,6 +167,7 @@ export function useMonitorsListPage(): MonitorsListPageState {
   const { can } = usePerms();
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const search = useRouteSearch();
   const table = useMonitorsTableStore();
   const setMonitorIds = useMonitorFilterStore((s) => s.setMonitorIds);
@@ -305,8 +310,14 @@ export function useMonitorsListPage(): MonitorsListPageState {
       return next;
     });
   const clearSelection = () => setSelectedIds(new Set());
+  const checkedIds = () => matching.filter((m) => selectedIds.has(m.id)).map((m) => m.id);
+  const editChecked = () => {
+    const ids = checkedIds();
+    if (ids.length === 1) void navigate({ to: '/monitors/$monitorId', params: { monitorId: String(ids[0]) }, search: { edit: true } });
+    else if (ids.length > 1) void navigate({ to: '/monitors/edit', search: { ids: monitorIdsParam(ids) } });
+  };
   const selectChecked = () => {
-    const ids = matching.filter((m) => selectedIds.has(m.id)).map((m) => m.id);
+    const ids = checkedIds();
     if (ids.length === 0) return;
     setMonitorIds(ids);
     table.setPage(1);
@@ -385,6 +396,7 @@ export function useMonitorsListPage(): MonitorsListPageState {
     toggleSelected,
     toggleAllOnPage,
     clearSelection,
+    editChecked,
     selectChecked,
     sortMode,
     toggleSortMode,

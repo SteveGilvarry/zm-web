@@ -265,6 +265,36 @@ test.describe('Monitors table', () => {
       await row(page, skin, SEED.monitors.frontDoor).getByRole('link', { name, exact: true }).click();
       await expectPath(page, `/monitors/${SEED.monitors.frontDoor}`);
     });
+
+    // Console T6: several ticked rows open the multi-monitor page. The
+    // PATCHes are answered here, one of them refused, so the seed stays as is.
+    test(`${skin}: Edit with two monitors ticked sets both, and names the one that failed @flow:monitors.bulk-edit @skin:${skin} @route:monitors.edit`, async ({
+      loggedInPage: page,
+    }) => {
+      const { frontDoor, driveway, names } = SEED.monitors;
+      const patched: Array<{ path: string; body: unknown }> = [];
+      await page.route((url) => /^\/api\/v3\/monitors\/\d+$/.test(url.pathname), async (route) => {
+        const request = route.request();
+        if (request.method() !== 'PATCH') return route.fallback();
+        const path = new URL(request.url()).pathname;
+        patched.push({ path, body: request.postDataJSON() });
+        if (path.endsWith(`/${driveway}`)) await route.fulfill({ status: 422, json: { message: 'refused by the test' } });
+        else await route.fulfill({ json: { id: frontDoor } });
+      });
+      await gotoSkin(page, '/monitors', skin);
+      for (const id of [frontDoor, driveway]) await row(page, skin, id).getByRole('checkbox').check();
+      const verbs = skin === 'modern' ? page.getByRole('toolbar', { name: 'Selected monitors' }) : page;
+      await verbs.getByRole('button', { name: 'Edit', exact: true }).click();
+      await expectPath(page, '/monitors/edit', { ids: `${frontDoor},${driveway}` });
+
+      await page.getByRole('combobox', { name: 'Importance' }).selectOption('Not');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+      const alert = page.getByRole('alert').filter({ hasText: 'These monitors were not updated' });
+      await expect(alert).toContainText(names[driveway]);
+      await expect(alert).not.toContainText(names[frontDoor]);
+      expect(patched).toEqual([frontDoor, driveway].map((id) => ({ path: `/api/v3/monitors/${id}`, body: { importance: 'Not' } })));
+    });
   }
 
   // Console T4 and monitor row 144 in classic (#79, #102): Clone needs

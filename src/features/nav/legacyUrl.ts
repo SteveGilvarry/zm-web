@@ -10,6 +10,8 @@
  * URL is not a legacy one.
  */
 
+import { monitorIdsParam, parseMonitorIds } from '@/features/monitors/monitorIds';
+
 export type SearchValue = string | number | boolean;
 
 export interface LegacyTarget {
@@ -94,6 +96,11 @@ export function mapLegacyUrl(pathname: string, searchString: string): LegacyTarg
       return mid != null
         ? { to: `/monitors/${mid}`, search: { edit: true } }
         : { to: '/monitors', search: { new: true } };
+    case 'monitors': {
+      const mids = parseMonitorIds([...params].filter(([k]) => /^mids\[\d*\]$/.test(k)).map(([, v]) => v));
+      const ids = monitorIdsParam(mids);
+      return ids === undefined ? { to: '/monitors', search: {} } : { to: '/monitors/edit', search: { ids } };
+    }
     case 'zones':
       return mid != null ? { to: `/monitors/${mid}/zones`, search: {} } : { to: '/monitors', search: {} };
     case 'zone': {

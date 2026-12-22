@@ -12,6 +12,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/components/common/toastStore';
 import { usePerms } from '@/features/auth/usePerms';
 import { useZmConfig } from '@/features/config/useZmConfig';
+import { monitorIdsParam } from '@/features/monitors/monitorIds';
 import { useMonitorFilterRow, type MonitorFilterRowState } from '@/features/monitors/useMonitorFilterRow';
 import { useRouteSearch, searchFlag } from '@/features/monitors/useRouteSearch';
 import { summarizeRuntime, type RuntimeTotals } from '@/features/monitors/useMonitorStatuses';
@@ -280,8 +281,11 @@ export function useClassicConsolePage(): ClassicConsolePageState {
 
   const cloneSelected = () => { const m = firstSelected(); if (m) cloneMutation.mutate(m); };
   const editSelected = () => {
-    const m = firstSelected();
-    if (m) void navigate({ to: '/monitors/$monitorId', params: { monitorId: String(m.id) }, search: { edit: true } });
+    // console.js `editMonitor`: one row opens its editor, several the
+    // multi-monitor page.
+    const ids = allRows.filter((r) => selectedIds.has(r.monitor.id)).map((r) => r.monitor.id);
+    if (ids.length === 1) void navigate({ to: '/monitors/$monitorId', params: { monitorId: String(ids[0]) }, search: { edit: true } });
+    else if (ids.length > 1) void navigate({ to: '/monitors/edit', search: { ids: monitorIdsParam(ids) } });
   };
   const deleteSelected = () => {
     const ids = allRows.filter((r) => selectedIds.has(r.monitor.id)).map((r) => r.monitor.id);

@@ -121,10 +121,12 @@ describe('useClassicConsolePage', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { result } = renderHook(() => useClassicConsolePage(), { wrapper: wrapper() });
     act(() => result.current.toggleSelected(3));
-    act(() => result.current.toggleSelected(1));
     act(() => result.current.editSelected());
-    // "first selected" follows the table order (sequence asc → 3 before 1).
-    expect(navigate).toHaveBeenCalledWith({ to: '/monitors/$monitorId', params: { monitorId: '3' }, search: { edit: true } });
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/monitors/$monitorId', params: { monitorId: '3' }, search: { edit: true } });
+    act(() => result.current.toggleSelected(1));
+    // Several rows open the multi-monitor page, in table order (sequence asc → 3 before 1).
+    act(() => result.current.editSelected());
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/monitors/edit', search: { ids: '3,1' } });
     act(() => result.current.deleteSelected());
     await waitFor(() => expect(deleted.sort()).toEqual(['1', '3']));
     await waitFor(() => expect(result.current.selectedIds.size).toBe(0));
