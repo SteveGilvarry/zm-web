@@ -44,6 +44,7 @@ describe('legacy URLs', () => {
     ['/index.php?view=watch&mid=1', '/monitors/1'],
     ['/index.php?view=monitor&mid=2', '/monitors/2', { edit: true }],
     ['/index.php?view=zones&mid=1', '/monitors/1/zones'],
+    ['/index.php?view=zones', '/zones'],
     ['/index.php?view=event&eid=101', '/events/101'],
     ['/index.php?view=console', '/'],
     ['/index.php?view=options&tab=users', '/settings/users'],

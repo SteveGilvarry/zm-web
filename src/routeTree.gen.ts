@@ -37,6 +37,7 @@ import { Route as SettingsStateRouteImport } from './routes/settings/state'
 import { Route as SettingsStorageRouteImport } from './routes/settings/storage'
 import { Route as SettingsUsersRouteImport } from './routes/settings/users'
 import { Route as TimelineIndexRouteImport } from './routes/timeline/index'
+import { Route as ZonesIndexRouteImport } from './routes/zones/index'
 import { Route as EventsEventIdFramesRouteImport } from './routes/events/$eventId_.frames'
 import { Route as EventsEventIdStatsRouteImport } from './routes/events/$eventId_.stats'
 import { Route as MonitorsMonitorIdZonesRouteImport } from './routes/monitors/$monitorId_.zones'
@@ -187,6 +188,11 @@ const TimelineIndexRoute = TimelineIndexRouteImport.update({
   path: '/timeline/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ZonesIndexRoute = ZonesIndexRouteImport.update({
+  id: '/zones/',
+  path: '/zones/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EventsEventIdFramesRoute = EventsEventIdFramesRouteImport.update({
   id: '/events/$eventId_/frames',
   path: '/events/$eventId/frames',
@@ -258,6 +264,7 @@ export interface FileRoutesByFullPath {
   '/reports/': typeof ReportsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/timeline/': typeof TimelineIndexRoute
+  '/zones/': typeof ZonesIndexRoute
   '/events/$eventId/frames': typeof EventsEventIdFramesRoute
   '/events/$eventId/stats': typeof EventsEventIdStatsRoute
   '/monitors/$monitorId/zones': typeof MonitorsMonitorIdZonesRoute
@@ -296,6 +303,7 @@ export interface FileRoutesByTo {
   '/reports': typeof ReportsIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/timeline': typeof TimelineIndexRoute
+  '/zones': typeof ZonesIndexRoute
   '/events/$eventId/frames': typeof EventsEventIdFramesRoute
   '/events/$eventId/stats': typeof EventsEventIdStatsRoute
   '/monitors/$monitorId/zones': typeof MonitorsMonitorIdZonesRoute
@@ -335,6 +343,7 @@ export interface FileRoutesById {
   '/reports/': typeof ReportsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/timeline/': typeof TimelineIndexRoute
+  '/zones/': typeof ZonesIndexRoute
   '/events/$eventId_/frames': typeof EventsEventIdFramesRoute
   '/events/$eventId_/stats': typeof EventsEventIdStatsRoute
   '/monitors/$monitorId_/zones': typeof MonitorsMonitorIdZonesRoute
@@ -375,6 +384,7 @@ export interface FileRouteTypes {
     | '/reports/'
     | '/settings/'
     | '/timeline/'
+    | '/zones/'
     | '/events/$eventId/frames'
     | '/events/$eventId/stats'
     | '/monitors/$monitorId/zones'
@@ -413,6 +423,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/timeline'
+    | '/zones'
     | '/events/$eventId/frames'
     | '/events/$eventId/stats'
     | '/monitors/$monitorId/zones'
@@ -451,6 +462,7 @@ export interface FileRouteTypes {
     | '/reports/'
     | '/settings/'
     | '/timeline/'
+    | '/zones/'
     | '/events/$eventId_/frames'
     | '/events/$eventId_/stats'
     | '/monitors/$monitorId_/zones'
@@ -490,6 +502,7 @@ export interface RootRouteChildren {
   ReportsIndexRoute: typeof ReportsIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   TimelineIndexRoute: typeof TimelineIndexRoute
+  ZonesIndexRoute: typeof ZonesIndexRoute
   EventsEventIdFramesRoute: typeof EventsEventIdFramesRoute
   EventsEventIdStatsRoute: typeof EventsEventIdStatsRoute
   MonitorsMonitorIdZonesRoute: typeof MonitorsMonitorIdZonesRoute
@@ -698,6 +711,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TimelineIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/zones/': {
+      id: '/zones/'
+      path: '/zones'
+      fullPath: '/zones/'
+      preLoaderRoute: typeof ZonesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/events/$eventId_/frames': {
       id: '/events/$eventId_/frames'
       path: '/events/$eventId/frames'
@@ -786,6 +806,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReportsIndexRoute: ReportsIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   TimelineIndexRoute: TimelineIndexRoute,
+  ZonesIndexRoute: ZonesIndexRoute,
   EventsEventIdFramesRoute: EventsEventIdFramesRoute,
   EventsEventIdStatsRoute: EventsEventIdStatsRoute,
   MonitorsMonitorIdZonesRoute: MonitorsMonitorIdZonesRoute,

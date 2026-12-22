@@ -154,6 +154,9 @@ export const FLOWS: Flow[] = [
   // Groups and zones.
   { id: 'groups.create-delete', page: 'groups', skins: BOTH, rows: ['monitor:193', 'monitor:197'] },
   { id: 'zones.save', page: 'monitors.zones', skins: BOTH, rows: ['monitor:162', 'monitor:163'] },
+  { id: 'zones.undo', page: 'monitors.zones', skins: BOTH, rows: ['monitor:208', 'monitor:209'] },
+  { id: 'zones.presets', page: 'monitors.zones', skins: BOTH, rows: ['monitor:211'] },
+  { id: 'zones.all-open-zone', page: 'zones.all', skins: BOTH, rows: ['console:C16', 'console:FT4'] },
 
   // Logs.
   { id: 'logs.classic-back', page: 'logs', skins: ['classic'], rows: ['options:L3'] },

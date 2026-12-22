@@ -29,6 +29,7 @@ export const ROUTES: readonly RouteEntry[] = [
   { key: 'monitors.list', path: '/monitors', auth: true },
   { key: 'monitors.watch', path: `/monitors/${SEED.monitors.frontDoor}`, auth: true },
   { key: 'monitors.zones', path: `/monitors/${SEED.monitors.frontDoor}/zones`, auth: true },
+  { key: 'zones.all', path: '/zones', auth: true },
   { key: 'montage', path: '/montage', auth: true },
   { key: 'montagereview', path: '/montagereview', auth: true },
   { key: 'cycle', path: '/cycle', auth: true },

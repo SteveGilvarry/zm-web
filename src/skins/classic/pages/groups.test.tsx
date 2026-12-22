@@ -114,6 +114,31 @@ describe('ClassicGroupsPage', () => {
     expect(within(rows[2]).getByText('Driveway')).toBeInTheDocument();
   });
 
+  it('lists a parent\'s own monitors and those of the groups below it, once each', async () => {
+    stub({
+      groupMonitors: [
+        { id: 100, group_id: 1, monitor_id: 1 },
+        { id: 101, group_id: 2, monitor_id: 1 },
+        { id: 102, group_id: 2, monitor_id: 2 },
+      ],
+    });
+    await mount();
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
+    await waitFor(() => expect(rows[0]).toHaveTextContent('Front Door, Driveway'));
+    expect(within(rows[0]).getByText('Front Door, Driveway')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Front Door, Driveway')).toBeInTheDocument();
+  });
+
+  it('puts New then Delete at the end of the line above the table, each with its icon', async () => {
+    stub();
+    await mount();
+    await screen.findByRole('table');
+    const bar = screen.getByTestId('groups-buttons');
+    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['New', 'Delete']);
+    expect(bar.querySelectorAll('button svg')).toHaveLength(2);
+    expect(bar).toHaveClass('justify-end');
+  });
+
   it('shows the empty state when there are no groups', async () => {
     stub({ groups: [], groupMonitors: [] });
     await mount();

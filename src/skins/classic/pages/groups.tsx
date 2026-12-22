@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
+import { PlusCircle, Trash2 } from 'lucide-react';
 
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
@@ -12,8 +13,8 @@ import { ClassicGroupModal } from '../components/ClassicGroupModal';
 
 /**
  * Groups — classic skin. Legacy `?view=groups`: Mark / Name / Monitors,
- * the name reading "Id Name" and indented by depth, New and Delete in the
- * toolbar, and membership edited in the modal's `MonitorIds[]` multi-select
+ * the name reading "Id Name" and indented by depth, New and Delete with
+ * their icons at the end of the line above it, and membership edited in the modal's `MonitorIds[]` multi-select
  * rather than a side panel. Without Groups edit, New and Delete stay on the
  * toolbar greyed, as legacy renders them.
  */
@@ -31,9 +32,14 @@ export default function ClassicGroupsPage() {
     <AppShell title={t('Groups')}>
       <main className="flex-1 p-4 overflow-auto bg-zinc-50">
         <div className="max-w-screen-2xl mx-auto space-y-4">
-          <div className="flex items-center gap-2">
-            <ClassicButton tone="primary" onClick={s.openCreate} disabled={!canEdit}>{t('New')}</ClassicButton>
+          {/* `#contentButtons { float: right }`, an icon and a label each. */}
+          <div className="flex items-center justify-end gap-2" data-testid="groups-buttons">
+            <ClassicButton tone="primary" onClick={s.openCreate} disabled={!canEdit}>
+              <PlusCircle size={16} aria-hidden />
+              {t('New')}
+            </ClassicButton>
             <ClassicButton tone="danger" onClick={s.deleteMarked} disabled={!canEdit || s.marked.size === 0}>
+              <Trash2 size={16} aria-hidden />
               {t('Delete')}
             </ClassicButton>
           </div>

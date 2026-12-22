@@ -11,6 +11,7 @@ export const ALL_PAGE_KEYS: readonly PageKey[] = [
   'monitors.list',
   'monitors.watch',
   'monitors.zones',
+  'zones.all',
   'montage',
   'montagereview',
   'cycle',

@@ -5,6 +5,7 @@ import { stageVideoStyle } from '@/features/monitors/orientation';
 import { useRefreshingSnapshot } from '@/hooks/useRefreshingSnapshot';
 import { useWebRtcStream } from '@/hooks/useWebRtcStream';
 import { useHlsStream } from '@/hooks/useHlsStream';
+import { useViewingFps } from '@/features/monitors/useViewingFps';
 import type { ZonePlayerResolved } from './useZonePlayer';
 
 interface ZoneLiveViewProps {
@@ -21,6 +22,10 @@ interface ZoneLiveViewProps {
    * applied — a ROTATE_90 camera's JPEG is portrait — so they are drawn as is.
    */
   orientation?: string | null;
+  /** False freezes the stills: a picture nobody can see asks for nothing. */
+  active?: boolean;
+  /** Legacy's viewing fps, counted from the video; null for stills. */
+  onViewingFps?: (fps: number | null) => void;
 }
 
 /**
@@ -49,7 +54,7 @@ function mediaLayout(frame: { width: number; height: number }, orientation: stri
  * The picture behind the zone polygon: the chosen player, or a still the
  * operator loaded to measure against. Fills its (aspect-ratio) parent.
  */
-export function ZoneLiveView({ monitorId, player, stillUrl, frame, orientation }: ZoneLiveViewProps) {
+export function ZoneLiveView({ monitorId, player, stillUrl, frame, orientation, active = true, onViewingFps }: ZoneLiveViewProps) {
   const { t } = useTranslation();
   const layout = mediaLayout(frame, orientation);
   // A loaded still is whatever the operator chose, shown as it is.
@@ -63,20 +68,21 @@ export function ZoneLiveView({ monitorId, player, stillUrl, frame, orientation }
       />
     );
   }
-  if (player === 'stills') return <ZoneSnapshot monitorId={monitorId} frame={frame} orientation={orientation} layout={layout} />;
-  return <ZoneVideo monitorId={monitorId} protocol={player} layout={layout} />;
+  if (player === 'stills') return <ZoneSnapshot monitorId={monitorId} frame={frame} orientation={orientation} layout={layout} active={active} />;
+  return <ZoneVideo monitorId={monitorId} protocol={player} layout={layout} onViewingFps={onViewingFps} />;
 }
 
 type MediaLayout = ReturnType<typeof mediaLayout>;
 
-function ZoneSnapshot({ monitorId, frame, orientation, layout }: {
+function ZoneSnapshot({ monitorId, frame, orientation, layout, active }: {
   monitorId: number;
   frame: { width: number; height: number };
   orientation?: string | null;
   layout: MediaLayout;
+  active: boolean;
 }) {
   const { t } = useTranslation();
-  const url = useRefreshingSnapshot(monitorId, true);
+  const url = useRefreshingSnapshot(monitorId, active);
   // Oriented by ZoneMinder already, so drawn as it is — unless the image
   // that arrives is the raw sensor frame (older zm-api), which still needs
   // the turn the stream gets. Decided from the loaded image's own shape.
@@ -104,7 +110,12 @@ function ZoneSnapshot({ monitorId, frame, orientation, layout }: {
  * is started, and leaving (or switching) releases it without tearing down a
  * stream another view shares.
  */
-function ZoneVideo({ monitorId, protocol, layout }: { monitorId: number; protocol: 'webrtc' | 'hls'; layout: MediaLayout }) {
+function ZoneVideo({ monitorId, protocol, layout, onViewingFps }: {
+  monitorId: number;
+  protocol: 'webrtc' | 'hls';
+  layout: MediaLayout;
+  onViewingFps?: (fps: number | null) => void;
+}) {
   const webrtc = useWebRtcStream(monitorId);
   const hls = useHlsStream(monitorId);
   const active = protocol === 'webrtc' ? webrtc : hls;
@@ -119,6 +130,12 @@ function ZoneVideo({ monitorId, protocol, layout }: { monitorId: number; protoco
     start();
     return () => pause();
   }, [start, pause, pauseIdle]);
+
+  const fps = useViewingFps(videoRef, active.state === 'connected');
+  useEffect(() => {
+    onViewingFps?.(fps);
+    return () => onViewingFps?.(null);
+  }, [fps, onViewingFps]);
 
   return (
     <video

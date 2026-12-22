@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coordsArePercent, coordsToPixels, polygonArea, zoneArea, zoneColour, zoneOutOfBounds, zonePixelPoints, zoneReportedArea } from './zoneArea';
+import { coordsArePercent, coordsToPixels, polygonArea, zoneArea, zoneColour, zoneOutOfBounds, zonePixelPoints } from './zoneArea';
 
 const frame = { width: 100, height: 50 };
 
@@ -9,24 +9,6 @@ describe('polygonArea', () => {
     expect(polygonArea(sq)).toBe(100);
     expect(polygonArea([...sq].reverse())).toBe(100);
     expect(polygonArea(sq.slice(0, 2))).toBe(0);
-  });
-});
-
-describe('zoneReportedArea — legacy "Area (px/%)" for a saved zone', () => {
-  it('prints ZoneMinder\'s stored Area and its share of the frame', () => {
-    expect(zoneReportedArea({ area: 5000 }, frame)).toEqual({ px: 5000, pct: 100 });
-    expect(zoneReportedArea({ area: 2500 }, frame)).toEqual({ px: 2500, pct: 50 });
-  });
-
-  it('never divides by a frame that has not loaded yet', () => {
-    expect(zoneReportedArea({ area: 5000 }, { width: 0, height: 0 })).toEqual({ px: 5000, pct: 0 });
-  });
-
-  it('trusts the backend even when the polygon disagrees', () => {
-    // Live data: two zones with identical coords report different areas,
-    // because Zones.Area is whatever ZoneMinder last wrote — that is exactly
-    // the number legacy prints, so we print it too instead of recounting.
-    expect(zoneReportedArea({ area: 9926 }, frame).px).toBe(9926);
   });
 });
 
@@ -75,6 +57,17 @@ describe('coordsArePercent / coordsToPixels — the two ways ZoneMinder stores a
   it('treats decimals above 100 as pixels, as legacy\'s PHP does', () => {
     // Monitor 2's "All" zone on the dev box.
     expect(coordsArePercent('0.00,0.00 56.17,0.00 56.17,177.64 0.00,177.64')).toBe(false);
+  });
+
+  it('measures and flags that zone the way legacy prints it: clamped to the frame', () => {
+    // Monitor 2 is 1280×720 turned to 720×1280; legacy prints 517662 / 56.17
+    // with the clamped-points warning.
+    const zone = { units: 'Percent', coords: '0.00,0.00 56.17,0.00 56.17,177.64 0.00,177.64' };
+    const portrait = { width: 720, height: 1280 };
+    const area = zoneArea(zone, portrait);
+    expect(area.px).toBe(517662);
+    expect(area.pct.toFixed(2)).toBe('56.17');
+    expect(zoneOutOfBounds(zone, portrait)).toBe(true);
   });
 
   it('never flags a percent zone as outside the frame', () => {

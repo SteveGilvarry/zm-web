@@ -63,7 +63,9 @@ export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionCh
           }
           otherZones={zones.filter((z) => draft?.id !== z.id)}
           draft={draft}
-          onDraftPointsChange={(points) => { if (draft) editor.setDraft({ ...draft, points }); }}
+          onDraftPointsChange={editor.setPoints}
+          selectedPoint={editor.selectedPoint}
+          onSelectPoint={editor.selectPoint}
           measure={tool}
         />
         <ZoneStreamControls tool={tool} player={player} hasDraft={!!draft} />
@@ -292,20 +294,49 @@ function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeT
         </select>
       </Field>
       <div className="text-xs text-fg-dim italic px-1">{zoneTypeHint(draft.type, t)}</div>
-      {editor.presets.length > 0 && (
-        <Field label={t('Preset')}>
-          <select
-            aria-label={t('Preset')}
-            value=""
-            disabled={!detects}
-            onChange={(e) => { if (e.target.value) editor.applyPreset(Number(e.target.value)); }}
-            className={clsx('flex-1', fieldClasses('sm'), 'disabled:opacity-40')}
+      <Field label={t('Preset')}>
+        <select
+          aria-label={t('Preset')}
+          value={editor.preset?.id ?? ''}
+          disabled={!detects}
+          onChange={(e) => editor.choosePreset(e.target.value ? Number(e.target.value) : null)}
+          className={clsx('flex-1 min-w-0', fieldClasses('sm'), 'disabled:opacity-40')}
+        >
+          <option value="">{t('Choose Preset')}</option>
+          {editor.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </Field>
+      <div className="flex justify-end gap-1">
+        <button
+          type="button"
+          onClick={editor.applyPreset}
+          disabled={!detects || !editor.preset}
+          title={t('Apply selected preset values to the zone')}
+          className={buttonClasses('ghost', 'sm')}
+        >
+          {t('Apply preset')}
+        </button>
+        <button
+          type="button"
+          onClick={editor.savePreset}
+          disabled={!detects || editor.presetBusy}
+          title={t('Save current zone detection settings as a preset')}
+          className={buttonClasses('ghost', 'sm')}
+        >
+          {t('Save as preset')}
+        </button>
+        {editor.canDeletePreset && (
+          <button
+            type="button"
+            onClick={editor.removePreset}
+            disabled={editor.presetBusy}
+            title={t('Delete selected user preset')}
+            className={clsx(buttonClasses('ghost', 'sm'), 'text-danger')}
           >
-            <option value="">{t('Choose Preset')}</option>
-            {editor.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </Field>
-      )}
+            {t('Delete preset')}
+          </button>
+        )}
+      </div>
 
       <div className="text-xs font-mono text-fg-dim" data-testid="zone-area-readout">
         {t('Zone Area {{pct}}% · {{px}} px', {
@@ -315,6 +346,7 @@ function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeT
       </div>
       <div className="text-xs text-fg-dim">
         {t('{{count}} vertex · click an edge dot to insert · Alt-click a vertex to remove', { count: draft.points.length })}
+        {' · '}{t('arrow keys move the selected point, Shift for bigger steps')}
       </div>
 
       <div className="space-y-2 pt-1 border-t border-border-subtle">
@@ -382,10 +414,7 @@ function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeT
       </div>
 
       <PointTable
-        points={draft.points}
-        maxX={editor.frame.width}
-        maxY={editor.frame.height}
-        onChange={(points) => editor.setDraft({ ...draft, points })}
+        editor={editor}
         inputClassName={fieldClasses('sm')}
       />
 
@@ -411,6 +440,16 @@ function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeT
             {t('Delete')}
           </button>
         )}
+        <button
+          type="button"
+          onClick={editor.undo}
+          disabled={!editor.canUndo}
+          title={t('Undo the last point change (Ctrl+Z)')}
+          className={buttonClasses('secondary', 'sm')}
+        >
+          <Undo2 size={10} className="rtl:-scale-x-100" />
+          {t('Undo')}
+        </button>
         <button
           type="button"
           onClick={editor.reset}

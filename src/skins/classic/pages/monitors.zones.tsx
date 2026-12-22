@@ -1,66 +1,56 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
-import {
-  AlertTriangle, Image as ImageIcon, PlusCircle, RotateCcw, Save, Scan, Trash2, Undo2, X,
-} from 'lucide-react';
+import { Download, Image as ImageIcon, Reply, RotateCcw, Save, Scan, Trash2, Undo2, X } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
 import type { PagePropsMap } from '@/skins/types';
 import type { Monitor } from '@/types';
-import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { usePerms } from '@/features/auth/usePerms';
 import { useCanGoBack } from '@/features/nav/useCanGoBack';
-import { formatFpsLegacy, type MonitorRuntime } from '@/features/monitors/useMonitorStatuses';
+import type { MonitorRuntime } from '@/features/monitors/useMonitorStatuses';
 import { useZonesListPage } from '@/features/zones/useZonesListPage';
 import { CHECK_METHODS, alarmToHex, useZoneEditor, type ZoneAreaField, type ZoneNumField } from '@/features/zones/useZoneEditor';
 import { useObjectSizeTool, type ObjectSizeToolState } from '@/features/zones/useObjectSizeTool';
 import { useZonePlayer, type ZonePlayer } from '@/features/zones/useZonePlayer';
 import { ZoneCanvas } from '@/features/zones/ZoneCanvas';
 import { ZoneLiveView } from '@/features/zones/ZoneLiveView';
-import { ZonesPicture } from '@/features/zones/ZonesPicture';
 import { AreaPair, FilterSizeInput, PointTable } from '@/features/zones/ZoneFormParts';
-import { ZONE_TYPE_ORDER, zoneTypeLabel } from '@/features/zones/zoneTypes';
-import { zoneArea, zoneAreaMismatch, zoneOutOfBounds } from '@/features/zones/zoneArea';
+import { ZONE_TYPE_ORDER, zoneTypeLabel, zoneTypeTooltip } from '@/features/zones/zoneTypes';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
 import type { ButtonHTMLAttributes } from 'react';
 import {
-  ClassicButton, ClassicHeader, ClassicPage, ClassicSelect, ClassicTable, ClassicTd, ClassicTh, ClassicThead,
-  classicButtonClass, classicInputClass,
+  ClassicButton, ClassicHeader, ClassicPage, ClassicSelect, classicButtonClass, classicInputClass,
 } from '@/skins/classic/components';
+import { ClassicZonesSection, ClassicZoneStreamStatus } from '@/skins/classic/components/ZonesSection';
+
+/**
+ * zone.css's colour per zone type, bold, on the options and the closed select.
+ * Legacy's red, orange and grey fall short of 4.5:1 on white, so those three
+ * are a darker shade of the same hue.
+ */
+const TYPE_COLOUR: Record<string, string> = {
+  Active: '#c9302c', Inclusive: '#b35300', Exclusive: '#9b59b6',
+  Preclusive: '#337ab7', Inactive: '#5f6c6d', Privacy: '#222222',
+};
+const typeStyle = (type: string) => ({ color: TYPE_COLOUR[type], fontWeight: 'bold' });
 
 /**
  * Legacy's square icon buttons (`btn btn-normal`, `fa-save` etc.): grey,
  * turning primary while the tool they arm is on. The label is the tooltip.
  */
-function ToolButton({ active = false, className, children, 'aria-label': label, ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean; 'aria-label': string }) {
+function ToolButton({ active = false, tone, className, children, 'aria-label': label, ...rest }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean; tone?: 'danger'; 'aria-label': string }) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
-      className={classicButtonClass(active ? 'primary' : 'default', 'md', clsx('w-9 h-8 px-0', className))}
+      className={classicButtonClass(tone ?? (active ? 'primary' : 'default'), 'md', clsx('w-9 h-8 px-0', className))}
       {...rest}
     >
       {children}
     </button>
-  );
-}
-
-/** Legacy's `.monitorStatus` line under the stream: name, state, fps. */
-function StreamStatus({ monitor, runtime }: { monitor: Monitor; runtime: MonitorRuntime | undefined }) {
-  const { t } = useTranslation();
-  return (
-    <p className="text-sm text-zinc-700 mt-1 flex flex-wrap gap-x-3" data-testid="zones-stream-status">
-      <span>{t('{{name}} (id={{id}})', { name: monitor.name, id: monitor.id })}</span>
-      {runtime && (
-        <>
-          <span>{t('State: {{state}}', { state: runtime.status })}</span>
-          <span title={t('Capturing FPS')}>{formatFpsLegacy(runtime.captureFpsRaw)}</span>
-        </>
-      )}
-    </p>
   );
 }
 
@@ -76,7 +66,7 @@ export default function ClassicMonitorZonesPage({ monitorId }: PagePropsMap['mon
   const canGoBack = useCanGoBack();
   const { can } = usePerms();
   const canEdit = can('monitors', 'Edit');
-  const { monitor, view, zones, marked } = page;
+  const { monitor, view } = page;
   useDocumentTitle(page.editing != null ? t('Zone') : t('Zones'));
 
   if (page.editing != null && monitor && view && page.hasDimensions) {
@@ -114,114 +104,16 @@ export default function ClassicMonitorZonesPage({ monitorId }: PagePropsMap['mon
           empty={!monitor}
           emptyMessage={t('Monitor not found')}
         >
-          <div className="flex flex-col lg:flex-row gap-4 items-start">
-            <div className="flex-1 min-w-0 w-full">
-              {monitor && (
-                <ZonesPicture
-                  monitor={monitor}
-                  frame={frame}
-                  zones={zones}
-                  onZoneClick={page.openEditor}
-                  canEditMonitor={canEdit}
-                />
-              )}
-              {monitor && <StreamStatus monitor={monitor} runtime={page.runtime} />}
-            </div>
-
-            <div className="w-full lg:w-[36rem] shrink-0">
-              <ClassicTable aria-label={t('Zones')}>
-                <ClassicThead>
-                  <tr>
-                    <ClassicTh>{t('Name')}</ClassicTh>
-                    <ClassicTh>{t('Type')}</ClassicTh>
-                    <ClassicTh>{t('Area (px/%)')}</ClassicTh>
-                    <ClassicTh className="text-center">{t('Mark')}</ClassicTh>
-                  </tr>
-                </ClassicThead>
-                <tbody>
-                  {zones.length === 0 && !page.zonesLoading && (
-                    <tr><ClassicTd colSpan={4} className="text-center text-zinc-500">{t('No zones defined')}</ClassicTd></tr>
-                  )}
-                  {zones.map((z) => {
-                    // Measured from the polygon: ZoneMinder's stored Area is
-                    // not recomputed when the API changes Coords (zm-api#43).
-                    const area = zoneArea(z, frame);
-                    const staleArea = frame.width > 0 && zoneAreaMismatch(z, frame);
-                    const oob = frame.width > 0 && zoneOutOfBounds(z, frame);
-                    return (
-                      <tr key={z.id}>
-                        <ClassicTd>
-                          <button
-                            type="button"
-                            onClick={() => page.openEditor(z.id)}
-                            className="text-[#337ab7] hover:underline"
-                          >
-                            {z.name}
-                          </button>
-                          {oob && (
-                            <span
-                              className="ms-1.5 inline-flex align-middle text-amber-500"
-                              title={t('Zone coordinates extend beyond image dimensions ({{w}}x{{h}}). Points have been clamped.', { w: frame.width, h: frame.height })}
-                            >
-                              <AlertTriangle size={14} aria-label={t('Zone extends outside the frame')} />
-                            </span>
-                          )}
-                        </ClassicTd>
-                        <ClassicTd>{zoneTypeLabel(z.type, t)}</ClassicTd>
-                        <ClassicTd className="tabular-nums">
-                          {area.px.toLocaleString()} / {area.pct.toFixed(2)}
-                          {staleArea && (
-                            <span
-                              className="ms-1 text-amber-700"
-                              title={t(
-                                "ZoneMinder's stored area ({{stored}}) disagrees with the polygon; it is not recomputed when the coordinates change.",
-                                { stored: (z.area ?? 0).toLocaleString() },
-                              )}
-                            >
-                              *
-                            </span>
-                          )}
-                        </ClassicTd>
-                        <ClassicTd className="text-center">
-                          <input
-                            type="checkbox"
-                            checked={marked.has(z.id)}
-                            onChange={() => page.toggleMark(z.id)}
-                            disabled={!canEdit}
-                            aria-label={t('Mark {{name}}', { name: z.name })}
-                          />
-                        </ClassicTd>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </ClassicTable>
-              {/* zones.php:136-139 (#8292): shown to everyone, disabled
-                  without Monitors edit. */}
-              <div className="flex justify-end gap-2 mt-2">
-                {/* Legacy's bare <button>s take the blue button colour (skin.css
-                    `button { background-color: var(--colorBackgroundButtons) }`). */}
-                <ClassicButton
-                  tone="primary"
-                  icon={<PlusCircle size={14} />}
-                  onClick={() => page.openEditor('new')}
-                  disabled={!page.hasDimensions}
-                  disabledReason={canEdit ? undefined : cannotEditReason(t, t('Add New Zone'), t('Monitors'))}
-                >
-                  {t('Add New Zone')}
-                </ClassicButton>
-                <ClassicButton
-                  tone="primary"
-                  icon={<Trash2 size={14} />}
-                  onClick={page.deleteMarked}
-                  disabled={marked.size === 0 || page.busy}
-                  disabledReason={canEdit ? undefined : cannotEditReason(t, t('Delete'), t('Monitors'))}
-                >
-                  {t('Delete')}
-                </ClassicButton>
-              </div>
-            </div>
-          </div>
+          {monitor && (
+            <ClassicZonesSection
+              monitor={monitor}
+              frame={frame}
+              table={page}
+              runtime={page.runtime}
+              canEdit={canEdit}
+              onOpen={page.openEditor}
+            />
+          )}
         </QueryState>
       </ClassicPage>
     </AppShell>
@@ -230,7 +122,7 @@ export default function ClassicMonitorZonesPage({ monitorId }: PagePropsMap['mon
 
 /**
  * Legacy `?view=zone&mid=&zid=` (`views/zone.php`): Back / Refresh, then
- * Save / Reset / Cancel; "Monitor X - Zone Y"; the stream with the polygon
+ * Save / Undo / Reset / Cancel; "Monitor X - Zone Y"; the stream with the polygon
  * and its tool buttons and Player select; the settings table, the rectangle
  * measurement table and the two-column point table.
  */
@@ -253,22 +145,29 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
     onSelectionChange: (id) => (id == null ? onClose() : onSelect(id)),
     // Legacy alerts (`zone.js:522`).
     notifyPrivacyRestart: (message) => window.alert(message),
+    // `validateForm`'s `alert(errors.join("\n"))`.
+    notifyErrors: (message) => window.alert(message),
   });
   const tool = useObjectSizeTool(editor);
   const player = useZonePlayer(monitor.default_player);
+  const [viewingFps, setViewingFps] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const { draft, enabled } = editor;
   const input = clsx(classicInputClass, 'w-20 tabular-nums disabled:bg-zinc-100 disabled:text-zinc-400');
   const changed = (f: string) => tool.changed.has(f);
+  const detects = draft != null && draft.type !== 'Inactive' && draft.type !== 'Privacy';
 
   const end = (
     <>
       <ToolButton
         aria-label={t('Save')}
         onClick={editor.save}
-        disabled={!canEdit || !draft || editor.saving || draft.points.length < 3 || !draft.name.trim() || editor.selfIntersecting}
+        disabled={!canEdit || !draft || editor.saving || draft.points.length < 3 || !draft.name.trim()}
       >
         <Save size={16} aria-hidden />
+      </ToolButton>
+      <ToolButton aria-label={t('Undo')} onClick={editor.undo} disabled={!editor.canUndo}>
+        <Reply size={16} aria-hidden />
       </ToolButton>
       <ToolButton aria-label={t('Reset')} onClick={editor.reset} disabled={!editor.dirty}>
         <RotateCcw size={16} aria-hidden />
@@ -328,14 +227,17 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
                   stillUrl={tool.stillShown ? tool.stillUrl : null}
                   frame={frame}
                   orientation={monitor.orientation}
+                  onViewingFps={setViewingFps}
                 />
               }
               otherZones={editor.zones.filter((z) => z.id !== draft.id)}
               draft={draft}
-              onDraftPointsChange={(points) => editor.setDraft({ ...draft, points })}
+              onDraftPointsChange={editor.setPoints}
+              selectedPoint={editor.selectedPoint}
+              onSelectPoint={editor.selectPoint}
               measure={tool}
             />
-            <StreamStatus monitor={monitor} runtime={runtime} />
+            <ClassicZoneStreamStatus monitor={monitor} runtime={runtime} viewingFps={viewingFps} live />
             <div className="flex flex-wrap items-center gap-2 mt-2">
               <ToolButton
                 aria-label={tool.stillShown ? t('Go back to the live view') : t('Measure against a still image instead of the live view')}
@@ -408,25 +310,57 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
                       aria-label={t('Type')}
                       value={draft.type}
                       onChange={(e) => editor.setDraft({ ...draft, type: e.target.value })}
+                      title={zoneTypeTooltip(draft.type, t)}
+                      style={typeStyle(draft.type)}
                       className={classicInputClass}
                     >
-                      {ZONE_TYPE_ORDER.map((type) => <option key={type} value={type}>{zoneTypeLabel(type, t)}</option>)}
+                      {ZONE_TYPE_ORDER.map((type) => (
+                        <option key={type} value={type} title={zoneTypeTooltip(type, t)} style={typeStyle(type)}>
+                          {zoneTypeLabel(type, t)}
+                        </option>
+                      ))}
                     </select>
                   </td>
                 </tr>
                 <tr>
                   <th scope="row" className="text-start font-semibold pe-2 py-1">{t('Preset')}</th>
                   <td colSpan={2} className="py-1">
-                    <select
-                      aria-label={t('Preset')}
-                      value=""
-                      disabled={draft.type === 'Inactive' || draft.type === 'Privacy'}
-                      onChange={(e) => { if (e.target.value) editor.applyPreset(Number(e.target.value)); }}
-                      className={classicInputClass}
-                    >
-                      <option value="">{t('Choose Preset')}</option>
-                      {editor.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
+                    <div className="flex items-center gap-1">
+                      <select
+                        aria-label={t('Preset')}
+                        value={editor.preset?.id ?? ''}
+                        disabled={!detects}
+                        onChange={(e) => editor.choosePreset(e.target.value ? Number(e.target.value) : null)}
+                        className={clsx(classicInputClass, 'me-auto')}
+                      >
+                        <option value="">{t('Choose Preset')}</option>
+                        {editor.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                      <ToolButton
+                        aria-label={t('Apply selected preset values to the zone')}
+                        onClick={editor.applyPreset}
+                        disabled={!detects || !editor.preset}
+                      >
+                        <Download size={14} aria-hidden />
+                      </ToolButton>
+                      <ToolButton
+                        aria-label={t('Save current zone detection settings as a preset')}
+                        onClick={editor.savePreset}
+                        disabled={!detects || editor.presetBusy}
+                      >
+                        <Save size={14} aria-hidden />
+                      </ToolButton>
+                      {editor.canDeletePreset && (
+                        <ToolButton
+                          tone="danger"
+                          aria-label={t('Delete selected user preset')}
+                          onClick={editor.removePreset}
+                          disabled={editor.presetBusy}
+                        >
+                          <Trash2 size={14} aria-hidden />
+                        </ToolButton>
+                      )}
+                    </div>
                   </td>
                 </tr>
                 <tr>
@@ -517,21 +451,10 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
             <PointTable
               className="mt-3"
               columns={2}
-              points={draft.points}
-              maxX={frame.width}
-              maxY={frame.height}
-              onChange={(points) => editor.setDraft({ ...draft, points })}
+              unit="percent"
+              editor={editor}
               inputClassName={classicInputClass}
             />
-
-            {editor.selfIntersecting && (
-              <p role="alert" className="mt-2 text-sm text-red-700">{t('Polygon edges must not intersect')}</p>
-            )}
-            {editor.errors.length > 0 && (
-              <ul role="alert" aria-label={t('Cannot save the zone')} className="mt-2 text-sm text-red-700 list-disc ps-5">
-                {editor.errors.map((e) => <li key={e}>{e}</li>)}
-              </ul>
-            )}
           </div>
         </div>
       )}

@@ -19,7 +19,11 @@ interface ZoneCanvasProps {
   background?: ReactNode;
   otherZones: Zone[];
   draft: { id: number | null; type: string; points: Point[] } | null;
-  onDraftPointsChange: (points: Point[]) => void;
+  /** `step` is the same for every change in one drag, so it undoes as one. */
+  onDraftPointsChange: (points: Point[], step?: string) => void;
+  /** The vertex the arrow keys move; a click or focus on a handle picks it. */
+  selectedPoint?: number | null;
+  onSelectPoint?: (index: number) => void;
   /** The object-size tool: while armed, a drag draws a box instead. */
   measure?: ZoneCanvasMeasure;
 }
@@ -30,14 +34,18 @@ interface ZoneCanvasProps {
  * Pointer coordinates are translated through the bounding rect.
  *
  * Each vertex is a draggable handle; click a midpoint dot to insert a new
- * vertex; Alt-click (or right-click) a vertex to delete it.
+ * vertex; Alt-click a vertex to delete it. A handle can be focused, and the
+ * focused or last clicked one is the point the arrow keys move
+ * (`useZoneEditor`).
  */
 export function ZoneCanvas({
-  monitorWidth, monitorHeight, background, otherZones, draft, onDraftPointsChange, measure,
+  monitorWidth, monitorHeight, background, otherZones, draft, onDraftPointsChange, selectedPoint, onSelectPoint, measure,
 }: ZoneCanvasProps) {
   const { t } = useTranslation();
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{ index: number; step: string } | null>(null);
+  const dragCount = useRef(0);
+  const nextDragStep = () => `drag-${(dragCount.current += 1)}`;
   const [measureFrom, setMeasureFrom] = useState<Point | null>(null);
   const armed = !!measure?.armed;
 
@@ -55,21 +63,21 @@ export function ZoneCanvas({
 
   // Pointer move while dragging a vertex.
   useEffect(() => {
-    if (dragIndex == null) return;
+    if (!drag) return;
     const onMove = (e: PointerEvent) => {
       if (!draft || !svgRef.current) return;
       const next = draft.points.slice();
-      next[dragIndex] = toFramePoint(svgRef.current, e.clientX, e.clientY, monitorWidth, monitorHeight);
-      onDraftPointsChange(next);
+      next[drag.index] = toFramePoint(svgRef.current, e.clientX, e.clientY, monitorWidth, monitorHeight);
+      onDraftPointsChange(next, drag.step);
     };
-    const onUp = () => setDragIndex(null);
+    const onUp = () => setDrag(null);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
-  }, [dragIndex, draft, monitorWidth, monitorHeight, onDraftPointsChange]);
+  }, [drag, draft, monitorWidth, monitorHeight, onDraftPointsChange]);
 
   const draftColor = useMemo(
     () => (draft ? ZONE_TYPE_COLORS[draft.type] ?? ZONE_TYPE_COLORS.Active : null),
@@ -143,18 +151,22 @@ export function ZoneCanvas({
                 points={draft.points}
                 color={draftColor}
                 monitorWidth={monitorWidth}
+                selected={selectedPoint ?? null}
+                onSelect={onSelectPoint}
                 onVertexDown={(i, e) => {
                   if (e.altKey && draft.points.length > 3) {
                     onDraftPointsChange(draft.points.filter((_, idx) => idx !== i));
                     return;
                   }
                   e.currentTarget.setPointerCapture(e.pointerId);
-                  setDragIndex(i);
+                  onSelectPoint?.(i);
+                  setDrag({ index: i, step: nextDragStep() });
                 }}
                 onMidpointDown={(i) => {
-                  onDraftPointsChange(insertMidpoint(draft.points, i));
-                  // Start dragging the freshly-inserted vertex.
-                  setDragIndex(i + 1);
+                  // Insert, then drag the new vertex: one gesture, one undo.
+                  const step = nextDragStep();
+                  onDraftPointsChange(insertMidpoint(draft.points, i), step);
+                  setDrag({ index: i + 1, step });
                 }}
               />
             </g>
@@ -202,11 +214,13 @@ interface PolygonEditableProps {
   points: Point[];
   color: { stroke: string; fill: string };
   monitorWidth: number;
+  selected: number | null;
+  onSelect?: (i: number) => void;
   onVertexDown: (i: number, e: ReactPointerEvent<SVGCircleElement>) => void;
   onMidpointDown: (i: number) => void;
 }
 
-function PolygonEditable({ points, color, monitorWidth, onVertexDown, onMidpointDown }: PolygonEditableProps) {
+function PolygonEditable({ points, color, monitorWidth, selected, onSelect, onVertexDown, onMidpointDown }: PolygonEditableProps) {
   const { t } = useTranslation();
   const strokeWidth = Math.max(2, monitorWidth / 500);
   const vertexR = Math.max(8, monitorWidth / 120);
@@ -245,11 +259,15 @@ function PolygonEditable({ points, color, monitorWidth, onVertexDown, onMidpoint
           key={`v-${i}`}
           cx={p.x}
           cy={p.y}
-          r={vertexR}
-          fill={color.stroke}
-          stroke="#fff"
-          strokeWidth={strokeWidth}
+          r={selected === i ? vertexR * 1.3 : vertexR}
+          fill={selected === i ? '#fff' : color.stroke}
+          stroke={selected === i ? color.stroke : '#fff'}
+          strokeWidth={selected === i ? strokeWidth * 2 : strokeWidth}
           style={{ cursor: 'grab' }}
+          tabIndex={0}
+          role="button"
+          aria-pressed={selected === i}
+          onFocus={() => onSelect?.(i)}
           onPointerDown={(e) => {
             e.stopPropagation();
             onVertexDown(i, e);

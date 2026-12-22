@@ -106,7 +106,7 @@ describe('ZoneEditor — motion settings', () => {
     await user.type(minBlobs, '3');
     // Clearing a box clears the column rather than keeping the old number.
     await user.clear(screen.getByLabelText('Min/Max Blob Area (max) (px)'));
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].method).toBe('PUT');
@@ -134,7 +134,7 @@ describe('ZoneEditor — motion settings', () => {
     // The alarm rows stay on whatever the method is.
     expect(screen.getByLabelText('Min/Max Alarmed Area (min) (px)')).toBeEnabled();
 
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(sent).toHaveLength(1));
     // Not sent means not changed — the columns keep what they hold.
     expect(sent[0].body).not.toHaveProperty('filter_x');
@@ -165,7 +165,7 @@ describe('ZoneEditor — motion settings', () => {
     expect(screen.getByLabelText('Min/Max Pixel Threshold (min)')).toBeDisabled();
     expect(screen.getByLabelText('Overload Frame Ignore Count')).toBeDisabled();
 
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(sent).toHaveLength(1));
     // Geometry and identity only; nothing that would wipe the stored settings.
     expect(Object.keys(sent[0].body).sort()).toEqual(['coords', 'name', 'type', 'units']);
@@ -228,7 +228,7 @@ describe('ZoneEditor — motion settings', () => {
     expect(green).toHaveValue(255);
     expect(screen.getByLabelText('Alarm Colour')).toHaveValue('#ffff00');
 
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].body).toMatchObject({ alarm_rgb: 0xffff00 });
   });
@@ -239,7 +239,7 @@ describe('ZoneEditor — motion settings', () => {
     const sent = captureSave();
     await openZone(user);
     await user.clear(screen.getByLabelText('Blue'));
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(screen.getByRole('alert', { name: 'Cannot save the zone' }))
       .toHaveTextContent('You must set an alarm RGB colour');
     expect(sent).toHaveLength(0);
@@ -253,7 +253,7 @@ describe('ZoneEditor — motion settings', () => {
     const maxBlobs = screen.getByLabelText('Min/Max Blobs (max)');
     await user.clear(maxBlobs);
     await user.type(maxBlobs, '1');
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     expect(screen.getByRole('alert', { name: 'Cannot save the zone' }))
       .toHaveTextContent('Minimum blobs should be less than maximum');
     expect(sent).toHaveLength(0);
@@ -261,7 +261,7 @@ describe('ZoneEditor — motion settings', () => {
     // Fixing it and saving again goes through.
     await user.clear(maxBlobs);
     await user.type(maxBlobs, '5');
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(sent).toHaveLength(1));
   });
 
@@ -327,14 +327,15 @@ describe('ZoneEditor — motion settings', () => {
     await user.type(screen.getByLabelText('Min/Max Filtered Area (min) (px)'), '300');
     await user.type(screen.getByLabelText('Min/Max Blob Area (min) (px)'), '200');
     await user.type(screen.getByLabelText('Min/Max Blobs (min)'), '1');
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].method).toBe('POST');
     expect(sent[0].body).toMatchObject({
       type: 'Active', units: 'Percent', num_coords: 4,
       check_method: 'Blobs', alarm_rgb: 16711680, min_pixel_threshold: 30,
-      min_alarm_pixels: 400, min_blobs: 1,
+      // 400 px of the 2,073,600 px frame, to the two decimals the column holds.
+      min_alarm_pixels: 0.02, min_blobs: 1,
       // Untouched boxes clear their columns, which is a new row's default anyway.
       max_pixel_threshold: null, max_blobs: null,
     });

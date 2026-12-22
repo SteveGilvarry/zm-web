@@ -39,6 +39,8 @@ const ANCHORS: Record<PageKey, Anchor> = {
     skin === 'classic'
       ? p.getByRole('cell', { name: 'e2e-All', exact: true })
       : p.getByRole('button', { name: /^e2e-All/ }),
+  // One zone table per monitor, each named after its monitor.
+  'zones.all': (p) => p.getByRole('table', { name: `Zones of ${SEED.monitors.names[SEED.monitors.frontDoor]}` }),
   // Classic montage is a grid of snapshot cells; modern has the preset rail.
   montage: (p, skin) =>
     skin === 'classic'
