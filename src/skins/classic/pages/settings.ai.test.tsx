@@ -164,7 +164,7 @@ describe('ClassicSettingsAiPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toEqual({ dataset_id: 1, class_name: 'dog', class_index: 17, description: null });
+    expect(sent[0]).toEqual({ dataset_id: 1, class_name: 'dog', class_index: 17, description: null, aliases: null });
   });
 
   it('deletes the marked rows after confirming, and warns about the cascade', async () => {
@@ -193,5 +193,29 @@ describe('ClassicSettingsAiPage', () => {
     expect(screen.queryByRole('button', { name: 'COCO' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add New Dataset' })).toBeNull();
     expect(screen.getByRole('checkbox', { name: 'Mark COCO' })).toBeDisabled();
+  });
+
+  it('shows a class\'s aliases and saves an edit to them', async () => {
+    signIn();
+    db.aiClasses = [makeAiObjectClass({ id: 4, class_name: 'person', aliases: 'PeopleDetect,Human' })];
+    const sent: unknown[] = [];
+    server.use(
+      http.patch('/api/v3/ai/object-classes/:id', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(db.aiClasses[0]);
+      }),
+    );
+    await mount('classes');
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole('cell', { name: 'PeopleDetect,Human' })).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent).slice(1)).toEqual(['Id', 'Dataset', 'Class Name', 'Class Index', 'Description', 'Aliases']);
+    await user.click(screen.getByRole('button', { name: 'person' }));
+    const aliases = within(await screen.findByRole('dialog')).getByLabelText('Aliases');
+    expect(aliases).toHaveValue('PeopleDetect,Human');
+    await user.type(aliases, ',Pedestrian');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ class_name: 'person', aliases: 'PeopleDetect,Human,Pedestrian' });
   });
 });

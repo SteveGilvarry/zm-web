@@ -177,10 +177,10 @@ describe('ClassicLogsPage — extra paths', () => {
     await mount();
     await screen.findByTestId('log-row-1');
 
-    await user.type(screen.getByLabelText('Start Date/Time'), '2026-05-29T00:00');
+    await user.type(screen.getByLabelText('Start Date/Time'), '2026-05-29 00:00:00{Enter}');
     expect(lastSearch()).toEqual({ start: '2026-05-29T00:00' });
 
-    await user.type(screen.getByLabelText('End Date/Time'), '2026-05-30T00:00');
+    await user.type(screen.getByLabelText('End Date/Time'), '2026-05-30 00:00:00{Enter}');
     expect(lastSearch()).toEqual({ end: '2026-05-30T00:00' });
   });
 
@@ -231,7 +231,8 @@ describe('ClassicLogsPage — extra paths', () => {
     const json = JSON.parse(await (createObjectURL.mock.calls[0] as unknown as [Blob])[0].text());
     expect(json.header[0]).toEqual(['Date/Time', 'Component', 'PID', 'Level', 'Message', 'File', 'Line']);
     expect(json.data[0]).toMatchObject({ Component: 'zmc_m1', Level: 'ERR', Message: 'Failed to capture image', Line: 333 });
-    expect(json.data[0]['Date/Time']).not.toBe('1780000000');
+    // Legacy's IntlDateFormatter(SHORT, LONG): `5/29/26, 6:26:40 AM GMT+10`.
+    expect(json.data[0]['Date/Time']).toMatch(/^\d{1,2}\/\d{1,2}\/26, \d{1,2}:26:40 [AP]M \S+/);
   });
 
   it('disables the export menu when the page is empty', async () => {

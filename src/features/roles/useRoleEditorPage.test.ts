@@ -100,6 +100,7 @@ function seed(over: { failPut?: Array<string>; deleteStatus?: number; listStatus
       { id: 1, group_id: 1, monitor_id: 10 },
       { id: 2, group_id: 1, monitor_id: 11 },
       { id: 3, group_id: 2, monitor_id: 99 },
+      { id: 4, group_id: 2, monitor_id: 12 },
     ])),
     http.get('/api/v3/roles/:id/:table', ({ params }) =>
       over.listStatus
@@ -158,8 +159,8 @@ describe('useRoleEditorPage permission tables', () => {
     ]);
     await waitFor(() => expect(result.current.perms.groupRows).toHaveLength(3));
     expect(result.current.perms.groupRows).toEqual([
-      { id: 1, name: 'Outside', depth: 0, monitorNames: 'Front Door, Driveway', value: 'Inherit' },
-      { id: 2, name: 'Perimeter', depth: 1, monitorNames: '', value: 'Edit' },
+      { id: 1, name: 'Outside', depth: 0, monitorNames: 'Front Door, Driveway, Yard', value: 'Inherit' },
+      { id: 2, name: 'Perimeter', depth: 1, monitorNames: 'Yard', value: 'Edit' },
       { id: 3, name: 'Inside', depth: 0, monitorNames: '', value: 'Inherit' },
     ]);
     expect(result.current.perms.showGroups).toBe(true);

@@ -1,21 +1,27 @@
 import { useTranslation } from 'react-i18next';
-import { Copy, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Columns3, Copy, Download, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 
 import { AppShell } from '@/skins/AppShell';
 import { Button } from '@/components/common/Button';
+import { ColumnMenu } from '@/components/common/ColumnMenu';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { ExportMenu } from '@/components/common/ExportMenu';
 import { Modal } from '@/components/common/Modal';
 import { QueryState } from '@/components/common/QueryState';
 import { Select } from '@/components/common/Select';
 import { TextField } from '@/components/common/TextField';
+import { iconButtonClasses } from '@/components/common/styles';
 import { Textarea } from '@/components/common/Textarea';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { paramsSummary } from '@/features/encoderTemplates/encoderParams';
-import { useEncoderTemplatesPage } from '@/features/encoderTemplates/useEncoderTemplatesPage';
+import { useEncoderTemplatesPage, type TemplateColumn } from '@/features/encoderTemplates/useEncoderTemplatesPage';
+import { useHiddenColumns } from '@/hooks/useHiddenColumns';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
 
 const th = 'px-3 py-2 text-start text-xs font-medium text-fg-dim whitespace-nowrap';
 const iconBtn = 'p-1.5 rounded text-fg-dim hover:text-fg hover:bg-surface-2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+
+const COLUMNS = ['encoder', 'name', 'description', 'params'] as const satisfies readonly TemplateColumn[];
 
 /**
  * Settings → Encoder Templates, modern skin: named ffmpeg parameter sets
@@ -24,6 +30,8 @@ const iconBtn = 'p-1.5 rounded text-fg-dim hover:text-fg hover:bg-surface-2 tran
 export default function SettingsEncoderTemplatesPage() {
   const { t } = useTranslation();
   const p = useEncoderTemplatesPage();
+  const cols = useHiddenColumns('zm-web.encoderTemplates.hiddenColumns', COLUMNS);
+  const colLabel = { encoder: t('Encoder'), name: t('Name'), description: t('Description'), params: t('Params') };
   useSiteTitle(t('Encoder Templates'));
 
   if (!p.isAuthenticated) return null;
@@ -50,6 +58,24 @@ export default function SettingsEncoderTemplatesPage() {
                   <option value="">{t('All Encoders')}</option>
                   {p.encoderOptions.map((enc) => <option key={enc} value={enc}>{enc}</option>)}
                 </Select>
+                <ColumnMenu
+                  label={t('Columns')}
+                  columns={COLUMNS.map((key) => ({ key, label: colLabel[key] }))}
+                  visible={cols.visible}
+                  onToggle={cols.toggle}
+                  triggerClassName={iconButtonClasses('ghost', 'sm')}
+                >
+                  <Columns3 size={14} aria-hidden />
+                </ColumnMenu>
+                <ExportMenu
+                  label={t('Export data')}
+                  onExport={(format) => p.exportTable(format, cols.visible)}
+                  disabled={p.templates.length === 0}
+                  triggerClassName={iconButtonClasses('ghost', 'sm')}
+                >
+                  <Download size={14} aria-hidden />
+                  <ChevronDown size={12} aria-hidden />
+                </ExportMenu>
                 {p.canEdit && (
                   <Button size="sm" variant="primary" onClick={p.openNew}>
                     <Plus size={14} aria-hidden />
@@ -72,10 +98,7 @@ export default function SettingsEncoderTemplatesPage() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border-subtle">
-                        <th className={th}>{t('Encoder')}</th>
-                        <th className={th}>{t('Name')}</th>
-                        <th className={th}>{t('Description')}</th>
-                        <th className={th}>{t('Params')}</th>
+                        {cols.visible.map((key) => <th key={key} className={th}>{colLabel[key]}</th>)}
                         {p.canEdit && <th className={`${th} text-end`}>{t('Actions')}</th>}
                       </tr>
                     </thead>
@@ -85,10 +108,12 @@ export default function SettingsEncoderTemplatesPage() {
                         const label = { name: tpl.name, encoder: tpl.encoder };
                         return (
                           <tr key={tpl.id} className="hover:bg-surface-2 transition-colors">
-                            <td className="px-3 py-2 font-mono text-xs text-fg-muted">{tpl.encoder}</td>
-                            <td className="px-3 py-2 font-medium text-fg">{tpl.name}</td>
-                            <td className="px-3 py-2 text-fg-muted">{tpl.description}</td>
-                            <td className="px-3 py-2 font-mono text-xs text-fg-muted" title={params.full}>{params.short}</td>
+                            {cols.isVisible('encoder') && <td className="px-3 py-2 font-mono text-xs text-fg-muted">{tpl.encoder}</td>}
+                            {cols.isVisible('name') && <td className="px-3 py-2 font-medium text-fg">{tpl.name}</td>}
+                            {cols.isVisible('description') && <td className="px-3 py-2 text-fg-muted">{tpl.description}</td>}
+                            {cols.isVisible('params') && (
+                              <td className="px-3 py-2 font-mono text-xs text-fg-muted" title={params.full}>{params.short}</td>
+                            )}
                             {p.canEdit && (
                               <td className="px-3 py-2">
                                 <div className="flex items-center justify-end gap-1">

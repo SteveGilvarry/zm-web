@@ -1,8 +1,8 @@
 import type { TFunction } from 'i18next';
-import { LANGUAGES } from '@/i18n/languages';
-import { HOME_VIEWS } from '@/features/users/useAccountForm';
-import { skinIds } from '@/skins/registry';
+import { zmLanguageOptions } from '@/i18n/zmLanguages';
+import { siteHomeViewOptions } from '@/features/users/homeViews';
 import type { ZmConfig } from '@/types';
+import { ICU_LOCALES } from './icuLocales';
 
 export interface PickerOption {
   value: string;
@@ -12,9 +12,13 @@ export interface PickerOption {
 /**
  * Options whose Config row carries no usable hint but which legacy
  * `options.php:178-246` turns into a list built on the server: the time
- * zone, home view, default language and locale, and the default skin and
- * CSS. Here the lists come from what the browser and the app know.
- * Returns null for every other option.
+ * zone, home view, default language and locale, and the default CSS. Here
+ * the lists come from what the browser and the app know. Returns null for
+ * every other option.
+ *
+ * `ZM_SKIN_DEFAULT` is one of those others. Legacy lists `skins/*`, which
+ * holds only `classic`, and draws a single choice as a text input. This
+ * app's own skins are not values ZoneMinder knows.
  *
  * A stored value the list does not know is kept as its own option, so
  * opening the tab never rewrites a setting nobody touched.
@@ -30,28 +34,13 @@ function baseOptions(name: string, t: TFunction): PickerOption[] | null {
   switch (name) {
     case 'ZM_TIMEZONE':
       return [{ value: '', label: t('Unset - use value in php.ini') }, ...cachedTimezoneOptions()];
-    case 'ZM_WEB_HOMEVIEW': {
-      const label: Record<(typeof HOME_VIEWS)[number], string> = {
-        console: t('Console'),
-        events: t('Events'),
-        map: t('Map'),
-        montage: t('Montage'),
-        montagereview: t('Montage Review'),
-        watch: t('Watch'),
-      };
-      return HOME_VIEWS.map((v) => ({ value: v, label: label[v] }));
-    }
+    case 'ZM_WEB_HOMEVIEW':
+      return siteHomeViewOptions(t);
     case 'ZM_LANG_DEFAULT':
-      // ZoneMinder stores the `web/lang/<file>` name.
-      return LANGUAGES.filter((l) => l.zmFile).map((l) => ({ value: l.zmFile as string, label: l.nativeName }));
+      return zmLanguageOptions();
     case 'ZM_LOCALE_DEFAULT':
-      // ICU spells a locale with underscores (`pt_BR`); '' is the host's.
-      return [
-        { value: '', label: t('System Default') },
-        ...LANGUAGES.map((l) => ({ value: l.code.replace(/-/g, '_'), label: l.code.replace(/-/g, '_') })),
-      ];
-    case 'ZM_SKIN_DEFAULT':
-      return skinIds.map((id) => ({ value: id, label: id }));
+      // '' is the host's.
+      return [{ value: '', label: t('System Default') }, ...ICU_LOCALES.map((l) => ({ value: l, label: l }))];
     case 'ZM_CSS_DEFAULT':
       // The classic skin's three stylesheets (`skins/classic/css/*`).
       return ['base', 'classic', 'dark'].map((v) => ({ value: v, label: v }));

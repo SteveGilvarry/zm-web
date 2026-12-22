@@ -12,9 +12,18 @@ import {
 import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/components/common/toastStore';
 import { usePerms } from '@/features/auth/usePerms';
+import { downloadRows, type ExportFormat } from '@/lib/tableExport';
 import { ENCODERS, lintParams, orderTemplates, parseParams } from './encoderParams';
 
 export const ENCODER_TEMPLATES_KEY = ['encoder-templates'] as const;
+
+/** The table's columns; a skin lists the ones it shows, in its own order. */
+export type TemplateColumn = 'id' | 'encoder' | 'name' | 'description' | 'params' | 'actions';
+
+/** English headers, so an exported file reads the same in every UI language. */
+const EXPORT_LABEL: Record<Exclude<TemplateColumn, 'actions'>, string> = {
+  id: 'Id', encoder: 'Encoder', name: 'Name', description: 'Description', params: 'Params',
+};
 
 export interface TemplateDraft {
   encoder: string;
@@ -73,6 +82,21 @@ export function useEncoderTemplatesPage() {
     () => [...ENCODERS, ...[...new Set(all.map((tpl) => tpl.encoder))].filter((e) => !ENCODERS.includes(e))],
     [all],
   );
+
+  /**
+   * bootstrap-table's Export menu: the rows and columns on screen. The table
+   * cuts Params at 60 characters; the file gets them whole.
+   */
+  const exportTable = (format: ExportFormat, visible: readonly TemplateColumn[]) => {
+    const keys = visible.filter((k) => k !== 'actions');
+    downloadRows(
+      templates.map((tpl) => ({ ...tpl, params: parseParams(tpl.params).map((p) => `${p.key}=${p.value}`).join('\n') })),
+      keys.map((key) => ({ key, label: EXPORT_LABEL[key] })),
+      format,
+      'encoder-templates',
+      'EncoderTemplates',
+    );
+  };
 
   /* ----- Editor modal ----------------------------------------------------- */
 
@@ -135,6 +159,7 @@ export function useEncoderTemplatesPage() {
     encoderFilter,
     setEncoderFilter,
     encoderOptions,
+    exportTable,
     /** Encoders the modal offers: legacy's fixed list. */
     editorEncoders: ENCODERS,
 

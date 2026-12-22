@@ -13,7 +13,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Modal } from '@/components/common/Modal';
 import { usePerms } from '@/features/auth/usePerms';
 import { LOG_LEVEL, levelLabel, type LogEntry, type LogSortField } from '@/api/logs';
-import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
+import { useLegacyLocaleDateTimeFormat } from '@/features/config/useLegacyDateTimeFormat';
 import { useLogTimeFormat, useLogsPage } from '@/features/logs/useLogsPage';
 import { LOG_LEVEL_CODES, parseLevelCodes, type LogLevelCode } from '@/features/logs/levels';
 import { useLogState, type LogState } from '@/features/logs/useLogState';
@@ -24,6 +24,7 @@ import {
 } from '@/skins/classic/components/events/primitives';
 import { classicInput, classicLink, classicSelect } from '@/skins/classic/components/events/styles';
 import { ClassicChosen } from '@/skins/classic/components/Chosen';
+import { ClassicDateTimePicker } from '@/skins/classic/components/DateTimePicker';
 import { downloadRows, exportStamp, type ExportFormat } from '@/lib/tableExport';
 
 /**
@@ -118,8 +119,8 @@ export default function ClassicLogsPage() {
   const { can } = usePerms();
   const canEdit = can('system', 'Edit');
   useDocumentTitle(t('Log'));
-  const formatLogTime = useLogTimeFormat();
-  const { formatDateTime } = useDateTimeFormat();
+  const { formatDateTime } = useLegacyLocaleDateTimeFormat();
+  const formatLogTime = useLogTimeFormat(formatDateTime);
   const logState = useLogState(s.isAuthenticated);
   const [hidden, toggleHidden] = useHiddenColumns();
   const [showColumnMenu, setShowColumnMenu] = useState(false);
@@ -382,21 +383,19 @@ export default function ClassicLogsPage() {
             </ClassicFilterField>
 
             <ClassicFilterField label={t('Start Date/Time')} htmlFor="log-start">
-              <input
+              <ClassicDateTimePicker
                 id="log-start"
-                type="datetime-local"
+                label={t('Start Date/Time')}
                 value={startInput}
-                onChange={(e) => setSearch({ start: e.target.value || undefined, page: undefined })}
-                className={classicInput}
+                onChange={(v) => setSearch({ start: v || undefined, page: undefined })}
               />
             </ClassicFilterField>
             <ClassicFilterField label={t('End Date/Time')} htmlFor="log-end">
-              <input
+              <ClassicDateTimePicker
                 id="log-end"
-                type="datetime-local"
+                label={t('End Date/Time')}
                 value={endInput}
-                onChange={(e) => setSearch({ end: e.target.value || undefined, page: undefined })}
-                className={classicInput}
+                onChange={(v) => setSearch({ end: v || undefined, page: undefined })}
               />
             </ClassicFilterField>
           </ClassicToolbar>

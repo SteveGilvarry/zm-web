@@ -1,20 +1,33 @@
 import { Link } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { Plus, RefreshCw, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, List, Maximize2, Plus, RefreshCw, Trash2,
+} from 'lucide-react';
+import { useRef, useState } from 'react';
 
 import { AppShell } from '@/skins/AppShell';
+import { ColumnMenu } from '@/components/common/ColumnMenu';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { ExportMenu } from '@/components/common/ExportMenu';
 import { QueryState } from '@/components/common/QueryState';
+import { iconButtonClasses } from '@/components/common/styles';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { useDateRangeFormat } from '@/features/reports/datetime';
 import { formatInterval } from '@/features/reports/interval';
 import { useDocumentTitle } from '../layouts/useDocumentTitle';
 import {
+  REPORTS_ALL_PAGE_SIZE,
+  REPORTS_PAGE_SIZES,
   useCreateReportForm,
   useReportsListPage,
+  type ReportColumn,
+  type ReportsListPageState,
 } from '@/features/reports/useReportsListPage';
+import { useHiddenColumns } from '@/hooks/useHiddenColumns';
+import { useIsFullscreen } from '@/hooks/useIsFullscreen';
+
+const COLUMNS = ['name', 'filter', 'range', 'interval'] as const satisfies readonly ReportColumn[];
 
 const field = clsx(
   'bg-surface border border-border-subtle rounded px-2 py-1 text-sm',
@@ -27,17 +40,28 @@ const field = clsx(
  *
  * One action line, then the saved-reports table owning the rest of the
  * height, then a status bar (docs/DESIGN.md). The create form drops in
- * under the line rather than pushing the table off screen.
+ * under the line rather than pushing the table off screen. The table shows
+ * every report until the pagination switch is on.
  */
 export default function ReportsListPage() {
   const { t } = useTranslation();
   useDocumentTitle(t('Reports'));
-  const s = useReportsListPage();
+  const s = useReportsListPage({ paginated: false });
   const formatDateRange = useDateRangeFormat();
+  const cols = useHiddenColumns('zm-web.reports.hiddenColumns', COLUMNS);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const isFullscreen = useIsFullscreen(tableRef);
   const [confirming, setConfirming] = useState(false);
   const { reports, filters, filterLookup, showCreate, selectedIds } = s;
 
   if (!s.isAuthenticated) return null;
+
+  const colLabel = { name: t('Name'), filter: t('Filter'), range: t('Range'), interval: t('Interval') };
+  const filterName = (id: number) => filterLookup.get(id) ?? `#${id}`;
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void tableRef.current?.requestFullscreen?.();
+  };
 
   return (
     <AppShell title={t('Reports')}>
@@ -60,6 +84,49 @@ export default function ReportsListPage() {
             className="inline-flex p-1 rounded text-fg-dim hover:text-fg transition-colors"
           >
             <RefreshCw size={12} aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={s.togglePagination}
+            aria-pressed={s.paginated}
+            aria-label={t('Pagination')}
+            title={t('Pagination')}
+            className={iconButtonClasses('ghost', 'sm')}
+          >
+            <List size={14} aria-hidden />
+          </button>
+          <ColumnMenu
+            label={t('Columns')}
+            columns={COLUMNS.map((key) => ({ key, label: colLabel[key] }))}
+            visible={cols.visible}
+            onToggle={cols.toggle}
+            triggerClassName={iconButtonClasses('ghost', 'sm')}
+          >
+            <Columns3 size={14} aria-hidden />
+          </ColumnMenu>
+          <ExportMenu
+            label={t('Export data')}
+            disabled={s.pageRows.length === 0}
+            onExport={(format) => s.exportTable(format, cols.visible, {
+              name: (r) => r.name ?? '',
+              filter: (r) => (r.filter_id != null ? filterName(r.filter_id) : ''),
+              range: (r) => (r.start_date_time || r.end_date_time ? formatDateRange(r.start_date_time, r.end_date_time) : ''),
+              interval: (r) => formatInterval(t, r.interval),
+            })}
+            triggerClassName={iconButtonClasses('ghost', 'sm')}
+          >
+            <Download size={14} aria-hidden />
+            <ChevronDown size={12} aria-hidden />
+          </ExportMenu>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-pressed={isFullscreen}
+            aria-label={t('Fullscreen')}
+            title={t('Fullscreen')}
+            className={iconButtonClasses('ghost', 'sm')}
+          >
+            <Maximize2 size={14} aria-hidden />
           </button>
           <RequirePerm feature="events" level="Edit">
             {selectedIds.size > 0 && (
@@ -93,7 +160,7 @@ export default function ReportsListPage() {
         )}
 
         {/* The table is the page: it scrolls under its own pinned header. */}
-        <div className="flex-1 min-h-0 overflow-auto p-3">
+        <div ref={tableRef} className="flex-1 min-h-0 overflow-auto p-3 bg-bg">
           <QueryState
             isLoading={s.isLoading}
             isError={s.isError}
@@ -115,15 +182,14 @@ export default function ReportsListPage() {
                         className="accent-accent"
                       />
                     </th>
-                    <th scope="col" className="px-3 py-2 text-start text-xs font-medium text-fg-dim">{t('Name')}</th>
-                    <th scope="col" className="px-3 py-2 text-start text-xs font-medium text-fg-dim">{t('Filter')}</th>
-                    <th scope="col" className="px-3 py-2 text-start text-xs font-medium text-fg-dim">{t('Range')}</th>
-                    <th scope="col" className="px-3 py-2 text-start text-xs font-medium text-fg-dim">{t('Interval')}</th>
+                    {cols.visible.map((key) => (
+                      <th key={key} scope="col" className="px-3 py-2 text-start text-xs font-medium text-fg-dim">{colLabel[key]}</th>
+                    ))}
                     <th scope="col" className="w-10 px-3 py-2 text-end"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {s.filteredReports.map((r) => (
+                  {s.pageRows.map((r) => (
                     <tr key={r.id} className="border-b border-border-subtle last:border-0 hover:bg-surface-2 transition-colors">
                       <td className="px-3 py-1">
                         <input
@@ -134,26 +200,34 @@ export default function ReportsListPage() {
                           className="accent-accent"
                         />
                       </td>
-                      <td className="px-3 py-1">
-                        <Link
-                          to="/reports/$reportId"
-                          params={{ reportId: String(r.id) }}
-                          className="text-fg hover:text-accent transition-colors"
-                        >
-                          {r.name || <span className="text-fg-dim italic">{t('untitled')}</span>}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-1 text-fg-muted">
-                        {r.filter_id != null
-                          ? (filterLookup.get(r.filter_id) ?? `#${r.filter_id}`)
-                          : <span className="text-fg-dim">—</span>}
-                      </td>
-                      <td className="px-3 py-1 font-mono tabular-nums text-fg-muted whitespace-nowrap">
-                        {formatDateRange(r.start_date_time, r.end_date_time)}
-                      </td>
-                      <td className="px-3 py-1 font-mono tabular-nums text-fg-muted">
-                        {formatInterval(t, r.interval)}
-                      </td>
+                      {cols.isVisible('name') && (
+                        <td className="px-3 py-1">
+                          <Link
+                            to="/reports/$reportId"
+                            params={{ reportId: String(r.id) }}
+                            className="text-fg hover:text-accent transition-colors"
+                          >
+                            {r.name || <span className="text-fg-dim italic">{t('untitled')}</span>}
+                          </Link>
+                        </td>
+                      )}
+                      {cols.isVisible('filter') && (
+                        <td className="px-3 py-1 text-fg-muted">
+                          {r.filter_id != null
+                            ? filterName(r.filter_id)
+                            : <span className="text-fg-dim">—</span>}
+                        </td>
+                      )}
+                      {cols.isVisible('range') && (
+                        <td className="px-3 py-1 font-mono tabular-nums text-fg-muted whitespace-nowrap">
+                          {formatDateRange(r.start_date_time, r.end_date_time)}
+                        </td>
+                      )}
+                      {cols.isVisible('interval') && (
+                        <td className="px-3 py-1 font-mono tabular-nums text-fg-muted">
+                          {formatInterval(t, r.interval)}
+                        </td>
+                      )}
                       <td className="px-3 py-1 text-end">
                         <RequirePerm feature="events" level="Edit">
                           <button
@@ -179,6 +253,7 @@ export default function ReportsListPage() {
 
         <div className="flex items-center gap-3 px-3 py-2 shrink-0 border-t border-border-subtle bg-surface text-xs text-fg-dim">
           <span>{t('{{count}} report', { count: reports.length })}</span>
+          {s.paginated && <Pager s={s} />}
         </div>
       </main>
 
@@ -196,6 +271,55 @@ export default function ReportsListPage() {
         isLoading={s.isDeleting}
       />
     </AppShell>
+  );
+}
+
+function Pager({ s }: { s: ReportsListPageState }) {
+  const { t } = useTranslation();
+  const [jump, setJump] = useState('');
+  const step = iconButtonClasses('ghost', 'sm');
+  return (
+    <div className="ms-auto flex flex-wrap items-center gap-2">
+      <label className="flex items-center gap-1.5">
+        {t('Rows per page')}
+        <select
+          value={s.pageSize}
+          onChange={(e) => s.setPageSize(Number(e.target.value))}
+          className={field}
+        >
+          {REPORTS_PAGE_SIZES.map((n) => (
+            <option key={n} value={n}>{n === REPORTS_ALL_PAGE_SIZE ? t('All') : n}</option>
+          ))}
+        </select>
+      </label>
+      <button type="button" onClick={() => s.setPage(s.page - 1)} disabled={s.page <= 1} aria-label={t('Previous page')} className={step}>
+        <ChevronLeft size={14} className="rtl:-scale-x-100" aria-hidden />
+      </button>
+      <span className="tabular-nums">{t('Page {{page}} of {{total}}', { page: s.page, total: s.totalPages })}</span>
+      <button type="button" onClick={() => s.setPage(s.page + 1)} disabled={s.page >= s.totalPages} aria-label={t('Next page')} className={step}>
+        <ChevronRight size={14} className="rtl:-scale-x-100" aria-hidden />
+      </button>
+      <form
+        className="flex items-center gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const n = Math.round(Number(jump));
+          if (n >= 1) s.setPage(Math.min(n, s.totalPages));
+          setJump('');
+        }}
+      >
+        <input
+          inputMode="numeric"
+          value={jump}
+          onChange={(e) => setJump(e.target.value)}
+          aria-label={t('Jump to page')}
+          className={clsx(field, 'w-14')}
+        />
+        <button type="submit" className="px-2 py-1 rounded text-xs text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors">
+          {t('Go')}
+        </button>
+      </form>
+    </div>
   );
 }
 

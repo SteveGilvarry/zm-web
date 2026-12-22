@@ -160,6 +160,56 @@ test.describe('Settings — users', () => {
   }
 });
 
+/**
+ * Classic's user form is one page saved with one button (legacy
+ * `?view=user`): a new account with a global level and a monitor
+ * permission, read back from the API and in the reopened form.
+ */
+test.describe('Settings — classic user form', () => {
+  test.describe.configure({ mode: 'default' });
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  test('classic: one Save creates the user with its permissions @flow:users.one-page-form @skin:classic @route:settings.users', async ({
+    loggedInPage: page,
+  }, testInfo) => {
+    const username = `e2e_probe_${testInfo.project.name}_${Date.now()}`;
+    const monitorId = SEED.monitors.driveway;
+    const row = page.getByRole('radiogroup', { name: SEED.monitors.names[monitorId], exact: true });
+    await gotoSkin(page, '/settings/users', 'classic');
+    await page.getByRole('button', { name: 'Add New User', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('New Password', { exact: true }).fill('e2e-probe-Passw0rd');
+    await page.getByLabel('Confirm Password', { exact: true }).fill('e2e-probe-Passw0rd');
+    await page.getByLabel('Events', { exact: true }).selectOption('View');
+    await row.getByRole('radio', { name: 'View', exact: true }).check();
+
+    const created = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/api/v3/users' && r.request().method() === 'POST',
+      { timeout: 15_000 },
+    );
+    const granted = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/api/v3/monitors-permissions' && r.request().method() === 'POST',
+      { timeout: 15_000 },
+    );
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const response = await created;
+    const userId = ((await response.json()) as { id: number }).id;
+    try {
+      expect(response.status()).toBe(201);
+      expect((await granted).status()).toBe(201);
+      const back = (await apiFetch(page, `/api/v3/users/${userId}`)).body as { events: string; monitors: string };
+      expect(back).toMatchObject({ events: 'View', monitors: 'None' });
+
+      await gotoSkin(page, `/settings/users?uid=${userId}`, 'classic');
+      await expect(page.getByRole('heading', { name: `User - ${username}`, exact: true })).toBeVisible();
+      await expect(row.getByRole('radio', { name: 'View', exact: true })).toBeChecked();
+    } finally {
+      await apiFetch(page, `/api/v3/users/${userId}`, { method: 'DELETE' });
+    }
+  });
+});
+
 test.describe('Settings — servers', () => {
   test.describe.configure({ mode: 'default' });
   test.skip(seededOnly.condition, seededOnly.reason);

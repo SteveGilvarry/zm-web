@@ -16,3 +16,4 @@ export { ClassicChosen } from './Chosen';
 export type { ChosenOption } from './Chosen';
 export { ClassicDropdown, classicMenuItemClass } from './Dropdown';
 export { ClassicExportMenu } from './ExportMenu';
+export { ClassicColumnMenu } from './ColumnMenu';

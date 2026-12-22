@@ -41,6 +41,12 @@ describe('bucketEventsByHour', () => {
     expect(out[1].seconds[2]).toBe(5);
   });
 
+  it("uses the server's date and hour when it names a zone", () => {
+    const [day] = bucketEventsByHour([ev('2026-06-03T20:15:00Z', 30)], 'Asia/Tokyo');
+    expect(day.date).toBe('2026-06-04');
+    expect(day.seconds[5]).toBe(30);
+  });
+
   it('sorts the returned buckets by date ascending', () => {
     const out = bucketEventsByHour([
       ev('2026-06-05T10:00:00', 1),
@@ -110,12 +116,14 @@ describe('eventLengthSeconds', () => {
 });
 
 describe('formatDateLabel', () => {
-  it('formats YYYY-MM-DD as "Mon D" in the host locale', () => {
-    // Locale-specific format string varies, but month abbrev + day number
-    // should both appear in the en-US default test runtime.
+  it('formats YYYY-MM-DD with its year in the host locale', () => {
+    // Locale-specific format string varies, but month abbrev, day number
+    // and year should all appear in the en-US default test runtime.
     const label = formatDateLabel('2026-06-03');
     expect(label).toMatch(/Jun/);
     expect(label).toMatch(/3/);
+    // One filter can match the same day of two years.
+    expect(label).toMatch(/2026/);
   });
 
   it('falls back to the raw key on an invalid date', () => {

@@ -115,6 +115,15 @@ export function useUsersPage() {
       replace: target === null,
     });
 
+  // The classic form keeps its edits in state: Refresh reads the stored rows
+  // again and then starts the form over, as reloading legacy's page does.
+  const [editorRun, setEditorRun] = useState(0);
+  const refreshEditor = async () => {
+    const keys = [['users'], ['groups-permissions'], ['monitors-permissions'], ['roles'], ['monitors', 'for-permissions'], ['groups', 'for-permissions']];
+    await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    setEditorRun((n) => n + 1);
+  };
+
   const invalidateUsers = () => void queryClient.invalidateQueries({ queryKey: ['users'] });
 
   /* ----- Change your own password ----------------------------------------- */
@@ -209,6 +218,9 @@ export function useUsersPage() {
     editorLoading,
     editingUser,
     editorMode,
+    /** Changes when the form has to start over from the stored rows. */
+    editorRun,
+    refreshEditor: () => void refreshEditor(),
     editingSelf,
     passwordOpen,
     openPasswordChange,

@@ -3,7 +3,7 @@
  * and the per-group / per-monitor grids. These tests pin the request each
  * control emits and the self-edit mode a non-admin gets on their own row.
  */
-import { describe, expect, it, afterEach, vi } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
@@ -11,12 +11,17 @@ import { http, HttpResponse } from 'msw/http';
 import { renderWithProviders } from '@/test/render';
 import { setupMockServer, server, db } from '@/test/msw/server';
 import { makeGroup, makeMonitor, makeUser, paginated } from '@/test/fixtures';
+import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/components/common/toastStore';
 import type { User } from '@/types';
 import { UserEditor } from './UserEditor';
 
 setupMockServer();
-afterEach(() => useToastStore.getState().clear());
+beforeEach(() => useAuthStore.setState({ accessToken: 't', refreshToken: 't', user: null, isAuthenticated: true }));
+afterEach(() => {
+  useToastStore.getState().clear();
+  useAuthStore.getState().clearAuth();
+});
 
 const OPS: User = makeUser({
   id: 2,
@@ -95,7 +100,7 @@ describe('UserEditor — create', () => {
       email: 'newop@example.test',
       enabled: 1,
       phone: '555-0100',
-      home_view: 'console',
+      home_view: '',
       api_enabled: 1,
     }));
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -112,7 +117,7 @@ describe('UserEditor — create', () => {
     await user.click(screen.getByRole('button', { name: 'Create User' }));
 
     await waitFor(() => expect(seen.body).toEqual({
-      username: 'newop', password: 'secret', name: '', email: '', enabled: 1, home_view: 'console', api_enabled: 1,
+      username: 'newop', password: 'secret', name: '', email: '', enabled: 1, home_view: '', api_enabled: 1,
     }));
   });
 
@@ -122,7 +127,7 @@ describe('UserEditor — create', () => {
     await user.type(field('username'), 'bad/name');
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Username may only contain letters, digits, spaces, dots and @',
+      'Username may only contain letters, digits, underscores, spaces, dots and @',
     );
     expect(field('username')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('button', { name: 'Create User' })).toBeDisabled();

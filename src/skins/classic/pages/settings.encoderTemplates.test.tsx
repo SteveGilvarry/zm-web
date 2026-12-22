@@ -26,6 +26,9 @@ vi.mock('@/skins/AppShell', () => ({
   AppShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
+const downloadRows = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tableExport', async (original) => ({ ...(await original<object>()), downloadRows }));
+
 const ALL_EDIT = {
   stream: 'Edit', events: 'Edit', control: 'Edit', monitors: 'Edit',
   groups: 'Edit', devices: 'Edit', snapshots: 'Edit', system: 'Edit',
@@ -40,6 +43,8 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
   server.resetHandlers();
   useToastStore.getState().clear();
+  localStorage.clear();
+  downloadRows.mockClear();
 });
 afterAll(() => {
   server.close();
@@ -200,5 +205,30 @@ describe('ClassicEncoderTemplatesPage', () => {
     expect(screen.getByRole('button', { name: 'Edit Balanced (libx264)' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Copy Balanced (libx264)' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete Balanced (libx264)' })).toBeDisabled();
+  });
+
+  it('Columns hides a column for good, and Export writes the columns left', async () => {
+    signIn();
+    seed();
+    const user = userEvent.setup();
+    const view = await mount();
+    await screen.findByText('Archival (high quality)');
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Params' }));
+    const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers()).toEqual(['Id', 'Encoder', 'Name', 'Actions']);
+
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
+    const [rows, columns, format, file] = downloadRows.mock.calls[0];
+    expect(rows).toHaveLength(4);
+    expect(columns.map((c: { key: string }) => c.key)).toEqual(['id', 'encoder', 'name']);
+    expect([format, file]).toEqual(['csv', 'encoder-templates']);
+
+    // The choice outlives the page, as bootstrap-table's cookie does.
+    view.unmount();
+    await mount();
+    await screen.findByText('Archival (high quality)');
+    expect(headers()).toEqual(['Id', 'Encoder', 'Name', 'Actions']);
   });
 });

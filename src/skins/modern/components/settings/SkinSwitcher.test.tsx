@@ -125,3 +125,17 @@ describe('SkinSwitcher — a skin the chooser has no copy for', () => {
     }
   });
 });
+
+describe('SkinSwitcher — sidebar', () => {
+  it('collapses and expands the sidebar', async () => {
+    useUiStore.setState({ sidebarCollapsed: false });
+    const user = userEvent.setup();
+    renderWithProviders(<SkinSwitcher />);
+    const group = within(screen.getByRole('group', { name: 'Sidebar' }));
+    expect(group.getByRole('button', { name: 'Expanded' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(group.getByRole('button', { name: 'Collapsed' }));
+    expect(useUiStore.getState().sidebarCollapsed).toBe(true);
+    expect(group.getByRole('button', { name: 'Collapsed' })).toHaveAttribute('aria-pressed', 'true');
+    useUiStore.setState({ sidebarCollapsed: false });
+  });
+});

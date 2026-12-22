@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/components/common/toastStore';
 import { listReports, createReport, deleteReport, type Report } from '@/api/reports';
 import { listFilters } from '@/api/filters';
+import { downloadRows, exportStamp, type ExportFormat } from '@/lib/tableExport';
 import { toLocalDatetime, toApiDateTime} from './datetime';
 
 export interface ReportsListPageState {
@@ -39,21 +40,38 @@ export interface ReportsListPageState {
   pageSize: number;
   setPageSize: (n: number) => void;
   totalPages: number;
+  /** bootstrap-table's pagination switch: off puts every row on one page. */
+  paginated: boolean;
+  togglePagination: () => void;
+  /** Write the rows on screen, with the columns given, to a file. */
+  exportTable: (format: ExportFormat, columns: readonly ReportColumn[], cells: ReportCells) => void;
 }
+
+export type ReportColumn = 'id' | 'name' | 'filter' | 'range' | 'start' | 'end' | 'interval';
+/** What each column of a skin's table shows, which is what legacy's export writes. */
+export type ReportCells = Partial<Record<ReportColumn, (r: Report) => string | number>>;
+
+/** Export headers: English, so a file reads the same whatever the UI language. */
+const EXPORT_LABEL: Record<ReportColumn, string> = {
+  id: 'Id', name: 'Name', filter: 'Filter', range: 'Range', start: 'Starting', end: 'Ending', interval: 'Interval',
+};
 
 /** Legacy `reports.php` `data-page-list`; {@link REPORTS_ALL_PAGE_SIZE} is "All". */
 export const REPORTS_ALL_PAGE_SIZE = 1_000_000;
 export const REPORTS_PAGE_SIZES = [10, 25, 50, 100, 200, REPORTS_ALL_PAGE_SIZE] as const;
 
-/** Saved-report table + create toggle for the Reports list page. */
-export function useReportsListPage(): ReportsListPageState {
+/**
+ * Saved-report table + create toggle for the Reports list page. `paginated`
+ * is where the pagination switch starts.
+ */
+export function useReportsListPage({ paginated: startPaginated = true } = {}): ReportsListPageState {
   const { isAuthenticated } = useAuthStore();
   const qc = useQueryClient();
   const toast = useToast();
 
   const reportsQ = useQuery({
     queryKey: ['reports'],
-    queryFn: () => listReports({ page: 1, page_size: 200 }),
+    queryFn: () => listReports({ page: 1, page_size: 1000 }),
     enabled: isAuthenticated,
   });
   const filtersQ = useQuery({
@@ -74,9 +92,12 @@ export function useReportsListPage(): ReportsListPageState {
   const filteredReports = q
     ? reports.filter((r) => String(r.id) === q || (r.name ?? '').toLowerCase().includes(q))
     : reports;
+  const [paginated, setPaginated] = useState(startPaginated);
   const totalPages = Math.max(1, Math.ceil(filteredReports.length / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const pageRows = filteredReports.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pageRows = paginated
+    ? filteredReports.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+    : filteredReports;
 
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   // Marks on rows that are gone (deleted elsewhere, refetched) do not count.
@@ -145,6 +166,15 @@ export function useReportsListPage(): ReportsListPageState {
       setPageState(1);
     },
     totalPages,
+    paginated,
+    togglePagination: () => setPaginated((v) => !v),
+    exportTable: (format, columns, cells) => downloadRows(
+      pageRows.map((r) => Object.fromEntries(columns.map((c) => [c, cells[c]?.(r) ?? '']))),
+      columns.map((key) => ({ key, label: EXPORT_LABEL[key] })),
+      format,
+      `zm-reports-${exportStamp()}`,
+      'Reports',
+    ),
   };
 }
 

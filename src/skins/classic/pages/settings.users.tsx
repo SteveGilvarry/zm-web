@@ -11,8 +11,8 @@ import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { useUsersPage } from '@/features/users/useUsersPage';
 import { useOptionsTabs } from '@/features/settings/useOptionsTabs';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
-import { UserEditor } from '@/skins/modern/components/settings/UserEditor';
 import { OptionsRail } from '../components/settings/OptionsRail';
+import { ClassicUserForm } from '../components/settings/UserForm';
 import {
   ClassicButton, ClassicSearch, ClassicTable, ClassicToolbar, classicLink, classicTd, classicTh,
 } from '../components/settings/primitives';
@@ -21,13 +21,15 @@ import {
  * Options → Users — classic skin. Legacy `?view=options&tab=users`: mark
  * column, the role linked to its editor, the permission columns as plain
  * text, the signed-in user starred,
- * [Add New User] [Delete] on the start side and Export on the end.
+ * [Add New User] [Delete] on the start side and Export on the end. With
+ * `?uid=` the page is legacy's `?view=user` form instead.
  */
 export default function ClassicSettingsUsersPage() {
   const { t } = useTranslation();
   const u = useUsersPage();
   const tabs = useOptionsTabs();
-  useSiteTitle(t('Users'));
+  const userHeading = `${t('User')} - ${u.editingUser?.username ?? ''}`;
+  useSiteTitle(u.editorOpen ? userHeading : t('Users'));
 
   if (!u.isAuthenticated) return null;
 
@@ -39,6 +41,24 @@ export default function ClassicSettingsUsersPage() {
     stream: t('Stream'), events: t('Events'), control: t('Control'), monitors: t('Monitors'),
     groups: t('Groups'), snapshots: t('Snapshots'), system: t('System'), devices: t('Devices'),
   };
+
+  if (u.editorOpen) {
+    return (
+      <AppShell title={userHeading}>
+        <main className="flex-1 p-4 overflow-auto bg-white">
+          <ClassicUserForm
+            key={`${u.editingUser?.id ?? 'new'}-${u.editorRun}`}
+            editing={u.editingUser}
+            selfEdit={u.editorMode === 'self'}
+            onClose={u.closeEditor}
+            onRefresh={u.refreshEditor}
+            onEditRole={u.openRole}
+            onChangePassword={u.openPasswordChange}
+          />
+        </main>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell title={t('Users')}>
@@ -160,17 +180,6 @@ export default function ClassicSettingsUsersPage() {
       </main>
 
       <ChangePasswordDialog isOpen={u.passwordOpen} onClose={u.closePasswordChange} />
-
-      {u.editorOpen && (
-        <UserEditor
-          key={u.editingUser?.id ?? 'new'}
-          editing={u.editingUser}
-          mode={u.editorMode}
-          onClose={u.closeEditor}
-          onChangePassword={u.editingSelf ? u.openPasswordChange : undefined}
-          onEditRole={u.openRole}
-        />
-      )}
 
       <ConfirmDialog
         isOpen={u.deleteTargets.length > 0}

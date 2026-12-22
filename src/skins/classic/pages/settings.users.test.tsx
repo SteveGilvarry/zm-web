@@ -266,7 +266,10 @@ describe('ClassicSettingsUsersPage', () => {
     seed();
     mockSearch = { uid: 0 };
     await mount();
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Add User');
+    expect(await screen.findByRole('heading', { name: 'User -' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // It takes the list's place, as `?view=user` does.
+    expect(screen.queryByRole('button', { name: 'Add New User' })).toBeNull();
   });
 
   it('Role column names the role and links its editor (_options_users.php:57)', async () => {
@@ -296,16 +299,16 @@ describe('ClassicSettingsUsersPage', () => {
     const user = userEvent.setup();
     await mount();
 
-    const dialog = await screen.findByRole('dialog');
-    const select = within(dialog).getByLabelText('Role') as HTMLSelectElement;
+    const select = await screen.findByLabelText('Role') as HTMLSelectElement;
     await waitFor(() => expect(select.value).toBe('5'));
     expect([...select.options].map((o) => o.textContent)).toEqual(['No Role (Direct Permissions Only)', 'Operators']);
 
-    await user.click(within(dialog).getByRole('button', { name: 'Edit role' }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/settings/roles/$roleId', params: { roleId: '5' } });
 
     await user.selectOptions(select, '');
-    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({ method: 'PUT', path: '/users/2', body: { role_id: null } });
   });

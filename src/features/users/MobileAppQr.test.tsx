@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { MobileAppQr } from './MobileAppQr';
@@ -40,11 +41,24 @@ describe('MobileAppQr', () => {
     expect(screen.getByText('zmNg Mobile App QR Code')).toBeInTheDocument();
   });
 
-  it('offers no password field: the app asks on the phone', async () => {
+  it('puts a typed password in the code and nowhere else', async () => {
+    const user = userEvent.setup();
     setup();
-    await screen.findByRole('img');
-    expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
-    expect(screen.getByText('The app asks for the password when the profile is added.')).toBeInTheDocument();
-  });
+    const input = screen.getByLabelText('Password');
+    expect(input).toHaveAttribute('type', 'password');
+    expect(input).toHaveAttribute('autocomplete', 'off');
+    expect(input).not.toHaveAttribute('name');
 
+    await user.type(input, 's3cret');
+    const qr = await screen.findByRole('img');
+    await waitFor(() => expect(payloadOf(qr as HTMLImageElement).pw).toBe('s3cret'));
+    const stored = JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
+    expect(stored).not.toContain('s3cret');
+
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(input).toHaveAttribute('type', 'text');
+
+    await user.clear(input);
+    await waitFor(() => expect(payloadOf(qr as HTMLImageElement)).not.toHaveProperty('pw'));
+  });
 });

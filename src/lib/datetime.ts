@@ -25,7 +25,11 @@ export interface DateTimeSettings {
   timeZone?: string | null;
   /** Active UI locale. */
   locale?: string;
+  /** How a date and time reads when no pattern is set. Default: medium, 24 h. */
+  dateTimeOptions?: Intl.DateTimeFormatOptions;
 }
+
+const DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'medium', hour12: false };
 
 export interface DateTimeFormatters {
   formatDate: (value: DateInput) => string;
@@ -82,7 +86,7 @@ export function makeDateTimeFormatters(settings: DateTimeSettings = {}): DateTim
     formatDate: (v) => render(v, settings.datePattern, { dateStyle: 'medium' }),
     formatTime: (v) => render(v, settings.timePattern, { timeStyle: 'medium', hour12: false }),
     formatDateTime: (v) =>
-      render(v, settings.dateTimePattern, { dateStyle: 'medium', timeStyle: 'medium', hour12: false }),
+      render(v, settings.dateTimePattern, settings.dateTimeOptions ?? DATE_TIME_OPTIONS),
     timeZone,
     showsServerZone: Boolean(timeZone && timeZone !== viewerTimeZone()),
   };

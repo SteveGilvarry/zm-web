@@ -155,6 +155,26 @@ test.describe('Logs', () => {
 test.describe('Logs, classic clear button', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
+  test('classic: a day picked in the calendar bounds the log by start time @flow:logs.date-picker @skin:classic @route:logs', async ({
+    loggedInPage: page,
+  }) => {
+    await gotoSkin(page, '/logs', 'classic');
+    const start = page.getByLabel('Start Date/Time', { exact: true }).first();
+    await start.click();
+    const picker = page.getByRole('dialog', { name: 'Start Date/Time' });
+    await picker.locator('[aria-current="date"]').click();
+    await expect(start).toHaveValue(/^\d{4}-\d{2}-\d{2} 00:00:00$/);
+
+    const asked = page.waitForRequest((r) => {
+      const url = new URL(r.url());
+      return url.pathname === '/api/v3/logs' && url.searchParams.has('start');
+    });
+    await picker.getByRole('button', { name: 'Done' }).click();
+    await asked;
+    await expect(picker).toBeHidden();
+    await expect(page).toHaveURL(/start=/);
+  });
+
   test('classic: the clear button reads Clear ALL Logs, then Clear Logs once a row is ticked @flow:logs.clear-label @skin:classic @route:logs', async ({
     loggedInPage: page,
   }) => {

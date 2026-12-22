@@ -51,17 +51,16 @@ describe('configPickerOptions', () => {
     expect(list.some((o) => o.value === 'America/Toronto')).toBe(true);
   });
 
-  it('offers legacy home views, installed languages, locales and skins', () => {
+  it('offers legacy home views, installed languages, every ICU locale and the CSS sets', () => {
     expect(configPickerOptions(cfg({ name: 'ZM_WEB_HOMEVIEW', value: 'console' }), t)!.map((o) => o.value))
       .toEqual(['console', 'events', 'map', 'montage', 'montagereview', 'watch']);
     const langs = configPickerOptions(cfg({ name: 'ZM_LANG_DEFAULT', value: 'en_gb' }), t)!;
-    expect(langs).toContainEqual({ value: 'de_de', label: 'Deutsch' });
+    expect(langs).toContainEqual({ value: 'de_de', label: 'Deutsch (Deutschland)' });
     expect(langs.some((o) => o.value === '')).toBe(false);
     const locales = configPickerOptions(cfg({ name: 'ZM_LOCALE_DEFAULT', value: '' }), t)!;
     expect(locales[0]).toEqual({ value: '', label: 'System Default' });
-    expect(locales.map((o) => o.value)).toContain('pt_BR');
-    expect(configPickerOptions(cfg({ name: 'ZM_SKIN_DEFAULT', value: 'classic' }), t)!.map((o) => o.value))
-      .toEqual(['modern', 'classic']);
+    expect(locales.map((o) => o.value)).toEqual(expect.arrayContaining(['pt_BR', 'agq_CM', 'zu_ZA']));
+    expect(locales.length).toBeGreaterThan(850);
     expect(configPickerOptions(cfg({ name: 'ZM_CSS_DEFAULT', value: 'classic' }), t)!.map((o) => o.value))
       .toEqual(['base', 'classic', 'dark']);
   });
@@ -69,6 +68,10 @@ describe('configPickerOptions', () => {
   it('keeps a stored value the list does not know', () => {
     const list = configPickerOptions(cfg({ name: 'ZM_LANG_DEFAULT', value: 'xx_yy' }), t)!;
     expect(list.at(-1)).toEqual({ value: 'xx_yy', label: 'xx_yy' });
+  });
+
+  it('leaves the skin default as text: ZoneMinder has one skin and does not know this app\'s', () => {
+    expect(configPickerOptions(cfg({ name: 'ZM_SKIN_DEFAULT', value: 'classic' }), t)).toBeNull();
   });
 
   it('leaves every other option alone', () => {

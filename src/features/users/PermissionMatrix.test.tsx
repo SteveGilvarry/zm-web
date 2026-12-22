@@ -113,71 +113,25 @@ describe('PermissionMatrix — rendering', () => {
   });
 });
 
-describe('computeEffectivePermission', () => {
-  it('uses the per-monitor permission when not Inherit', () => {
-    expect(
-      computeEffectivePermission({
-        monitorPermission: 'Edit',
-        groupIds: [1, 2],
-        groupPermissions: { 1: 'None', 2: 'None' },
-        globalMonitors: 'View',
-      }),
-    ).toBe('Edit');
-  });
+describe('computeEffectivePermission (legacy Monitor::effectivePermission)', () => {
+  const base = { monitorId: 9, groupIds: [1, 2, 3], monitorPermissions: {}, groupPermissions: {}, globalMonitors: 'View' };
+  const role = { monitors: 'None', monitorPermissions: {}, groupPermissions: {} };
 
-  it('falls through to the most-permissive group permission when monitor=Inherit', () => {
-    expect(
-      computeEffectivePermission({
-        monitorPermission: 'Inherit',
-        groupIds: [1, 2, 3],
-        groupPermissions: { 1: 'None', 2: 'View', 3: 'Edit' },
-        globalMonitors: 'None',
-      }),
-    ).toBe('Edit');
-  });
-
-  it('ignores groups whose permission is Inherit or absent', () => {
-    expect(
-      computeEffectivePermission({
-        monitorPermission: 'Inherit',
-        groupIds: [1, 2],
-        groupPermissions: { 1: 'Inherit' /* 2 absent */ },
-        globalMonitors: 'View',
-      }),
-    ).toBe('View');
-  });
-
-  it('falls back to the global monitors level when nothing overrides', () => {
-    expect(
-      computeEffectivePermission({
-        monitorPermission: 'Inherit',
-        groupIds: [],
-        groupPermissions: {},
-        globalMonitors: 'View',
-      }),
-    ).toBe('View');
-  });
-
-  it('defaults to None when global is empty/undefined', () => {
-    expect(
-      computeEffectivePermission({
-        monitorPermission: 'Inherit',
-        groupIds: [],
-        groupPermissions: {},
-        globalMonitors: '',
-      }),
-    ).toBe('None');
-  });
-
-  it('returns None when monitor permission is explicitly None even with permissive groups', () => {
-    // monitor-level None must win over group-level Edit — explicit deny.
-    expect(
-      computeEffectivePermission({
-        monitorPermission: 'None',
-        groupIds: [1],
-        groupPermissions: { 1: 'Edit' },
-        globalMonitors: 'Edit',
-      }),
-    ).toBe('None');
+  it.each([
+    ['the monitor row beats every group', { monitorPermissions: { 9: 'Edit' }, groupPermissions: { 1: 'None' } }, 'Edit'],
+    ['a None row on the monitor denies', { monitorPermissions: { 9: 'None' }, groupPermissions: { 1: 'Edit' } }, 'None'],
+    ['an Inherit row says nothing', { monitorPermissions: { 9: 'Inherit' } }, 'View'],
+    ['None on any group wins', { groupPermissions: { 1: 'Edit', 2: 'View', 3: 'None' } }, 'None'],
+    ['Edit beats View among groups', { groupPermissions: { 1: 'View', 2: 'Edit' } }, 'Edit'],
+    ['groups that do not hold the monitor are ignored', { groupPermissions: { 4: 'None' } }, 'View'],
+    ['no rows leaves the global level', {}, 'View'],
+    ['no level at all is None', { globalMonitors: '' }, 'None'],
+    ["the user's groups beat the role", { groupPermissions: { 1: 'View' }, role: { ...role, monitorPermissions: { 9: 'Edit' } } }, 'View'],
+    ["the role's monitor row beats its groups", { role: { ...role, monitorPermissions: { 9: 'View' }, groupPermissions: { 1: 'None' } } }, 'View'],
+    ["None on one of the role's groups wins", { role: { ...role, groupPermissions: { 1: 'Edit', 2: 'None' } } }, 'None'],
+    ['the higher Monitors level applies: role', { role: { ...role, monitors: 'Create' } }, 'Create'],
+    ['the higher Monitors level applies: user', { role }, 'View'],
+  ])('%s', (_name, over, expected) => {
+    expect(computeEffectivePermission({ ...base, ...over })).toBe(expected);
   });
 });

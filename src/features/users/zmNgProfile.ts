@@ -16,6 +16,8 @@ export interface ZmNgProfile {
   name: string;
   portalUrl: string;
   username: string;
+  /** Typed into the QR panel to spare typing it on the phone. Goes nowhere but the code. */
+  password?: string;
 }
 
 export const DEFAULT_PROFILE_NAME = 'ZoneMinder';
@@ -43,9 +45,14 @@ export function zmNgPortalUrl(origin: string, basePath: string = import.meta.env
   return `${origin.replace(/\/+$/, '')}${base}`;
 }
 
-/** The QR text. Keys are the app's; never a password. */
+/** The QR text, under the app's keys. Without a password the app asks for it on the phone. */
 export function zmNgQrPayload(profile: ZmNgProfile): string {
-  return JSON.stringify({ n: profile.name, p: profile.portalUrl, u: profile.username });
+  return JSON.stringify({
+    n: profile.name,
+    p: profile.portalUrl,
+    u: profile.username,
+    ...(profile.password ? { pw: profile.password } : {}),
+  });
 }
 
 /**

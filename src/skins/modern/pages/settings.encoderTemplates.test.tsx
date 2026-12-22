@@ -14,6 +14,9 @@ vi.mock('@/skins/AppShell', () => ({
   AppShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
+const downloadRows = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tableExport', async (original) => ({ ...(await original<object>()), downloadRows }));
+
 const ALL_EDIT = {
   stream: 'Edit', events: 'Edit', control: 'Edit', monitors: 'Edit',
   groups: 'Edit', devices: 'Edit', snapshots: 'Edit', system: 'Edit',
@@ -28,6 +31,8 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
   server.resetHandlers();
   useToastStore.getState().clear();
+  localStorage.clear();
+  downloadRows.mockClear();
 });
 afterAll(() => {
   server.close();
@@ -92,5 +97,30 @@ describe('modern Settings → Encoder Templates', () => {
     await screen.findByText('Low Power');
     expect(screen.queryByRole('button', { name: 'Add Template' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Edit / })).toBeNull();
+  });
+
+  it('Columns hides a column for good, and Export writes the columns left', async () => {
+    signIn();
+    seed();
+    const user = userEvent.setup();
+    const view = await mount();
+    await screen.findByText('Low Power');
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Params' }));
+    const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers()).toEqual(['Encoder', 'Name', 'Description', 'Actions']);
+
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
+    const [rows, columns, format, file] = downloadRows.mock.calls[0];
+    expect(rows).toHaveLength(2);
+    expect(columns.map((c: { key: string }) => c.key)).toEqual(['encoder', 'name', 'description']);
+    expect([format, file]).toEqual(['csv', 'encoder-templates']);
+
+    // The choice outlives the page, as bootstrap-table's cookie does.
+    view.unmount();
+    await mount();
+    await screen.findByText('Low Power');
+    expect(headers()).toEqual(['Encoder', 'Name', 'Description', 'Actions']);
   });
 });

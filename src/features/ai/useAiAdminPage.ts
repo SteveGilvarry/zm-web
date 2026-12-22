@@ -36,6 +36,8 @@ export interface AiDraft {
   enabled: boolean;
   className: string;
   classIndex: string;
+  /** Comma-separated words cameras use for the class in ONVIF events. */
+  aliases: string;
 }
 
 const EMPTY_DRAFT: AiDraft = {
@@ -50,6 +52,7 @@ const EMPTY_DRAFT: AiDraft = {
   enabled: true,
   className: '',
   classIndex: '0',
+  aliases: '',
 };
 
 /** `''` is how the form says "not set"; the API wants `null`. */
@@ -206,6 +209,7 @@ export function useAiAdminPage(section: AiSection) {
       datasetId: String(row.dataset_id),
       className: row.class_name,
       classIndex: String(row.class_index),
+      aliases: row.aliases ?? '',
     });
   const closeEditor = () => setDraft(null);
 
@@ -253,6 +257,7 @@ export function useAiAdminPage(section: AiSection) {
         class_name: d.className.trim(),
         class_index: Number(d.classIndex) || 0,
         description: orNull(d.description),
+        aliases: orNull(d.aliases),
       };
       return d.id == null ? createAiObjectClass(body) : updateAiObjectClass(d.id, body);
     },
