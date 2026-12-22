@@ -14,6 +14,7 @@ import { pickChosen } from '@/test/chosen';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/components/common/toastStore';
 import { useMonitorFilterStore } from '@/stores/monitorFilter';
+import { useEventsStripStore } from '@/stores/eventsStrip';
 import { useMontageStore, useReviewRangeStore } from '@/stores/montage';
 import { DEFAULT_REVIEW_FILTERS } from '@/features/montagereview/useReviewEvents';
 import { useMonitorFilterRowStore } from '@/stores/monitorFilterRow';
@@ -76,6 +77,7 @@ beforeEach(() => {
     reviewFit: false, reviewFilters: DEFAULT_REVIEW_FILTERS, reviewPanelOpen: true, reviewTimelineOpen: true,
   });
   useReviewRangeStore.setState({ range: null });
+  useEventsStripStore.setState({ terms: {} });
 });
 afterEach(() => {
   server.resetHandlers();
@@ -136,6 +138,13 @@ function stub({ monitors = MONITORS, events = EVENTS }: { monitors?: unknown[]; 
   );
 }
 
+/** Type into a Date Time box and leave it, which is when legacy takes the value. */
+function typeDate(label: string, value: string) {
+  const box = screen.getByLabelText(label);
+  fireEvent.change(box, { target: { value } });
+  fireEvent.blur(box);
+}
+
 async function mount() {
   const { default: Page } = await import('./montagereview');
   return renderWithProviders(<Page />);
@@ -192,7 +201,7 @@ describe('ClassicMontageReviewPage — event filters', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Clear notes' }));
-    expect(useMontageStore.getState().reviewFilters).toMatchObject({ tagIds: [-1], notes: [] });
+    expect(useEventsStripStore.getState().terms).toEqual({ tag: 'any' });
   });
 });
 
@@ -244,8 +253,9 @@ describe('ClassicMontageReviewPage', () => {
     const end = screen.getByLabelText('Date Time <=') as HTMLInputElement;
     const span = new Date(end.value).getTime() - new Date(start.value).getTime();
     expect(span).toBeCloseTo(3600_000, -4);
-    // To the second, like legacy's datetimepicker.
-    expect(start).toHaveAttribute('step', '1');
+    // Legacy's datetimepicker is a text box, to the second.
+    expect(start).toHaveAttribute('type', 'text');
+    expect(start.value).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   });
 
   it('the 24 Hour preset widens the window and takes the pressed state', async () => {
@@ -303,12 +313,12 @@ describe('ClassicMontageReviewPage', () => {
 
     const bar = await screen.findByRole('toolbar', { name: 'Review range' });
     // Pull the start back first — an edit that would invert the window is refused.
-    fireEvent.change(screen.getByLabelText('Date Time >='), { target: { value: '2026-08-20T06:00' } });
-    fireEvent.change(screen.getByLabelText('Date Time <='), { target: { value: '2026-08-20T12:00' } });
+    typeDate('Date Time >=', '2026-08-20 06:00:00');
+    typeDate('Date Time <=', '2026-08-20 12:00:00');
 
     await waitFor(() => expect((screen.getByLabelText('Date Time >=') as HTMLInputElement).value)
-      .toBe('2026-08-20T06:00'));
-    expect((screen.getByLabelText('Date Time <=') as HTMLInputElement).value).toBe('2026-08-20T12:00');
+      .toBe('2026-08-20 06:00:00'));
+    expect((screen.getByLabelText('Date Time <=') as HTMLInputElement).value).toBe('2026-08-20 12:00:00');
     expect(within(bar).getByRole('button', { name: '1 Hour' })).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -317,14 +327,14 @@ describe('ClassicMontageReviewPage', () => {
     await mount();
 
     await screen.findByTestId('review-classic-grid');
-    fireEvent.change(screen.getByLabelText('Date Time <='), { target: { value: '2020-01-01T00:00' } });
+    typeDate('Date Time <=', '2020-01-01 00:00:00');
     await waitFor(() => expect((screen.getByLabelText('Date Time >=') as HTMLInputElement).value)
-      .toBe('2019-12-31T23:00'));
+      .toBe('2019-12-31 23:00:00'));
 
     // Start pulled two days back: legacy keeps at most a day after it.
-    fireEvent.change(screen.getByLabelText('Date Time >='), { target: { value: '2019-12-29T23:00' } });
+    typeDate('Date Time >=', '2019-12-29 23:00:00');
     await waitFor(() => expect((screen.getByLabelText('Date Time <=') as HTMLInputElement).value)
-      .toBe('2019-12-30T23:00'));
+      .toBe('2019-12-30 23:00:00'));
   });
 
   it('Live swaps the recordings for live cells and drops the timeline', async () => {
@@ -577,8 +587,8 @@ describe('ClassicMontageReviewPage', () => {
     expect(within(grid).getByTitle('2 Cam 2')).toBeInTheDocument();
     expect(within(grid).queryByTitle('1 Cam 1')).toBeNull();
 
-    expect((screen.getByLabelText('Date Time >=') as HTMLInputElement).value).toBe('2026-08-20T06:00');
-    expect((screen.getByLabelText('Date Time <=') as HTMLInputElement).value).toBe('2026-08-20T07:00');
+    expect((screen.getByLabelText('Date Time >=') as HTMLInputElement).value).toBe('2026-08-20 06:00:00');
+    expect((screen.getByLabelText('Date Time <=') as HTMLInputElement).value).toBe('2026-08-20 07:00:00');
     // A URL window is a custom one — no preset is pressed.
     const bar = screen.getByRole('toolbar', { name: 'Review range' });
     expect(within(bar).getByRole('button', { name: '24 Hour' })).toHaveAttribute('aria-pressed', 'false');
@@ -617,7 +627,8 @@ describe('ClassicMontageReviewPage — Fit', () => {
     await mount();
     await screen.findByTestId('review-classic-grid');
 
-    expect(useMontageStore.getState().reviewFit).toBe(true);
+    // For this visit only: the URL does not change the remembered choice.
+    expect(useMontageStore.getState().reviewFit).toBe(false);
     expect(screen.queryByRole('slider', { name: 'Scale' })).toBeNull();
   });
 
@@ -672,11 +683,8 @@ describe('ClassicMontageReviewPage — Events, All Events from live, fps', () =>
     await mount();
     await screen.findByTestId('review-classic-grid');
     const bar = screen.getByRole('toolbar', { name: 'Review range' });
-    // A datetime-local input drops a `:00` seconds part from its value, so a
-    // window that starts on a whole minute reads back five characters short.
-    const withSeconds = (v: string) => (v.length === 16 ? `${v}:00` : v);
-    const start = withSeconds((screen.getByLabelText('Date Time >=') as HTMLInputElement).value);
-    const end = withSeconds((screen.getByLabelText('Date Time <=') as HTMLInputElement).value);
+    const start = (screen.getByLabelText('Date Time >=') as HTMLInputElement).value.replace(' ', 'T');
+    const end = (screen.getByLabelText('Date Time <=') as HTMLInputElement).value.replace(' ', 'T');
 
     await user.click(within(bar).getByRole('button', { name: 'Events' }));
 
