@@ -156,8 +156,6 @@ export function ClassicOnvifProbe({ onApply, onClose }: {
       {badAddress && <p role="alert" className="text-[#a94442]">{t('Enter an address, or an http:// or https:// URL.')}</p>}
       <p>
         {t('Optionally supply user name and password for the selected camera. Leave blank if the camera does not require authentication.')}
-        <br />
-        {t('If no user has been created for the camera then the user given here will be created with the given password.')}
       </p>
       <div className="flex items-center gap-2">
         <label htmlFor={`${id}-user`}>{t('Username')}</label>
