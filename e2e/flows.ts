@@ -159,10 +159,12 @@ export const FLOWS: Flow[] = [
   { id: 'logs.level-filter', page: 'logs', skins: BOTH, rows: ['options:L8'] },
   { id: 'logs.component-filter', page: 'logs', skins: BOTH, rows: ['options:L7'] },
   { id: 'logs.paging', page: 'logs', skins: BOTH, rows: ['options:L16'] },
+  { id: 'logs.date-picker', page: 'logs', skins: ['classic'], rows: ['options:L10'] },
   { id: 'logs.clear-label', page: 'logs', skins: ['classic'], rows: ['options:L4'] },
 
   // Reports and audit.
   { id: 'reports.classic-back', page: 'reports.list', skins: ['classic'], rows: ['options:P1'] },
+  { id: 'reports.table-tools', page: 'reports.list', skins: BOTH, rows: ['options:P4'] },
   { id: 'reports.create', page: 'reports.list', skins: BOTH },
   { id: 'reports.open', page: 'reports.detail', skins: BOTH, rows: ['options:Q2'] },
   { id: 'audit.widen-window', page: 'audit', skins: BOTH },

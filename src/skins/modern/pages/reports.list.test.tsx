@@ -5,7 +5,7 @@
  * handler set, so the route module, `SkinPage`, the modern shell, the
  * `RequirePerm` gates and every outgoing request are all exercised.
  */
-import { describe, expect, it, vi, afterEach } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { toApiDateTime } from '@/features/reports/datetime';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -17,9 +17,16 @@ import { setupMockServer, server, db } from '@/test/msw/server';
 import { makeFilter, makeReport, paginated } from '@/test/fixtures';
 import type { Report } from '@/api/reports';
 
+const downloadRows = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tableExport', async (original) => ({ ...(await original<object>()), downloadRows }));
+
 setupMockServer();
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  downloadRows.mockClear();
+  localStorage.removeItem('zm-web.reports.hiddenColumns');
+});
 
 /** The saved-reports table, once the lazy page chunk has painted. */
 async function reportsTable() {
@@ -359,5 +366,56 @@ describe('ReportsListPage — modern skin', () => {
       'Recent motion',
       'Overnight',
     ]);
+  });
+});
+
+describe('ReportsListPage table tools, modern skin', () => {
+  beforeEach(() => {
+    db.reports = Array.from({ length: 12 }, (_, i) =>
+      makeReport({ id: i + 1, name: `Report ${i + 1}`, filter_id: 1, interval: 86400 }));
+    db.filters = [makeFilter({ id: 1, name: 'Recent motion' })];
+  });
+  const rows = () => screen.getAllByRole('link', { name: /^Report \d+$/ });
+
+  it('shows every report until pagination is on, then pages and jumps', async () => {
+    const user = userEvent.setup();
+    renderRoute('/reports');
+    await reportsTable();
+    expect(rows()).toHaveLength(12);
+
+    await user.click(screen.getByRole('button', { name: 'Pagination' }));
+    expect(rows()).toHaveLength(10);
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(rows()).toHaveLength(2);
+    await user.type(screen.getByRole('textbox', { name: 'Jump to page' }), '1{Enter}');
+    expect(rows()).toHaveLength(10);
+    await user.selectOptions(screen.getByLabelText('Rows per page'), 'All');
+    expect(rows()).toHaveLength(12);
+  });
+
+  it('hides a column and exports what the table shows', async () => {
+    const user = userEvent.setup();
+    renderRoute('/reports');
+    await reportsTable();
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Range' }));
+    expect(screen.queryByRole('columnheader', { name: 'Range' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    await user.click(screen.getByRole('menuitem', { name: 'JSON' }));
+    const [out, columns] = downloadRows.mock.calls[0];
+    expect(columns.map((c: { label: string }) => c.label)).toEqual(['Name', 'Filter', 'Interval']);
+    expect(out[0]).toEqual({ name: 'Report 1', filter: 'Recent motion', interval: '1 day' });
+  });
+
+  it('puts the table in fullscreen', async () => {
+    const user = userEvent.setup();
+    renderRoute('/reports');
+    await reportsTable();
+    const request = vi.fn(() => Promise.resolve());
+    Element.prototype.requestFullscreen = request;
+    await user.click(screen.getByRole('button', { name: 'Fullscreen' }));
+    expect((request.mock.contexts[0] as unknown as Element).contains(screen.getByRole('table'))).toBe(true);
+    Reflect.deleteProperty(Element.prototype, 'requestFullscreen');
   });
 });

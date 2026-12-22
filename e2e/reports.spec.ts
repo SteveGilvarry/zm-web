@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect, gotoSkin, SKINS, seededOnly, apiFetch } from './fixtures';
 import { SEED } from './seed/seed-data';
 import { expectPath } from './helpers/url';
@@ -36,6 +37,25 @@ test.describe('Reports', () => {
           );
         }
       }
+    });
+
+    test(`${skin}: hiding a column takes it out of the table and the export @flow:reports.table-tools @skin:${skin} @route:reports.list`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, '/reports', skin);
+      const header = page.getByRole('columnheader', { name: 'Interval' });
+      await expect(header).toBeVisible();
+      await page.getByRole('button', { name: 'Columns' }).click();
+      await page.getByRole('checkbox', { name: 'Interval' }).click();
+      await expect(header).toBeHidden();
+      await page.keyboard.press('Escape');
+
+      await page.getByRole('button', { name: 'Export data' }).click();
+      const download = page.waitForEvent('download');
+      await page.getByRole('menuitem', { name: 'CSV' }).click();
+      const file = await readFile(await (await download).path(), 'utf8');
+      expect(file).toContain('e2e-Weekly motion');
+      expect(file.split('\n')[0]).not.toContain('Interval');
     });
 
     test(`${skin}: opening a report loads its saved settings @flow:reports.open @skin:${skin} @route:reports.detail`, async ({
