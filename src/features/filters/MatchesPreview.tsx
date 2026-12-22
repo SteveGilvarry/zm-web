@@ -16,7 +16,7 @@ import { ExportEventsModal } from '@/features/events/ExportEventsModal';
 import type { Monitor, ZmEvent } from '@/types';
 import { fetchExportMatches } from './exportMatches';
 import type { ReviewSearch } from './reviewLink';
-import { eventsSearchFromQuery } from './eventsLink';
+import { eventsSearchFromQuery, exportSearchFromQuery } from './eventsLink';
 import { useFilterPreview, CLIENT_PREVIEW_WINDOW } from './useFilterPreview';
 
 interface MatchesPreviewProps {
@@ -186,16 +186,28 @@ export function MatchesPreview({ query, monitors, actions, reviewSearch, variant
         )}
 
         {/* Legacy's Export Matches (filter.js:178): the export view on these terms. */}
-        <button
-          type="button"
-          onClick={() => exportMutation.mutate()}
-          disabled={exportMutation.isPending}
-          title={t('Export the events these conditions match')}
-          className={btn(false)}
-        >
-          {exportMutation.isPending ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
-          {t('Export matches')}
-        </button>
+        {classic ? (
+          <Link
+            to="/events/export"
+            search={exportSearchFromQuery(query)}
+            title={t('Export the events these conditions match')}
+            className={btn(false)}
+          >
+            <Download size={11} />
+            {t('Export matches')}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => exportMutation.mutate()}
+            disabled={exportMutation.isPending}
+            title={t('Export the events these conditions match')}
+            className={btn(false)}
+          >
+            {exportMutation.isPending ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
+            {t('Export matches')}
+          </button>
+        )}
 
         {classic ? (
           // Legacy draws Execute on every form, disabled until an action is

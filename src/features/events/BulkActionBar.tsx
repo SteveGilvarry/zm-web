@@ -217,7 +217,11 @@ export function BulkActionBar({
           variant={variant}
           icon={<ExternalLink size={12} />}
           label={t('Export')}
-          onClick={() => setMediaOpen('export')}
+          onClick={() => {
+            // Legacy's Export is a page (`?view=export&eids[]=`); modern keeps its dialog.
+            if (classic) void navigate({ to: '/events/export', search: { eids: orderedIds } });
+            else setMediaOpen('export');
+          }}
           disabled={busy || ids.length === 0}
         />
         <BulkBtn

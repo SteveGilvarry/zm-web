@@ -24,3 +24,9 @@ export function eventsSearchFromQuery(query: FilterQuery): EventsMatchesSearch {
   }
   return out;
 }
+
+/** `/events/export` search for classic's Export Matches (filter.js:178): the same, with the filter's limit. */
+export function exportSearchFromQuery(query: FilterQuery): EventsMatchesSearch & { limit?: number } {
+  const limit = Math.floor(Number(query.limit ?? 0));
+  return { ...eventsSearchFromQuery(query), ...(limit > 0 ? { limit } : {}) };
+}

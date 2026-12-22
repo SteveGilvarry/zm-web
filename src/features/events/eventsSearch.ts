@@ -249,6 +249,39 @@ export function termsFromEventsSearch(s: EventsSearchParams, timeZone?: string):
 }
 
 /**
+ * `/events/export`, legacy's `?view=export`: the ticked events (`eids`, or
+ * one `eid`), or a filter (`terms` or `filter_id`, with its `limit`).
+ */
+export interface EventsExportSearch {
+  /** An empty list is a selection that holds no usable id: it selects nothing. */
+  eids?: number | number[];
+  terms?: string;
+  filter_id?: number;
+  limit?: number;
+  sort?: EventSortField;
+  dir?: SortDirection;
+}
+
+/** `validateSearch` for `/events/export`. */
+export function parseEventsExportSearch(search: Record<string, unknown>): EventsExportSearch {
+  const given = search.eids ?? search.eid;
+  const { terms, filter_id, sort, dir } = parseEventsSearch(search);
+  const out: EventsExportSearch = {
+    eids: given === undefined || given === '' ? undefined : monitorIdsToSearch(intList(given)) ?? [],
+    terms, filter_id, limit: int(search.limit), sort, dir,
+  };
+  for (const k of Object.keys(out) as (keyof EventsExportSearch)[]) {
+    if (out[k] === undefined) delete out[k];
+  }
+  return out;
+}
+
+/** The picked events, or `null` when the page was not opened on a selection. */
+export function exportIdsFromSearch(s: EventsExportSearch): number[] | null {
+  return s.eids === undefined ? null : intList(s.eids);
+}
+
+/**
  * What the list puts on its links to `/events/$eventId`, so Prev / Next
  * there walk the set the operator was looking at, in its order (legacy
  * carries `filterQuery` + `sortQuery` the same way). Same shape as the list's

@@ -14,7 +14,6 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { EventKeyFrames } from '@/features/events/EventKeyFrames';
 import { EventEditForm } from '@/features/events/EventEditForm';
-import { ExportEventsModal } from '@/features/events/ExportEventsModal';
 import { GenerateVideoModal } from '@/features/events/GenerateVideoModal';
 import { maxScoreFrameParams } from '@/features/events/maxScoreLink';
 import { useEventFileCheck } from '@/features/events/useEventFileCheck';
@@ -66,7 +65,7 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
   const { event, monitor, videoRef, playerRef, tagApiRef } = s;
   // Legacy's `file_exists($Event->Path())` warning (event.php:207).
   const { missingPath } = useEventFileCheck(event);
-  const [mediaOpen, setMediaOpen] = useState<'export' | 'video' | null>(null);
+  const [mediaOpen, setMediaOpen] = useState<'video' | null>(null);
   useDocumentTitle(event ? t('Event {{id}}', { id: event.id }) : t('Event'));
 
   if (!s.isAuthenticated) return null;
@@ -145,10 +144,15 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
                     {t('Edit')}
                   </ClassicButton>
                 </RequirePerm>
-                <ClassicButton onClick={() => setMediaOpen('export')} title={t('Export')}>
+                <Link
+                  to="/events/export"
+                  search={{ eids: event.id }}
+                  title={t('Export')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border rounded-sm whitespace-nowrap bg-[#e9ecef] border-[#adb5bd] text-zinc-800 hover:bg-[#dde1e5]"
+                >
                   <ExternalLink size={14} />
                   {t('Export')}
-                </ClassicButton>
+                </Link>
                 {/* No stored video file, no download (legacy hides it). */}
                 {s.downloadFileName && (
                   <ClassicLinkButton href={s.downloadUrl} download title={t('Download {{file}}', { file: s.downloadFileName })}>
@@ -428,14 +432,6 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
                 </table>
               )}
 
-              <ExportEventsModal
-                isOpen={mediaOpen === 'export'}
-                onClose={() => setMediaOpen(null)}
-                ids={[event.id]}
-                events={[event]}
-                monitorName={() => monitor?.name ?? String(event.monitor_id)}
-                variant="classic"
-              />
               <GenerateVideoModal
                 isOpen={mediaOpen === 'video'}
                 onClose={() => setMediaOpen(null)}

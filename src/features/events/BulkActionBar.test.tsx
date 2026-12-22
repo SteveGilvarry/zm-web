@@ -342,7 +342,6 @@ describe('BulkActionBar — export and download video', () => {
     const dl = stubDownloads();
     renderWithProviders(
       <BulkActionBar
-        variant="classic"
         selectedIds={new Set([42, 7])}
         events={[{ ...event(7, 0), disk_space: 1024 }, { ...event(42, 1), disk_space: 2048 }]}
         onClear={() => {}}
@@ -354,7 +353,7 @@ describe('BulkActionBar — export and download video', () => {
     expect(dialog).toHaveTextContent('Export the following 2 events:');
     // Archived rows carry legacy's star; the footer sums the disk space.
     expect(within(dialog).getByText('42*')).toBeInTheDocument();
-    expect(within(dialog).getByText('3.00kB')).toBeInTheDocument();
+    expect(within(dialog).getByText('3.0 KB')).toBeInTheDocument();
     // Tar is not served.
     expect(within(dialog).getByRole('radio', { name: 'Tar' })).toBeDisabled();
     expect(within(dialog).getByRole('radio', { name: 'Zip' })).toBeChecked();
@@ -369,6 +368,17 @@ describe('BulkActionBar — export and download video', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Download' }));
     expect(dl.saved).toEqual(['zm-events-2.zip', 'zm-events-2.zip']);
     dl.restore();
+  });
+
+  it('classic Export opens the export page on the ticked rows, as legacy does', async () => {
+    const user = userEvent.setup();
+    mockNavigate.mockClear();
+    renderWithProviders(
+      <BulkActionBar variant="classic" selectedIds={new Set([42, 7])} events={[event(7, 0), event(42, 1)]} onClear={() => {}} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/events/export', search: { eids: [7, 42] } });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('Export stays disabled with every part unticked and reports a failure', async () => {
