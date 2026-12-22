@@ -7,20 +7,28 @@ import { Modal } from '@/components/common/Modal';
 import { QueryState } from '@/components/common/QueryState';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { paramsSummary } from '@/features/encoderTemplates/encoderParams';
-import { useEncoderTemplatesPage } from '@/features/encoderTemplates/useEncoderTemplatesPage';
+import { useEncoderTemplatesPage, type TemplateColumn } from '@/features/encoderTemplates/useEncoderTemplatesPage';
+import { useHiddenColumns } from '@/hooks/useHiddenColumns';
 import { useOptionsTabs } from '@/features/settings/useOptionsTabs';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
+import { ClassicColumnMenu } from '../components/ColumnMenu';
+import { ClassicExportMenu } from '../components/ExportMenu';
 import { OptionsRail } from '../components/settings/OptionsRail';
 import { ClassicButton, ClassicTable, classicInput, classicTd, classicTh } from '../components/settings/primitives';
+
+const COLUMNS = ['id', 'encoder', 'name', 'params', 'actions'] as const satisfies readonly TemplateColumn[];
 
 /**
  * Options → Encoder Templates, classic skin (`_options_encoderTemplates.php`):
  * heading and blurb, Filter by Encoder, [Add New Template], then Id /
- * Encoder / Name / Params / Actions with Edit, Copy and Delete per row.
+ * Encoder / Name / Params / Actions with Edit, Copy and Delete per row,
+ * and bootstrap-table's Columns and Export menus over the table.
  */
 export default function ClassicEncoderTemplatesPage() {
   const { t } = useTranslation();
   const p = useEncoderTemplatesPage();
+  const cols = useHiddenColumns('zm-web.encoderTemplates.classicHiddenColumns', COLUMNS);
+  const label = { id: t('Id'), encoder: t('Encoder'), name: t('Name'), params: t('Params'), actions: t('Actions') };
   const tabs = useOptionsTabs();
   useSiteTitle(t('Encoder Templates'));
 
@@ -51,10 +59,21 @@ export default function ClassicEncoderTemplatesPage() {
                     {p.encoderOptions.map((enc) => <option key={enc} value={enc}>{enc}</option>)}
                   </select>
                 </div>
-                <div>
+                <div className="flex flex-wrap items-center gap-2">
                   <ClassicButton tone="primary" disabled={!p.canEdit} onClick={p.openNew}>
                     {t('Add New Template')}
                   </ClassicButton>
+                  <div className="ms-auto flex items-center gap-1">
+                    <ClassicColumnMenu
+                      columns={COLUMNS.map((key) => ({ key, label: label[key] }))}
+                      visible={cols.visible}
+                      onToggle={cols.toggle}
+                    />
+                    <ClassicExportMenu
+                      onExport={(format) => p.exportTable(format, cols.visible)}
+                      disabled={p.templates.length === 0}
+                    />
+                  </div>
                 </div>
 
                 <QueryState
@@ -68,11 +87,7 @@ export default function ClassicEncoderTemplatesPage() {
                   <ClassicTable>
                     <thead>
                       <tr>
-                        <th className={classicTh}>{t('Id')}</th>
-                        <th className={classicTh}>{t('Encoder')}</th>
-                        <th className={classicTh}>{t('Name')}</th>
-                        <th className={classicTh}>{t('Params')}</th>
-                        <th className={classicTh}>{t('Actions')}</th>
+                        {cols.visible.map((key) => <th key={key} className={classicTh}>{label[key]}</th>)}
                       </tr>
                     </thead>
                     <tbody>
@@ -80,11 +95,13 @@ export default function ClassicEncoderTemplatesPage() {
                         const params = paramsSummary(tpl.params);
                         return (
                           <tr key={tpl.id}>
-                            <td className={clsx(classicTd, 'tabular-nums')}>{tpl.id}</td>
-                            <td className={classicTd}>{tpl.encoder}</td>
-                            <td className={classicTd}>{tpl.name}</td>
-                            <td className={clsx(classicTd, 'font-mono text-xs')} title={params.full}>{params.short}</td>
-                            <td className={clsx(classicTd, 'whitespace-nowrap')}>
+                            {cols.isVisible('id') && <td className={clsx(classicTd, 'tabular-nums')}>{tpl.id}</td>}
+                            {cols.isVisible('encoder') && <td className={classicTd}>{tpl.encoder}</td>}
+                            {cols.isVisible('name') && <td className={classicTd}>{tpl.name}</td>}
+                            {cols.isVisible('params') && (
+                              <td className={clsx(classicTd, 'font-mono text-xs')} title={params.full}>{params.short}</td>
+                            )}
+                            {cols.isVisible('actions') && <td className={clsx(classicTd, 'whitespace-nowrap')}>
                               <span className="inline-flex gap-1">
                                 <ClassicButton
                                   disabled={!p.canEdit}
@@ -108,7 +125,7 @@ export default function ClassicEncoderTemplatesPage() {
                                   {t('Delete')}
                                 </ClassicButton>
                               </span>
-                            </td>
+                            </td>}
                           </tr>
                         );
                       })}
