@@ -221,6 +221,90 @@ test.describe('Monitor editor', () => {
     expect(posts).toEqual([]);
   });
 
+  for (const skin of SKINS) {
+    // Legacy `cloneZones`: the new monitor's default zone becomes a copy of
+    // the source's. The writes are answered here, so no monitor is added to
+    // the lists the other specs count; the source's zone is the real one.
+    test(`${skin}: Clone copies the zones over the new monitor's default one @flow:monitors.clone-zones @skin:${skin} @route:monitors.list`, async ({
+      loggedInPage: page,
+    }) => {
+      const source = SEED.monitors.garage;
+      const name = SEED.monitors.names[source];
+      const newId = 99_001;
+      const writes: Array<{ call: string; body: unknown }> = [];
+      const zonesOf = await apiFetch(page, `/api/v3/monitors/${source}/zones`);
+      const [zone] = (zonesOf.body as { items: Array<{ name: string; coords: string }> }).items;
+      await page.route(
+        (url) => url.pathname === '/api/v3/monitors' || url.pathname === `/api/v3/monitors/${newId}/zones` || /^\/api\/v3\/zones\/\d+$/.test(url.pathname),
+        async (route) => {
+          const request = route.request();
+          const path = new URL(request.url()).pathname;
+          if (request.method() === 'GET') {
+            if (path !== `/api/v3/monitors/${newId}/zones`) return route.fallback();
+            return route.fulfill({
+              json: { items: [{ ...zone, id: 99_002, monitor_id: newId, name: 'All' }], total: 1, per_page: 1000, current_page: 1, last_page: 1 },
+            });
+          }
+          const body = request.postDataJSON() as Record<string, unknown>;
+          writes.push({ call: `${request.method()} ${path}`, body });
+          return route.fulfill({ json: { ...body, id: path === '/api/v3/monitors' ? newId : 99_002 } });
+        },
+      );
+
+      await gotoSkin(page, '/monitors', skin);
+      if (skin === 'classic') {
+        await page.getByTestId(`console-row-${source}`).getByRole('checkbox').check();
+        await page.getByRole('button', { name: 'Clone', exact: true }).click();
+      } else {
+        await page.getByRole('button', { name: `Clone ${name}`, exact: true }).first().click();
+      }
+      const editor = page.getByTestId('monitor-editor');
+      await expect(editor).toBeVisible({ timeout: 15_000 });
+      await expect(editor.getByRole('checkbox', { name: 'Also clone the zones' })).toBeChecked();
+      await editor.getByRole('button', { name: skin === 'classic' ? 'Save and close' : 'Create monitor', exact: true }).click();
+
+      await expect(editor).toBeHidden({ timeout: 15_000 });
+      expect(writes.map((w) => w.call)).toEqual(['POST /api/v3/monitors', 'PUT /api/v3/zones/99002']);
+      expect(writes[0].body).toMatchObject({ name: `Clone of ${name}` });
+      expect(writes[1].body).toMatchObject({ name: zone.name, coords: zone.coords });
+    });
+
+    // Legacy's "At a time" trigger. The seed has no device with a light or a
+    // speaker, so the list of them and the save are answered here.
+    test(`${skin}: an action can run at a time of day @flow:monitor-editor.scheduled-action @skin:${skin} @route:monitors.watch`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      const id = scratchMonitor(testInfo.project.name);
+      let sent: unknown = null;
+      await page.route((url) => url.pathname === `/api/v3/monitors/${id}/actions/targets`, (route) => route.fulfill({
+        json: [{ id, name: 'e2e light', device_class: 'Camera', types: ['LightOn', 'LightOff'], min_audio_file: null, max_audio_file: null }],
+      }));
+      await page.route((url) => url.pathname === `/api/v3/monitors/${id}/actions`, (route) => {
+        if (route.request().method() === 'GET') return route.fulfill({ json: [] });
+        sent = route.request().postDataJSON();
+        return route.fulfill({ json: { ...(sent as object), id: 1, monitor_id: id } });
+      });
+
+      await gotoSkin(page, `/monitors/${id}`, skin);
+      await page.getByRole('button', { name: /edit configuration|^edit monitor$|^edit$/i }).first().click();
+      const editor = page.getByTestId('monitor-editor');
+      await expect(editor).toBeVisible({ timeout: 15_000 });
+      await editor
+        .getByRole('navigation', { name: /monitor tabs|edit sections/i })
+        .getByRole('button', { name: /^actions\b/i })
+        .click();
+      if (skin === 'modern') await editor.getByRole('button', { name: 'Add action' }).click();
+      await editor.getByRole('combobox', { name: 'Action 1: Device' }).selectOption({ label: 'e2e light' });
+      await editor.getByRole('combobox', { name: 'Action 1: When' }).selectOption({ label: 'At a time' });
+      await editor.getByRole('combobox', { name: 'Action 1: Schedule day' }).selectOption({ label: 'Sunday' });
+      await editor.getByLabel('Action 1: Schedule time').fill('06:05');
+      await editor.getByRole('button', { name: /^save( \d+)?$/i }).first().click();
+      await expect.poll(() => sent).toMatchObject({
+        target_monitor_id: id, action_type: 'LightOn', trigger_on: 'Schedule', schedule: '5 6 * * 0',
+      });
+    });
+  }
+
   // Legacy's console table on the modern Monitors page: header sort, the
   // checkbox column, Select narrowing to the checked rows, and the sort kept
   // across a reload (legacy's `zmConsoleTable` cookie).

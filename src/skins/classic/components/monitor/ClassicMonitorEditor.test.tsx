@@ -555,7 +555,10 @@ describe('ClassicMonitorEditor', () => {
     expect(tab('Zones')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     // Legacy validateForm: an Ffmpeg monitor needs a Source Path.
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     await user.click(screen.getByRole('button', { name: 'Save and close' }));
+    expect(alert).toHaveBeenCalledWith('Source -> Path must be set to a valid value');
+    alert.mockRestore();
     expect(await screen.findByText('Source -> Path must be set to a valid value')).toBeInTheDocument();
     expect(tab('Source')).toHaveAttribute('aria-current', 'page');
     await user.type(screen.getByRole('textbox', { name: 'Source Path' }), 'rtsp://10.0.0.3/live');
