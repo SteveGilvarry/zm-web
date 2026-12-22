@@ -38,6 +38,7 @@ silently doing nothing.
 - Safari: selects and the Columns menu respond to the keyboard after a click.
 - The playback clock uses the server's timezone.
 - Toolbars no longer run off the screen on laptops.
+- The event player's controls fit on a portrait camera's picture.
 
 ## [0.9.0] — 2026-08-23
 

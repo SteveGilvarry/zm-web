@@ -468,8 +468,10 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
                       />
                     </div>
 
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
+                    {/* Wraps: a portrait camera's picture is narrower than one
+                        row, and the box clips what overflows it. */}
+                    <div className="flex flex-wrap items-center justify-between gap-y-1">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         {/* Play/Pause */}
                         <button
                           onClick={s.handlePlayPause}
@@ -518,12 +520,12 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
                         </button>
 
                         {/* Time */}
-                        <span className="text-sm font-mono text-white">
+                        <span className="text-sm font-mono text-white whitespace-nowrap">
                           {formatTime(currentTime)} / {formatTime(duration)}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 ms-auto">
                         {/* Volume */}
                         <button
                           onClick={s.handleToggleMute}
