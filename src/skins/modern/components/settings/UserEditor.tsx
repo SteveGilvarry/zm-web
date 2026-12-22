@@ -394,7 +394,8 @@ function MonitorPermissionsTab({ user }: { user: User }) {
 
   const matrixRows = rows.map(({ effective, ...row }) => ({
     ...row,
-    trailing: <PermPill value={effective} />,
+    // Unknown until the role's own rows have loaded.
+    trailing: effective === null ? '—' : <PermPill value={effective} />,
   }));
 
   return (
@@ -402,8 +403,8 @@ function MonitorPermissionsTab({ user }: { user: User }) {
       <p className="text-xs text-fg-muted">
         <Shield size={12} className="inline -mt-0.5 me-1" aria-hidden />
         <Trans>
-          Per-monitor overrides. The <strong>Effective</strong> column shows the level after
-          combining global Monitors → group → monitor.
+          Per-monitor overrides. The <strong>Effective</strong> column shows the level that applies:
+          the monitor, then its groups, then the role, then the global Monitors level.
         </Trans>
       </p>
       <div ref={scrollRef} className="max-h-[420px] overflow-auto border border-border-subtle rounded">

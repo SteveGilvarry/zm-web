@@ -1,7 +1,5 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { listGroupMonitors } from '@/api/groups';
-import { getMonitors } from '@/api/monitors';
 import { listGroupsPermissions } from '@/api/groupsPermissions';
 import {
   listMonitorsPermissions,
@@ -11,8 +9,10 @@ import {
   type MonitorPermission,
 } from '@/api/monitorsPermissions';
 import { useToast } from '@/components/common/toastStore';
+import { useRoleGrants } from '@/features/roles/useRolePermissions';
 import type { User } from '@/types';
 import { computeEffectivePermission, INHERIT_LEVEL_OPTIONS } from './permissions';
+import { usePermissionTargets } from './usePermissionTargets';
 
 export interface MonitorPermissionRow {
   key: string;
@@ -20,8 +20,8 @@ export interface MonitorPermissionRow {
   sublabel: string;
   value: string;
   options: readonly string[];
-  /** Level after combining global Monitors → group → monitor. */
-  effective: string;
+  /** The level that applies (`computeEffectivePermission`); null while the role's part is unknown. */
+  effective: string | null;
 }
 
 /**
@@ -35,10 +35,8 @@ export function useMonitorPermissions(user: User) {
   const userId = user.id;
   const globalMonitors = user.monitors || 'None';
 
-  const monitorsQ = useQuery({
-    queryKey: ['monitors', 'for-permissions'],
-    queryFn: () => getMonitors({ page: 1, page_size: 1000 }),
-  });
+  const targets = usePermissionTargets(true);
+  const role = useRoleGrants(user.role_id ?? null);
   const monPermsQ = useQuery({
     queryKey: ['monitors-permissions', 'all'],
     queryFn: () => listMonitorsPermissions({ page: 1, page_size: 1000 }),
@@ -47,15 +45,9 @@ export function useMonitorPermissions(user: User) {
     queryKey: ['groups-permissions', 'all'],
     queryFn: () => listGroupsPermissions({ page: 1, page_size: 1000 }),
   });
-  const grpMonsQ = useQuery({
-    queryKey: ['groups-monitors', 'for-permissions'],
-    queryFn: () => listGroupMonitors({ page: 1, page_size: 1000 }),
-  });
 
-  const allMonitors = monitorsQ.data?.items ?? [];
   const allMonPerms = useMemo(() => monPermsQ.data?.items ?? [], [monPermsQ.data]);
   const allGrpPerms = useMemo(() => grpPermsQ.data?.items ?? [], [grpPermsQ.data]);
-  const allGrpMons = useMemo(() => grpMonsQ.data?.items ?? [], [grpMonsQ.data]);
 
   // monitor_id → existing monitor-permission row for this user
   const permForMonitor: Record<number, MonitorPermission | undefined> = useMemo(() => {
@@ -70,15 +62,6 @@ export function useMonitorPermissions(user: User) {
     for (const p of allGrpPerms) if (p.user_id === userId) out[p.group_id] = p.permission;
     return out;
   }, [allGrpPerms, userId]);
-
-  // monitor_id → list of group_ids it belongs to
-  const monitorGroupIds: Record<number, number[]> = useMemo(() => {
-    const out: Record<number, number[]> = {};
-    for (const gm of allGrpMons) {
-      (out[gm.monitor_id] ||= []).push(gm.group_id);
-    }
-    return out;
-  }, [allGrpMons]);
 
   const mutation = useMutation({
     mutationFn: async (args: { monitorId: number; newLevel: string }) => {
@@ -103,17 +86,23 @@ export function useMonitorPermissions(user: User) {
     onError: (err) => toast.apiError(err),
   });
 
-  const visibleMonitors = allMonitors.filter((m) => m.deleted !== 1);
+  const monitorPermissions = useMemo(
+    () => Object.fromEntries(Object.entries(permForMonitor).map(([id, p]) => [id, p?.permission ?? 'Inherit'])),
+    [permForMonitor],
+  );
 
-  const rows: MonitorPermissionRow[] = visibleMonitors.map((m) => {
+  const rows: MonitorPermissionRow[] = targets.monitors.map((m) => {
     const monitorPermission = permForMonitor[m.id]?.permission || 'Inherit';
-    const groupIds = monitorGroupIds[m.id] ?? [];
-    const effective = computeEffectivePermission({
-      monitorPermission,
-      groupIds,
-      groupPermissions,
-      globalMonitors,
-    });
+    const effective = role.isReady
+      ? computeEffectivePermission({
+          monitorId: m.id,
+          groupIds: targets.groupIds.get(m.id) ?? [],
+          monitorPermissions,
+          groupPermissions,
+          globalMonitors,
+          role: role.grants,
+        })
+      : null;
     return {
       key: `monitor-${m.id}`,
       label: m.name,
@@ -131,8 +120,8 @@ export function useMonitorPermissions(user: User) {
 
   return {
     isLoading:
-      monitorsQ.isLoading || monPermsQ.isLoading || grpPermsQ.isLoading || grpMonsQ.isLoading,
-    hasMonitors: visibleMonitors.length > 0,
+      targets.isLoading || monPermsQ.isLoading || grpPermsQ.isLoading,
+    hasMonitors: targets.monitors.length > 0,
     rows,
     setLevel,
   };

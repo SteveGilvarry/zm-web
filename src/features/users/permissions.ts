@@ -112,42 +112,54 @@ export function buildTopLevelRows(
 
 const RANK: Record<string, number> = { None: 0, View: 1, Edit: 2, Create: 3 };
 
+/** Rows on one owner (a user or a role), by target id. A missing id is `Inherit`. */
+export type Grants = Readonly<Record<number, string>>;
+
+/** What a user's role adds: its own rows and its Monitors level. */
+export interface RoleGrants {
+  monitors: string;
+  monitorPermissions: Grants;
+  groupPermissions: Grants;
+}
+
+/** None on any group wins, then Edit, then View; null when no group says anything. */
+function groupLevel(groupIds: readonly number[], permissions: Grants): string | null {
+  const set = new Set(groupIds.map((id) => permissions[id]));
+  return ['None', 'Edit', 'View'].find((level) => set.has(level)) ?? null;
+}
+
 /**
- * Compute the effective permission level for a user on a single monitor,
- * mirroring legacy `Monitor::effectivePermission($user)`.
+ * The level a user ends up with on one monitor, as legacy
+ * `Monitor::effectivePermission($user)` and zm-api's monitor ACL work it
+ * out. The first of these that says something other than `Inherit`:
  *
- * 1. If the per-monitor permission is non-`Inherit` → use it.
- * 2. Else walk each group the monitor belongs to; if any non-`Inherit` →
- *    use the most permissive (highest rank).
- * 3. Else fall back to the global `monitors` level.
- *
- * Pure function — no I/O, no side effects, fully unit-testable.
+ * 1. the user's row for the monitor,
+ * 2. the user's rows for the groups that hold it,
+ * 3. the role's row for the monitor,
+ * 4. the role's rows for those groups,
+ * 5. the higher of the user's and the role's Monitors level.
  */
 export function computeEffectivePermission(args: {
-  /** The per-monitor permission for this user, or `Inherit` if no row. */
-  monitorPermission: string;
-  /** Group ids the monitor is a member of. */
-  groupIds: number[];
-  /** Per-group permission map for this user; missing keys = Inherit. */
-  groupPermissions: Record<number, string>;
-  /** Global top-level `monitors` permission for this user. */
+  monitorId: number;
+  /** Every group that covers the monitor, parents of its groups included. */
+  groupIds: readonly number[];
+  monitorPermissions: Grants;
+  groupPermissions: Grants;
+  /** The user's own global `monitors` level. */
   globalMonitors: string;
+  role?: RoleGrants | null;
 }): string {
-  const { monitorPermission, groupIds, groupPermissions, globalMonitors } = args;
-  if (monitorPermission && monitorPermission !== 'Inherit') {
-    return monitorPermission;
-  }
-  let best: string | null = null;
-  let bestRank = -1;
-  for (const gid of groupIds) {
-    const p = groupPermissions[gid];
-    if (!p || p === 'Inherit') continue;
-    const r = RANK[p] ?? -1;
-    if (r > bestRank) {
-      bestRank = r;
-      best = p;
-    }
-  }
-  if (best !== null) return best;
-  return globalMonitors || 'None';
+  const { monitorId, groupIds, role } = args;
+  const own = args.monitorPermissions[monitorId];
+  if (own && own !== 'Inherit') return own;
+  const byGroup = groupLevel(groupIds, args.groupPermissions);
+  if (byGroup) return byGroup;
+  const global = args.globalMonitors || 'None';
+  if (!role) return global;
+
+  const roleOwn = role.monitorPermissions[monitorId];
+  if (roleOwn && roleOwn !== 'Inherit') return roleOwn;
+  const roleByGroup = groupLevel(groupIds, role.groupPermissions);
+  if (roleByGroup) return roleByGroup;
+  return (RANK[role.monitors] ?? 0) > (RANK[global] ?? 0) ? role.monitors : global;
 }

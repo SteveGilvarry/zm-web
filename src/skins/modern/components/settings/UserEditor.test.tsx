@@ -3,7 +3,7 @@
  * and the per-group / per-monitor grids. These tests pin the request each
  * control emits and the self-edit mode a non-admin gets on their own row.
  */
-import { describe, expect, it, afterEach, vi } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
@@ -11,12 +11,17 @@ import { http, HttpResponse } from 'msw/http';
 import { renderWithProviders } from '@/test/render';
 import { setupMockServer, server, db } from '@/test/msw/server';
 import { makeGroup, makeMonitor, makeUser, paginated } from '@/test/fixtures';
+import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/components/common/toastStore';
 import type { User } from '@/types';
 import { UserEditor } from './UserEditor';
 
 setupMockServer();
-afterEach(() => useToastStore.getState().clear());
+beforeEach(() => useAuthStore.setState({ accessToken: 't', refreshToken: 't', user: null, isAuthenticated: true }));
+afterEach(() => {
+  useToastStore.getState().clear();
+  useAuthStore.getState().clearAuth();
+});
 
 const OPS: User = makeUser({
   id: 2,
