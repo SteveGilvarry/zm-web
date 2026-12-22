@@ -17,9 +17,10 @@ import { useRestartMonitors } from '@/features/console/restartMonitors';
 import { useClassicConsolePage, type ClassicConsolePageState, type EventsScope } from '@/features/console/useClassicConsolePage';
 import { CONSOLE_COLUMNS, consoleColumnLabel, type ConsoleColumnKey } from '@/features/console/consoleColumns';
 import {
-  functionLines, isOffline, periodStart, runtimeLine, sourceClass, statusBreakdown, streamAvailable,
+  consoleStatusLabel, functionLines, isOffline, periodStart, runtimeLine, sourceClass, statusBreakdown, streamAvailable, thumbSize,
   type ConsoleRow, type ConsoleSortKey, type CountPeriod, type SourceClass,
 } from '@/features/console/consoleTable';
+import { ALL_ZONES_PATH } from '@/features/nav/allZones';
 import { useMonitorGroupPaths, type GroupPath } from '@/features/console/monitorGroupPaths';
 import { monitorSource } from '@/features/monitors/useMonitorFilterRow';
 import { formatBandwidthLegacy, formatFpsLegacy } from '@/features/monitors/useMonitorStatuses';
@@ -67,26 +68,18 @@ export default function ClassicConsolePage() {
     showId, showThumbs, showServer, showStorage, canEdit, sortMode,
   } = page;
   const viewOnly = (label: string) => (canEdit ? undefined : cannotEditReason(t, label, t('Monitors')));
-  const visible = (k: ConsoleColumnKey): boolean => {
-    if (k === 'id' && !showId) return false;
-    if (k === 'thumbnail' && !showThumbs) return false;
-    if (k === 'server' && !showServer) return false;
-    if (k === 'storage' && !showStorage) return false;
-    return columns.isVisible(k);
+  // Legacy leaves these four out of the table, and so out of the Columns
+  // menu, when the box has nothing to put in them.
+  const offered = (k: ConsoleColumnKey): boolean => {
+    if (k === 'id') return showId;
+    if (k === 'thumbnail') return showThumbs;
+    if (k === 'server') return showServer;
+    if (k === 'storage') return showStorage;
+    return true;
   };
+  const visible = (k: ConsoleColumnKey): boolean => offered(k) && columns.isVisible(k);
   const hasSelection = selectedIds.size > 0;
   const allOnPageSelected = rows.length > 0 && rows.every((r) => selectedIds.has(r.monitor.id));
-  // translate('Status'.$status) in console.php; any other status prints raw.
-  const statusLabel = (status: string): string => {
-    switch (status) {
-      case 'Connected': return t('Capturing');
-      case 'Running': return t('Not Capturing');
-      case 'NotRunning': return t('Not Running');
-      case 'Unknown': return t('Unknown');
-      case 'Deleted': return t('Deleted');
-      default: return status;
-    }
-  };
 
   const sortTh = (key: ConsoleSortKey, label: ReactNode, numeric = false, extra?: string) =>
     visible(key) ? (
@@ -135,7 +128,7 @@ export default function ClassicConsolePage() {
                 <RefreshCw size={14} aria-hidden />
               </ClassicIconButton>
               <ClassicDropdown label={t('Columns')} icon={<Columns3 size={14} aria-hidden />}>
-                {CONSOLE_COLUMNS.map((key) => (
+                {CONSOLE_COLUMNS.filter(offered).map((key) => (
                   <label key={key} className={clsx(classicMenuItemClass, 'flex items-center gap-2 cursor-pointer')} role="menuitemcheckbox" aria-checked={columns.isVisible(key)}>
                     <input type="checkbox" checked={columns.isVisible(key)} onChange={() => columns.toggle(key)} />
                     {consoleColumnLabel(t, key)}
@@ -160,7 +153,7 @@ export default function ClassicConsolePage() {
             <span className="text-sm text-zinc-800 me-1" data-testid="console-status-pills">
               {statusBreakdown(allRows).map(({ status, pct }) => (
                 <span key={status} className="me-2">
-                  <span className="font-semibold me-1">{statusLabel(status)}</span>{pct}%
+                  <span className="font-semibold me-1">{consoleStatusLabel(t, status)}</span>{pct}%
                 </span>
               ))}
             </span>
@@ -252,10 +245,19 @@ export default function ClassicConsolePage() {
                 {sortTh('week', t('Week'), true)}
                 {sortTh('month', t('Month'), true)}
                 {sortTh('archived', t('Archived'), true)}
-                {/* Legacy's Zones header links `?view=zones` (every monitor's
-                    zones). zm-web has no all-zones page, so the header only
-                    sorts; each row's count links to that monitor's zones. */}
-                {sortTh('zones', t('Zones'), true)}
+                {/* console.js: the header's text links to every monitor's
+                    zones, and the rest of the cell sorts. */}
+                {visible('zones') && (
+                  <ClassicTh
+                    numeric
+                    onSort={() => page.toggleSort('zones')}
+                    sortActive={page.sortKey === 'zones'}
+                    sortDir={page.sortDir}
+                    sortLabel={t('Sort by Zones')}
+                  >
+                    <Link to={ALL_ZONES_PATH} className={classicLinkClass}>{t('Zones')}</Link>
+                  </ClassicTh>
+                )}
                 {sortTh('sequence', t('Sequence'), true)}
               </tr>
             </ClassicThead>
@@ -304,10 +306,11 @@ export default function ClassicConsolePage() {
                 {visible('week') && <CountCell period="week" scope={page.eventsScope} count={totals.week.count} disk={totals.week.disk} foot />}
                 {visible('month') && <CountCell period="month" scope={page.eventsScope} count={totals.month.count} disk={totals.month.disk} foot />}
                 {visible('archived') && <CountCell period="archived" scope={page.eventsScope} count={totals.archived.count} disk={totals.archived.disk} foot />}
-                {/* Legacy links this total to `?view=zones` (every monitor's
-                    zones). zm-web has no all-zones page, so it is plain text
-                    rather than a link that goes nowhere. */}
-                {visible('zones') && <ClassicTd numeric>{totals.zones}</ClassicTd>}
+                {visible('zones') && (
+                  <ClassicTd numeric>
+                    <Link to={ALL_ZONES_PATH} className={classicLinkClass}>{totals.zones}</Link>
+                  </ClassicTd>
+                )}
                 {visible('sequence') && <ClassicTd />}
               </tr>
             </ClassicTfoot>
@@ -407,8 +410,12 @@ function ConsoleTableRow({
           {/* ajax/console.php: Capturing is not None and canView('Stream'). */}
           {isActive && canViewStream ? (
             <Link to="/monitors/$monitorId" params={watchParams} className="inline-block" aria-label={t('Watch {{name}}', { name: m.name })}>
-              <span className="relative block w-12 h-12 bg-zinc-200 overflow-hidden">
-                <MonitorPreview monitorId={m.id} monitorName={m.name} orientation={m.orientation} isActive compact rotationFit="fit" />
+              <span
+                className="relative block bg-zinc-200 overflow-hidden"
+                style={thumbSize(m, page.thumbWidth, page.thumbHeight)}
+                data-testid={`console-thumb-${m.id}`}
+              >
+                <MonitorPreview monitorId={m.id} monitorName={m.name} orientation={m.orientation} isActive compact rotationFit="fill" />
               </span>
             </Link>
           ) : null}

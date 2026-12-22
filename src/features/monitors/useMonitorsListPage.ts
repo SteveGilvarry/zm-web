@@ -213,7 +213,7 @@ export function useMonitorsListPage(): MonitorsListPageState {
     mutationFn: (id: number) => deleteMonitor(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['monitors'] });
-      toast.success(t('Monitor deleted'));
+      toast.success(t('Monitor marked as deleted'));
     },
     onError: toast.apiError,
   });
@@ -343,7 +343,8 @@ export function useMonitorsListPage(): MonitorsListPageState {
   const exporter = useExportMonitors();
 
   const requestDelete = (id: number, name: string) => {
-    if (confirm(t('Delete monitor "{{name}}"? This removes its config and any future captures; existing event recordings are kept until storage is reclaimed.', { name }))) {
+    // What `DELETE /monitors/{id}` does: the row is marked, its daemons stop.
+    if (confirm(t('Delete monitor "{{name}}"? It is marked as deleted and stops capturing. Its settings stay, and its events age out. To remove the events now, delete them first.', { name }))) {
       deleteMutation.mutate(id);
     }
   };

@@ -11,6 +11,7 @@
  */
 
 import { monitorIdsParam, parseMonitorIds } from '@/features/monitors/monitorIds';
+import { ALL_ZONES_PATH } from './allZones';
 
 export type SearchValue = string | number | boolean;
 
@@ -102,7 +103,7 @@ export function mapLegacyUrl(pathname: string, searchString: string): LegacyTarg
       return ids === undefined ? { to: '/monitors', search: {} } : { to: '/monitors/edit', search: { ids } };
     }
     case 'zones':
-      return mid != null ? { to: `/monitors/${mid}/zones`, search: {} } : { to: '/monitors', search: {} };
+      return mid != null ? { to: `/monitors/${mid}/zones`, search: {} } : { to: ALL_ZONES_PATH, search: {} };
     case 'zone': {
       if (mid == null) return { to: '/monitors', search: {} };
       // `zid=0` is legacy's Add New Zone.

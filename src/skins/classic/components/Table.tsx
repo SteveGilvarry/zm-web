@@ -42,6 +42,11 @@ interface ClassicThProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'o
   /** This column drives the current sort. */
   sortActive?: boolean;
   sortDir?: SortDir;
+  /**
+   * Name of the sort button when the title is not part of it: `children`
+   * then holds a link and only the arrows beside it sort (legacy's Zones).
+   */
+  sortLabel?: string;
   children?: ReactNode;
 }
 
@@ -50,7 +55,7 @@ interface ClassicThProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'o
  * `aria-sort` so assistive tech reads the active order.
  */
 export function ClassicTh({
-  numeric, onSort, sortActive = false, sortDir = 'asc', className, children, ...rest
+  numeric, onSort, sortActive = false, sortDir = 'asc', sortLabel, className, children, ...rest
 }: ClassicThProps) {
   const ariaSort = onSort
     ? sortActive ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'
@@ -66,17 +71,20 @@ export function ClassicTh({
       )}
       {...rest}
     >
+      {sortLabel && <span className="me-1">{children}</span>}
       {onSort ? (
         <button
           type="button"
           onClick={onSort}
+          aria-label={sortLabel}
+          title={sortLabel}
           className={clsx(
             'inline-flex items-center gap-1 hover:underline',
             numeric && 'flex-row-reverse',
             sortActive && 'text-[#337ab7]',
           )}
         >
-          {children}
+          {!sortLabel && children}
           {sortActive
             ? (sortDir === 'asc' ? <ChevronUp size={12} aria-hidden /> : <ChevronDown size={12} aria-hidden />)
             : <ChevronsUpDown size={12} aria-hidden className="text-zinc-400" />}

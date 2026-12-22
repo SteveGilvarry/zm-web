@@ -23,6 +23,7 @@ describe('mapLegacyUrl', () => {
     expect(map('?view=monitor')).toEqual({ to: '/monitors', search: { new: true } });
     expect(map('?view=monitors&mids[]=4&mids[]=7')).toEqual({ to: '/monitors/edit', search: { ids: '4,7' } });
     expect(map('?view=monitors')).toEqual({ to: '/monitors', search: {} });
+    expect(map('?view=zones')).toEqual({ to: '/zones', search: {} });
     expect(map('?view=zones&mid=4')).toEqual({ to: '/monitors/4/zones', search: {} });
     // One zone opens in the editor; zid=0 is legacy's Add New Zone.
     expect(map('?view=zone&mid=4&zid=9')).toEqual({ to: '/monitors/4/zones', search: { zid: 9 } });

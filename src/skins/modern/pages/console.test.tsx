@@ -111,6 +111,12 @@ describe('Console — renders with data', () => {
     expect(disk).not.toHaveClass('text-danger');
   });
 
+  it('gives the share of cameras in each runtime state, as legacy\'s breakdown does', async () => {
+    await renderConsole();
+    await expectReading('Capturing', '50%');
+    await expectReading('Not Running', '50%');
+  });
+
   it('renders one tile per monitor, linking into the watch page', async () => {
     await renderConsole();
 

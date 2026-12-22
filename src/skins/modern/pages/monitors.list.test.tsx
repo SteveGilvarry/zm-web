@@ -368,7 +368,9 @@ describe('Monitors list — mutations', () => {
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(confirmSpy.mock.calls[0][0]).toContain('Driveway');
     await waitFor(() => expect(deleted).toEqual(['2']));
-    expect(await screen.findByText('Monitor deleted')).toBeInTheDocument();
+    // `DELETE` only marks the monitor, so neither message may say its config is gone.
+    expect(confirmSpy.mock.calls[0][0]).toContain('It is marked as deleted and stops capturing. Its settings stay');
+    expect(await screen.findByText('Monitor marked as deleted')).toBeInTheDocument();
   });
 
   it('sends nothing when the delete confirmation is dismissed', async () => {
@@ -1154,8 +1156,25 @@ describe('Monitors list — legacy cells and the footer', () => {
     // Unnarrowed: every monitor, so the link carries no monitor term.
     expect(searchOf(within(foot()).getByRole('link', { name: '34' }).getAttribute('href'))).toEqual({});
     expect(searchOf(within(foot()).getByRole('link', { name: '13' }).getAttribute('href')).start).toBeDefined();
-    // Zones total: 2 + 0 + 1.
-    expect(within(foot()).getAllByText('3').length).toBeGreaterThan(0);
+    // Zones total: 2 + 0 + 1, linked to every monitor's zones.
+    expect(within(foot()).getAllByRole('link', { name: '3' }).map((a) => a.getAttribute('href'))).toContain('/zones');
+  });
+
+  it('links the Zones header to every monitor\'s zones beside its sort button', async () => {
+    await renderList();
+    await tile(1);
+    const header = screen.getByRole('columnheader', { name: /Zones/ });
+    expect(within(header).getByRole('link', { name: 'All zones' })).toHaveAttribute('href', '/zones');
+    expect(within(header).getByRole('button', { name: 'Zones' })).toBeInTheDocument();
+  });
+
+  it.each(['table', 'grid'] as const)('marks a soft-deleted monitor in the %s', async (view) => {
+    useMonitorsTableStore.getState().setViewMode(view);
+    useMonitorFilterStore.getState().setStatus(['Deleted']);
+    db.monitors = [...db.monitors, makeMonitor({ id: 71, name: 'Old Gate', deleted: true })];
+    await renderList();
+    expect(await within(await tile(71)).findByText('(deleted)')).toHaveClass('text-danger');
+    expect(document.querySelector('[data-monitor-id="1"]')).toBeNull();
   });
 
   it('scopes the footer links to the visible monitors once the table is narrowed', async () => {
