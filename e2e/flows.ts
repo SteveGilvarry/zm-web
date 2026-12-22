@@ -171,6 +171,7 @@ export const FLOWS: Flow[] = [
   { id: 'options.search', page: 'settings.options', skins: BOTH, rows: ['options:O5'] },
   { id: 'options.switch-skin', page: 'settings.options', skins: BOTH, rows: ['options:S2'] },
   { id: 'users.search', page: 'settings.users', skins: BOTH },
+  { id: 'users.one-page-form', page: 'settings.users', skins: ['classic'], rows: ['options:U6', 'options:E10', 'options:E12'] },
   { id: 'servers.register-delete', page: 'settings.servers', skins: BOTH, rows: ['options:V2'] },
   { id: 'storage.edit', page: 'settings.storage', skins: BOTH, rows: ['options:T6'] },
   { id: 'ptz-controls.clone', page: 'settings.ptzControls', skins: BOTH, rows: ['options:K10'] },
