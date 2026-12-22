@@ -88,7 +88,7 @@ test.describe('Montage Review', () => {
         ? page.getByRole('toolbar', { name: 'Review range' }).getByRole('button', { name: 'Events', exact: true })
         : page.getByRole('link', { name: 'Events in this window' });
       await expect(control).toBeVisible();
-      const startBox = skin === 'classic' ? (await page.getByLabel('Date Time >=').inputValue()).replace(' ', 'T') : null;
+      const startBox = skin === 'classic' ? (await page.getByRole('textbox', { name: 'Date Time >=' }).inputValue()).replace(' ', 'T') : null;
       const href = skin === 'modern' ? await control.getAttribute('href') : null;
       const expectedStart = startBox ?? new URL(href ?? '', page.url()).searchParams.get('start') ?? '';
       expect(expectedStart).not.toBe('');
