@@ -673,6 +673,18 @@ describe('ClassicMontagePage — header flip and URL params', () => {
     expect(screen.getByRole('combobox', { name: 'Layout' })).toBeInTheDocument();
   });
 
+  it('says how many filters are on while the panel is folded', async () => {
+    const user = userEvent.setup();
+    useMonitorFilterRowStore.getState().setField('name', 'zzz');
+    useMontageStore.setState({ montagePanelOpen: false });
+    stub();
+    await mount();
+
+    await user.click(await screen.findByRole('button', { name: '1 filter on' }));
+    expect(screen.getByRole('combobox', { name: 'Layout' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /filters? on$/ })).toBeNull();
+  });
+
   it('?header=0 leaves the whole band out (kiosk)', async () => {
     mockSearch = { header: '0' };
     stub();

@@ -31,7 +31,7 @@ import { useUiStore } from '@/stores/ui';
 import { isDeleted } from '@/types';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
 import {
-  ClassicButton, ClassicDropdown, ClassicFilterRow, ClassicIconButton, ClassicPage, ClassicPagination,
+  ClassicButton, ClassicDropdown, ClassicFilterRow, ClassicFiltersOnHint, ClassicIconButton, ClassicPage, ClassicPagination,
   ClassicTable, ClassicTd, ClassicTfoot, ClassicTh, ClassicThead, ClassicToolbar, classicInputClass,
   classicLinkClass, classicMenuItemClass,
 } from '@/skins/classic/components';
@@ -206,10 +206,8 @@ export default function ClassicConsolePage() {
           </button>
           {/* Filters outlast the session, so a table they narrow says so even
               with the panel closed. */}
-          {!showFilters && page.filter.activeCount > 0 && (
-            <button type="button" onClick={() => setShowFilters(true)} className={clsx(classicLinkClass, 'text-sm')}>
-              {t('{{count}} filter on', { count: page.filter.activeCount })}
-            </button>
+          {!showFilters && (
+            <ClassicFiltersOnHint count={page.filter.activeCount} onShow={() => setShowFilters(true)} />
           )}
         </ClassicToolbar>
 

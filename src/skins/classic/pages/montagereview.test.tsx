@@ -374,6 +374,23 @@ describe('ClassicMontageReviewPage', () => {
     expect(within(bar).getByRole('button', { name: '< Pan' })).toBeInTheDocument();
   });
 
+  it('says how many monitor filters are on while they are folded', async () => {
+    const user = userEvent.setup();
+    useMonitorFilterRowStore.getState().setField('name', '.');
+    useMonitorFilterStore.setState({ monitorIds: [1] });
+    stub();
+    await mount();
+    await screen.findByTestId('review-timeline');
+
+    // Open panel, folded Monitor Filters: the Monitor select is on screen, so
+    // only Name counts.
+    expect(screen.getByRole('button', { name: '1 filter on' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Toggle filters and controls' }));
+    await user.click(screen.getByRole('button', { name: '2 filters on' }));
+    expect(screen.getByRole('button', { name: 'Monitor Filters' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('button', { name: /filters? on$/ })).toBeNull();
+  });
+
   it('the header flip folds the whole panel, timeline included, and remembers it', async () => {
     const user = userEvent.setup();
     stub();

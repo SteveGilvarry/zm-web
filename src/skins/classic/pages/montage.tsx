@@ -21,7 +21,7 @@ import type { MontageStatusPosition } from '@/stores/montage';
 import type { StreamProtocol } from '@/types';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
 import { clsx } from 'clsx';
-import { ClassicButton, ClassicFilterRow, ClassicIconButton, ClassicPage, ClassicSelect, classicInputClass } from '@/skins/classic/components';
+import { ClassicButton, ClassicFilterRow, ClassicFiltersOnHint, ClassicIconButton, ClassicPage, ClassicSelect, classicInputClass } from '@/skins/classic/components';
 import { StageSizeSelects } from '@/skins/classic/components/StageSizeSelects';
 
 /**
@@ -173,7 +173,9 @@ export default function ClassicMontagePage() {
             </div>
           ) : (
             // Closed: the band keeps just the flip icon's line.
-            <div className="h-5" />
+            <div className="min-h-5 flex justify-end pe-8">
+              <ClassicFiltersOnHint tone="dark" count={filter.activeCount} onShow={() => montage.setPanelOpen(true)} />
+            </div>
           )}
         </div>
       )}

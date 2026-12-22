@@ -39,7 +39,7 @@ import { MonitorActionButtons } from '@/features/ptz/MonitorActionButtons';
 import type { AlarmState } from '@/features/alarms/alarmWatch';
 import { WatchLoading, WatchNotFound } from '@/skins/modern/layouts/WatchStates';
 import {
-  ClassicButton, ClassicFilterRow, ClassicHeader, ClassicIconButton, ClassicPage,
+  ClassicButton, ClassicFilterRow, ClassicFiltersOnHint, ClassicHeader, ClassicIconButton, ClassicPage,
   ClassicSelect, ClassicToolbar, classicButtonClass,
 } from '@/skins/classic/components';
 
@@ -207,9 +207,9 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
           >
             {showFilters ? <FilterX size={15} aria-hidden /> : <Filter size={15} aria-hidden />}
           </ClassicIconButton>
-          {showFilters && (
-            <ClassicFilterRow state={filter} className="flex-1 min-w-0" />
-          )}
+          {showFilters
+            ? <ClassicFilterRow state={filter} className="flex-1 min-w-0" />
+            : <ClassicFiltersOnHint count={filter.activeCount} onShow={toggleFilters} className="self-center" />}
         </div>
 
         {/* watch.php `#navButtons` | `#headerButtons` | `#sizeControl`. */}

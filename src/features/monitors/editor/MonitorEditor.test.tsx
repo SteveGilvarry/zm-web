@@ -512,6 +512,17 @@ describe('MonitorEditor — General relationships', () => {
     await waitFor(() => expect(captured()).toEqual({ storage_id: 2 }));
   });
 
+  it('clears Server with 0, since zm-api skips a null', async () => {
+    const user = userEvent.setup();
+    server.use(http.get('/api/v3/servers', () => HttpResponse.json(page([{ id: 4, name: 'node-b' }]))));
+    const captured = patchSpy();
+    renderWithProviders(<MonitorEditor monitor={{ ...monitor, server_id: 4 }} onClose={() => {}} />);
+    const nodeB = await screen.findByRole('option', { name: 'node-b' });
+    fireEvent.change(nodeB.closest('select')!, { target: { value: '0' } });
+    await user.click(screen.getByRole('button', { name: /^save 1$/i }));
+    await waitFor(() => expect(captured()).toEqual({ server_id: 0 }));
+  });
+
   it('Linked monitors writes a comma-separated id list and never lists the monitor itself', async () => {
     const user = userEvent.setup();
     const captured = patchSpy();

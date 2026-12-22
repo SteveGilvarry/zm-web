@@ -18,7 +18,7 @@ import { useAvailableHeight, useMeasuredBox } from '@/features/monitors/useStage
 import { useMonitorFilterRow } from '@/features/monitors/useMonitorFilterRow';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
 import { useMontageStore } from '@/stores/montage';
-import { ClassicButton, ClassicChosen, ClassicDateTimeField, ClassicFilterRow, ClassicPage } from '@/skins/classic/components';
+import { ClassicButton, ClassicChosen, ClassicDateTimeField, ClassicFilterRow, ClassicFiltersOnHint, ClassicPage } from '@/skins/classic/components';
 
 const selectClass = 'rounded-sm border border-zinc-400 bg-white px-1.5 py-0.5 text-sm text-zinc-900';
 
@@ -84,6 +84,9 @@ export default function ClassicMontageReviewPage() {
   const timelineOpen = useMontageStore((st) => st.reviewTimelineOpen);
   const setTimelineOpen = useMontageStore((st) => st.setReviewTimelineOpen);
   const [monitorFiltersOpen, setMonitorFiltersOpen] = useState(false);
+  // The Monitor select sits with the event terms, so an open panel shows it
+  // even while Monitor Filters is folded.
+  const rowFilterCount = filter.activeCount - (filter.values.monitorId === '' ? 0 : 1);
   // Legacy prints the playback multiplier, two decimal places, then " x".
   const speedLabel = t('{{speed}} x', { speed: clock.speed.toFixed(2) });
 
@@ -148,7 +151,19 @@ export default function ClassicMontageReviewPage() {
         {/* Legacy floats both `a.flip` links right (`skin.css` `a.flip`) and
             the terms row flows beside them, so the Monitor Filters toggle and
             the panel's own flip icon end the first row of terms. */}
-        {!panelOpen && <div className="flex justify-end">{flipButton}</div>}
+        {!panelOpen && (
+          <div className="flex items-center justify-end gap-3">
+            <ClassicFiltersOnHint
+              tone="dark"
+              count={filter.activeCount}
+              onShow={() => {
+                setPanelOpen(true);
+                setMonitorFiltersOpen(rowFilterCount > 0);
+              }}
+            />
+            {flipButton}
+          </div>
+        )}
         {panelOpen && (
           <div id="review-panel" className="flex flex-col gap-2">
           {monitorFiltersOpen && (
@@ -218,6 +233,9 @@ export default function ClassicMontageReviewPage() {
               />
             </Term>
             <div className="ms-auto flex items-center gap-3 self-start">
+              {!monitorFiltersOpen && (
+                <ClassicFiltersOnHint tone="dark" count={rowFilterCount} onShow={() => setMonitorFiltersOpen(true)} />
+              )}
               <button
                 type="button"
                 onClick={() => setMonitorFiltersOpen((o) => !o)}

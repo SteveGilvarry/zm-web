@@ -213,12 +213,12 @@ export function ServerSelect({ label, value, onChange, className }: LookupProps)
     <div>
       <select
         aria-label={label}
-        value={value == null ? '' : String(value)}
-        onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
+        value={value == null ? '0' : String(value)}
+        onChange={(e) => onChange(Number(e.target.value))}
         disabled={q.isLoading}
         className={clsx(className, 'cursor-pointer')}
       >
-        <option value="">{t('Any (single-server)')}</option>
+        <option value="0">{t('Any (single-server)')}</option>
         {(q.data?.items ?? []).map((s) => (
           <option key={s.id} value={s.id}>{s.name}{s.hostname ? ` (${s.hostname})` : ''}</option>
         ))}
