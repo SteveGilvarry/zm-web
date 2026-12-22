@@ -119,6 +119,16 @@ describe('modern Zones page — the list', () => {
     expect(status).toHaveTextContent('15.0 fps');
   });
 
+  it('shows the alarm state in place of the capture status when there is one', async () => {
+    server.use(http.get('/api/v3/monitor-status/:id', () =>
+      HttpResponse.json({ monitor_id: 1, status: 'Connected', alarm_state: 'Alarm' })));
+    renderRoute('/monitors/1/zones');
+    await findZonesPicture();
+    const status = screen.getByTestId('zones-stream-status');
+    await waitFor(() => expect(status).toHaveTextContent('Alarm'));
+    expect(status).not.toHaveTextContent('Connected');
+  });
+
   it('offers full screen, the watch page and the monitor editor over the picture', async () => {
     renderRoute('/monitors/1/zones');
     const picture = await findZonesPicture();
@@ -290,7 +300,7 @@ describe('modern Zones page — opening a zone', () => {
       name: 'New',
       type: 'Active',
       units: 'Percent',
-      coords: '0,0 1919,0 1919,1079 0,1079',
+      coords: '0.00,0.00 100.00,0.00 100.00,100.00 0.00,100.00',
       num_coords: 4,
       check_method: 'Blobs',
       alarm_rgb: 16711680,
@@ -345,7 +355,7 @@ describe('modern Zones page — opening a zone', () => {
     await waitFor(() => expect(url).toBe('/api/v3/zones/1'));
     expect(body).toMatchObject({
       name: 'Whole frame',
-      units: 'Percent',
+      units: 'Pixels',
       coords: '0,0 1919,0 1919,1079 0,1079',
       // The stored settings round-trip untouched.
       check_method: 'Blobs',
@@ -409,7 +419,7 @@ describe('modern Zones page — opening a zone', () => {
     const panel = screen.getByTestId('zone-stored-settings');
     const row = (label: string) => within(panel).getByText(label).parentElement as HTMLElement;
     expect(within(row('Check Method')).getByText('Blobs')).toBeInTheDocument();
-    expect(within(row('Zone Area')).getByText('9,926')).toBeInTheDocument();
+    expect(within(row('Zone Area')).getByText('99.26%')).toBeInTheDocument();
     // Percent coords: the thresholds are percentages of the zone.
     expect(within(row('Min/Max Alarmed Area')).getByText('0.05% / 75.06%')).toBeInTheDocument();
     // Nulls read as an em dash, never as 0.

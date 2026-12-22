@@ -19,6 +19,7 @@ vi.mock('@/hooks/useRefreshingSnapshot', () => ({ useRefreshingSnapshot: () => '
 const start = vi.hoisted(() => vi.fn());
 const stub = { videoRef: { current: null }, state: 'idle', error: null, hasAudio: false, start, stop: vi.fn(), pause: vi.fn() };
 vi.mock('@/hooks/useWebRtcStream', () => ({ useWebRtcStream: () => stub }));
+vi.mock('@/features/monitors/useViewingFps', () => ({ useViewingFps: () => 12.5 }));
 vi.mock('@/hooks/useHlsStream', () => ({ useHlsStream: () => stub }));
 
 const frame = { width: 1920, height: 1080 };
@@ -41,6 +42,16 @@ describe('ZonesPicture', () => {
     );
     expect(screen.getByTestId('zone-video-webrtc')).toBeInTheDocument();
     expect(start).toHaveBeenCalled();
+  });
+
+  it('reports the rate the video plays at, and none for stills', () => {
+    const onViewingFps = vi.fn();
+    const props = { frame, zones: [], onZoneClick: () => {}, onViewingFps };
+    const { unmount } = render(<ZonesPicture monitor={makeMonitor({ id: 1 })} {...props} />);
+    expect(onViewingFps).not.toHaveBeenCalled();
+    unmount();
+    render(<ZonesPicture monitor={makeMonitor({ id: 1, default_player: 'go2rtc_webrtc' })} {...props} />);
+    expect(onViewingFps).toHaveBeenLastCalledWith(12.5);
   });
 
   it('shows nothing live for a monitor that is not capturing', () => {
@@ -77,7 +88,7 @@ describe('ZonesPicture', () => {
     expect(zoom.style.transform).toContain('scale(1.3)');
     // A modifier click zooms; it does not open the zone under it.
     expect(onZoneClick).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Zoom OUT' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom OUT' })).toBeEnabled();
 
     fireEvent.click(polygon, { shiftKey: true });
     fireEvent.click(polygon, { ctrlKey: true });
@@ -85,10 +96,37 @@ describe('ZonesPicture', () => {
 
     fireEvent.click(polygon, { shiftKey: true, ctrlKey: true });
     expect(zoom.style.transform).toBe('');
-    expect(screen.queryByRole('button', { name: 'Zoom OUT' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Zoom OUT' })).toBeDisabled();
 
     fireEvent.click(polygon);
     expect(onZoneClick).toHaveBeenCalledWith(4);
+  });
+
+  it('zooms in and out from the buttons, and OUT waits for a zoom', () => {
+    render(<ZonesPicture monitor={makeMonitor({ id: 1 })} frame={frame} zones={[]} onZoneClick={() => {}} />);
+    const zoom = screen.getByTestId('zones-picture-zoom');
+    const out = screen.getByRole('button', { name: 'Zoom OUT' });
+    expect(out).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom IN' }));
+    expect(zoom.style.transform).toContain('scale(1.3)');
+    fireEvent.click(out);
+    expect(zoom.style.transform).toBe('');
+    expect(out).toBeDisabled();
+  });
+
+  it('shows stills when it is one of many, whatever the Default Player', () => {
+    start.mockClear();
+    render(
+      <ZonesPicture
+        monitor={makeMonitor({ id: 1, default_player: 'go2rtc_webrtc' })}
+        frame={frame}
+        zones={[]}
+        onZoneClick={() => {}}
+        oneOfMany
+      />,
+    );
+    expect(screen.queryByTestId('zone-video-webrtc')).toBeNull();
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('hides Edit monitor from someone who cannot edit it', () => {

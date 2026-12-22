@@ -1,21 +1,18 @@
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, Lock, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Lock, Plus, Trash2 } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
 import { Panel } from '@/components/common/Panel';
 import { Button } from '@/components/common/Button';
-import { Checkbox } from '@/components/common/Checkbox';
 import { QueryState } from '@/components/common/QueryState';
 import type { PagePropsMap } from '@/skins/types';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { usePerms } from '@/features/auth/usePerms';
-import { formatFps } from '@/features/monitors/useMonitorStatuses';
 import { ZoneEditor } from '@/features/zones/ZoneEditor';
-import { ZonesPicture } from '@/features/zones/ZonesPicture';
-import { ZONE_TYPE_COLORS, zoneTypeLabel } from '@/features/zones/zoneTypes';
 import { useZonesListPage } from '@/features/zones/useZonesListPage';
-import { zoneArea, zoneOutOfBounds } from '@/features/zones/zoneArea';
+import { zoneArea } from '@/features/zones/zoneArea';
 import { zoneSettingRows } from '@/features/zones/zoneSettings';
+import { ZonesSection } from '../components/ZonesSection';
 import { useDocumentTitle } from '../layouts/useDocumentTitle';
 
 /**
@@ -31,7 +28,7 @@ export default function MonitorZonesPage({ monitorId }: PagePropsMap['monitors.z
   const page = useZonesListPage(monitorId);
   const { can } = usePerms();
   const canEdit = can('monitors', 'Edit');
-  const { monitor, isLoading, view, hasDimensions, zones, marked, runtime } = page;
+  const { monitor, isLoading, view, hasDimensions, zones, marked } = page;
   useDocumentTitle(t('Zones'));
 
   // The zone whose settings the panel below the editor describes.
@@ -75,9 +72,8 @@ export default function MonitorZonesPage({ monitorId }: PagePropsMap['monitors.z
               <>
                 {' · '}
                 {t('{{pct}}% covered', {
-                  // Measured from each polygon. ZoneMinder's stored
-                  // Zones.Area goes stale as soon as anything but its own
-                  // editor writes Coords (zm-api#43).
+                  // Measured from each polygon: the stored Zones.Area is in
+                  // whichever unit the zone's coords are.
                   pct: Math.min(100, zones.reduce((sum, z) => sum + zoneArea(z, view).pct, 0)).toFixed(0),
                 })}
               </>
@@ -109,93 +105,14 @@ export default function MonitorZonesPage({ monitorId }: PagePropsMap['monitors.z
             emptyMessage={t('Monitor dimensions unavailable — zones require a captured frame.')}
           >
             {monitor && view && !editing && (
-              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_24rem] gap-3 items-start">
-                <div className="min-w-0">
-                  <ZonesPicture
-                    monitor={monitor}
-                    frame={view}
-                    zones={zones}
-                    onZoneClick={page.openEditor}
-                    canEditMonitor={canEdit}
-                  />
-                  <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs text-fg-dim" data-testid="zones-stream-status">
-                    <span className="text-fg">{monitor.name}</span>
-                    <span className="font-mono tabular-nums">{t('id {{id}}', { id: monitor.id })}</span>
-                    {runtime && (
-                      <>
-                        <span>{runtime.status}</span>
-                        <span className="font-mono tabular-nums" title={t('Capturing FPS')}>
-                          {formatFps(runtime.captureFps)}
-                        </span>
-                      </>
-                    )}
-                  </p>
-                </div>
-
-                <div className="rounded border border-border-subtle bg-surface overflow-hidden">
-                  {zones.length === 0 ? (
-                    <p className="p-4 text-center text-sm text-fg-dim">
-                      {canEdit ? t('No zones yet. Add one to start detecting motion.') : t('No zones yet.')}
-                    </p>
-                  ) : (
-                    <table className="w-full text-sm" aria-label={t('Zones')}>
-                      <thead className="text-xs text-fg-dim border-b border-border-subtle">
-                        <tr>
-                          <th scope="col" className="text-start font-normal px-3 py-1.5">{t('Name')}</th>
-                          <th scope="col" className="text-start font-normal px-2 py-1.5">{t('Type')}</th>
-                          <th scope="col" className="text-end font-normal px-2 py-1.5">{t('Area')}</th>
-                          {canEdit && (
-                            <th scope="col" className="px-3 py-1.5 w-8">
-                              <span className="sr-only">{t('Mark')}</span>
-                            </th>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {zones.map((z) => {
-                          const area = zoneArea(z, view);
-                          const oob = zoneOutOfBounds(z, view);
-                          const c = ZONE_TYPE_COLORS[z.type] ?? ZONE_TYPE_COLORS.Active;
-                          return (
-                            <tr key={z.id} className="border-b border-border-subtle last:border-0 hover:bg-surface-2">
-                              <td className="px-3 py-1.5">
-                                <span className="inline-flex items-center gap-2">
-                                  <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: c.stroke }} aria-hidden />
-                                  <button type="button" onClick={() => page.openEditor(z.id)} className="text-fg hover:text-accent text-start">
-                                    {z.name}
-                                  </button>
-                                  {oob && (
-                                    <span
-                                      className="text-warn"
-                                      title={t('Zone coordinates extend beyond image dimensions ({{w}}x{{h}}). Points have been clamped.', { w: view.width, h: view.height })}
-                                    >
-                                      <AlertTriangle size={13} aria-label={t('Zone extends outside the frame')} />
-                                    </span>
-                                  )}
-                                </span>
-                              </td>
-                              <td className="px-2 py-1.5 text-fg-dim">{zoneTypeLabel(z.type, t)}</td>
-                              <td className="px-2 py-1.5 text-end font-mono tabular-nums text-xs">
-                                {area.px.toLocaleString()}
-                                <span className="text-fg-dim">{' · '}{t('{{pct}}%', { pct: area.pct.toFixed(1) })}</span>
-                              </td>
-                              {canEdit && (
-                                <td className="px-3 py-1.5">
-                                  <Checkbox
-                                    checked={marked.has(z.id)}
-                                    onChange={() => page.toggleMark(z.id)}
-                                    aria-label={t('Mark {{name}}', { name: z.name })}
-                                  />
-                                </td>
-                              )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </div>
+              <ZonesSection
+                monitor={monitor}
+                frame={view}
+                table={page}
+                runtime={page.runtime}
+                canEdit={canEdit}
+                onOpen={page.openEditor}
+              />
             )}
 
             {monitor && view && editing && (

@@ -98,7 +98,7 @@ describe('ZoneEditor — saving an existing zone', () => {
     const nameInput = screen.getByDisplayValue('Driveway');
     await user.clear(nameInput);
     await user.type(nameInput, 'Driveway West');
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(sent).not.toBeNull());
     expect(sent!).toEqual({
@@ -109,9 +109,8 @@ describe('ZoneEditor — saving an existing zone', () => {
       body: {
         name: 'Driveway West',
         type: 'Active',
-        // Legacy's hidden input: Units goes back as Percent, while the
-        // coords stay the pixels they were (zone.php:278, plan F-3).
-        units: 'Percent',
+        // The coords stay the pixels they were, and Units says so.
+        units: 'Pixels',
         coords: '100,100 500,100 500,400 100,400',
         check_method: 'AlarmedPixels',
         alarm_rgb: 16711680,
@@ -138,7 +137,7 @@ describe('ZoneEditor — saving an existing zone', () => {
     await waitFor(() => screen.getByText('Driveway'));
 
     await user.click(screen.getByText('Driveway'));
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     // The form is still there with the draft intact.
     await waitFor(() => expect(screen.getByText(/editing #7/i)).toBeInTheDocument());
@@ -206,10 +205,10 @@ describe('ZoneEditor — a zone legacy 1.39.41 saved in percent', () => {
     // 5% of 960×540 = 25,920 px.
     expect(screen.getByLabelText('Min/Max Alarmed Area (min) (px)')).toHaveValue(25920);
     expect(screen.getByLabelText('Min/Max Alarmed Area (min) (%)')).toHaveValue(5);
-    expect(screen.getByLabelText('Min/Max Alarmed Area (max) (px)')).toHaveValue(150000);
+    expect(screen.getByLabelText('Min/Max Alarmed Area (max) (%)')).toHaveValue(28.94);
   });
 
-  it('saves it back as integer pixels with pixel thresholds', async () => {
+  it('saves it back in percent, its coords untouched', async () => {
     const user = userEvent.setup();
     let body: Record<string, unknown> = {};
     stubZones([percentZone]);
@@ -222,11 +221,13 @@ describe('ZoneEditor — a zone legacy 1.39.41 saved in percent', () => {
     await user.click(screen.getByText('Porch'));
     // Opening it is not a change.
     expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
 
-    await waitFor(() => expect(body.coords).toBe('0,0 960,0 960,540 0,540'));
-    expect(body.min_alarm_pixels).toBe(25920);
-    expect(body.max_alarm_pixels).toBe(150000);
+    await waitFor(() => expect(body.coords).toBe(percentZone.coords));
+    expect(body.units).toBe('Percent');
+    expect(body.min_alarm_pixels).toBe(5);
+    // 150,000 px of the zone's 518,400, as legacy converts it on load.
+    expect(body.max_alarm_pixels).toBe(28.94);
   });
 });
 
@@ -260,7 +261,7 @@ describe('ZoneEditor — vertex handles', () => {
     fireEvent(window, new MouseEvent('pointermove', { clientX: 400, clientY: 250, bubbles: true }));
     fireEvent(window, new MouseEvent('pointerup', { bubbles: true }));
 
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(body.coords).toBeDefined());
     expect(body.coords).toBe('800,500 500,100 500,400 100,400');
   });
@@ -289,7 +290,7 @@ describe('ZoneEditor — vertex handles', () => {
     fireEvent(window, new MouseEvent('pointermove', { clientX: 9999, clientY: 9999, bubbles: true }));
     fireEvent(window, new MouseEvent('pointerup', { bubbles: true }));
 
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(body.coords).toBeDefined());
     expect(body.coords).toBe('1920,1080 500,100 500,400 100,400');
   });
@@ -387,7 +388,7 @@ describe('ZoneEditor — the point table, the intersection guard and Privacy', (
     await waitFor(() => screen.getByText('Driveway'));
     await user.click(screen.getByText('Driveway'));
     await waitFor(() => screen.getByText(/4 vertices/i));
-    expect(screen.getByRole('button', { name: /save/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
 
     // Swap the last two vertices into a bow tie.
     const y3 = screen.getByLabelText('Point 3 Y');
@@ -401,7 +402,7 @@ describe('ZoneEditor — the point table, the intersection guard and Privacy', (
     await user.type(x4, '500');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Polygon edges must not intersect');
-    expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled();
   });
 
   it('warns that the capture process restarts after saving a Privacy zone', async () => {
@@ -413,7 +414,7 @@ describe('ZoneEditor — the point table, the intersection guard and Privacy', (
     await user.click(screen.getByText('Driveway'));
     await waitFor(() => screen.getByText(/4 vertices/i));
 
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() =>
       expect(useToastStore.getState().toasts.some((x) => /capture process/i.test(x.message))).toBe(true));
@@ -428,7 +429,7 @@ describe('ZoneEditor — the point table, the intersection guard and Privacy', (
     await user.click(screen.getByText('Driveway'));
     await waitFor(() => screen.getByText(/4 vertices/i));
 
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(screen.queryByText(/4 vertices/i)).toBeNull());
     expect(useToastStore.getState().toasts).toHaveLength(0);
   });

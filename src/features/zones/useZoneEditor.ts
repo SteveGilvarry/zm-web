@@ -1,13 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
-  listZonesForMonitor, createZone, updateZone, deleteZone, listZonePresets,
-  serializeCoords,
-  type Point, type Zone, type ZonePreset, type ZoneSettingsPayload,
+  listZonesForMonitor, createZone, updateZone, deleteZone,
+  listZonePresets, createZonePreset, deleteZonePreset,
+  type CreateZonePresetPayload, type Point, type Zone, type ZonePreset, type ZoneSettingsPayload,
 } from '@/api/zones';
 import { useToast } from '@/components/common/toastStore';
-import { coordsArePercent, coordsToPixels, polygonArea } from './zoneArea';
+import { coordsToPixels, polygonArea } from './zoneArea';
+import {
+  areaFromPercent, areaFromPixels, areaToPercent, storedZoneUnit, zoneCoordsForSave, type ZoneUnit,
+} from './zoneFormat';
+import { isBuiltinPreset, isBuiltinPresetName } from './zonePresets';
 import { isSelfIntersecting } from './selfIntersects';
 import { zoneFieldEnabled, type ZoneFieldEnabled, type ZoneSettingField } from './zoneSettings';
 import { clampUnsignedByte, validateZoneForm, type ZoneFormValues } from './zoneValidation';
@@ -48,16 +52,20 @@ export const CHECK_METHODS = ['AlarmedPixels', 'FilteredPixels', 'Blobs'] as con
 export type AlarmChannel = 'r' | 'g' | 'b';
 
 /**
- * What the form edits. The polygon is in capture pixels and so are the six
- * area thresholds: this editor saves integer coordinates, and for those the
- * daemon reads the thresholds as pixel counts whatever `Units` says
- * (`zm_zone.cpp:1060-1076`). The percentage boxes are derived from them.
+ * What the form edits. The polygon is always in frame pixels, which is what
+ * the canvas draws. The six area thresholds stay in the unit the zone is
+ * stored in (`unit`), so a save writes back what was loaded; `AreaPair`
+ * shows both forms.
  */
 export interface ZoneDraft {
   id: number | null;
   name: string;
   type: string;
   points: Point[];
+  /** Unit of `coords` and of the area thresholds in `nums`. */
+  unit: ZoneUnit;
+  /** `Coords` as loaded, so unmoved points go back unchanged; null when new. */
+  storedCoords: string | null;
   checkMethod: string;
   /** Legacy's three 0–255 boxes, kept as typed so an empty one shows. */
   alarm: Record<AlarmChannel, string>;
@@ -100,20 +108,19 @@ export function draftAreaPx(points: Point[]): number {
 }
 
 /**
- * A stored zone as the form edits it. A zone legacy 1.39.41 saved holds
- * percent coords and percent-of-zone thresholds; both come in as pixels
- * here, because that is how this editor will save them. Legacy's own rule
- * for a percent zone applies: a threshold above 100 is a pixel count that
- * was never converted (`zone.php:112-122`).
+ * A stored zone as the form edits it. In a percent zone a threshold above
+ * 100 is a pixel count that was never converted, and legacy converts it on
+ * load (`zone.php:112-122`).
  */
 export function draftFromZone(z: Zone, frame: ZoneFrame): ZoneDraft {
   const points = coordsToPixels(z.coords, frame);
+  const unit = storedZoneUnit(z.coords);
   const nums = Object.fromEntries(ZONE_NUM_FIELDS.map((f) => [f, numString(z[f])])) as ZoneNums;
-  if (coordsArePercent(z.coords)) {
+  if (unit === 'Percent') {
     const zonePx = draftAreaPx(points);
     for (const f of ZONE_AREA_FIELDS) {
       const v = z[f];
-      if (v != null && Number.isFinite(v) && v <= 100) nums[f] = String(Math.round((v * zonePx) / 100));
+      if (v != null && v > 100 && zonePx > 0) nums[f] = areaFromPixels(unit, v, zonePx);
     }
   }
   return {
@@ -121,6 +128,8 @@ export function draftFromZone(z: Zone, frame: ZoneFrame): ZoneDraft {
     name: z.name,
     type: z.type,
     points,
+    unit,
+    storedCoords: z.coords,
     checkMethod: z.check_method || 'AlarmedPixels',
     alarm: alarmFromPacked(z.alarm_rgb),
     nums,
@@ -128,18 +137,19 @@ export function draftFromZone(z: Zone, frame: ZoneFrame): ZoneDraft {
 }
 
 /**
- * Legacy's new zone (`zone.php:66-91`): the whole frame, named "New", Blobs,
- * red, every threshold blank — so `validateForm` sends the operator to a
+ * Legacy's new zone (`zone.php:114-140`): the whole frame in percent, named
+ * "New", Blobs, red, every threshold blank — so `validateForm` sends the operator to a
  * preset or the object-size tool before it will save.
  */
 export function newZoneDraft(frame: ZoneFrame, name: string): ZoneDraft {
-  const maxX = Math.max(0, frame.width - 1);
-  const maxY = Math.max(0, frame.height - 1);
+  const { width, height } = frame;
   return {
     id: null,
     name,
     type: 'Active',
-    points: [{ x: 0, y: 0 }, { x: maxX, y: 0 }, { x: maxX, y: maxY }, { x: 0, y: maxY }],
+    points: [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }],
+    unit: 'Percent',
+    storedCoords: null,
     checkMethod: 'Blobs',
     alarm: { r: '255', g: '0', b: '0' },
     nums: emptyNums(),
@@ -192,23 +202,19 @@ export function sameDraft(a: ZoneDraft, b: ZoneDraft): boolean {
     const y = b.nums[f].trim();
     if (x === '' || y === '' ? x !== y : Number(x) !== Number(y)) return false;
   }
-  if (a.points.length !== b.points.length) return false;
-  return a.points.every((p, i) => Math.round(p.x) === Math.round(b.points[i].x) && Math.round(p.y) === Math.round(b.points[i].y));
+  return samePoints(a.points, b.points);
 }
 
-/** A percentage of the zone, to legacy's two decimals; '' when there is none. */
-export function areaPercent(px: string, zonePx: number): string {
-  const n = parseFloat(px);
-  if (px.trim() === '' || !Number.isFinite(n) || !(zonePx > 0)) return '';
-  return String(Math.round((n / zonePx) * 10000) / 100);
+/** The same polygon, give or take floating-point noise. */
+function samePoints(a: Point[], b: Point[]): boolean {
+  return a.length === b.length
+    && a.every((p, i) => Math.abs(p.x - b[i].x) < 1e-6 && Math.abs(p.y - b[i].y) < 1e-6);
 }
 
 /**
- * A preset onto the draft — legacy's `applyPreset` (`zone.js:197-226`): the
- * check method and the thirteen thresholds, never the name or the type.
- * zm-api's `ZonePresetResponse` has only the method today; the thresholds
- * are applied whenever a build sends them, converted from the preset's
- * percent-of-zone to this editor's pixels.
+ * A preset onto the draft, as legacy's `applyPreset` (`zone.js:255-293`)
+ * does: the check method and the thresholds, never the name or the type. The
+ * area values go in as whatever unit the zone is stored in.
  */
 export function applyPresetToDraft(draft: ZoneDraft, preset: ZonePreset): ZoneDraft {
   const zonePx = draftAreaPx(draft.points);
@@ -217,10 +223,49 @@ export function applyPresetToDraft(draft: ZoneDraft, preset: ZonePreset): ZoneDr
     const v = preset[f];
     if (v === undefined) continue; // the response did not carry it
     if (v === null) { nums[f] = ''; continue; }
-    const isArea = (ZONE_AREA_FIELDS as readonly string[]).includes(f);
-    nums[f] = isArea && preset.units === 'Percent' ? String(Math.round((v * zonePx) / 100)) : String(v);
+    if (!isAreaField(f)) nums[f] = String(v);
+    else if (preset.units === 'Percent') nums[f] = areaFromPercent(draft.unit, v, zonePx);
+    else nums[f] = areaFromPixels(draft.unit, v, zonePx);
   }
   return { ...draft, checkMethod: preset.check_method || draft.checkMethod, nums };
+}
+
+function isAreaField(f: ZoneNumField): f is ZoneAreaField {
+  return (ZONE_AREA_FIELDS as readonly string[]).includes(f);
+}
+
+/**
+ * The draft's detection settings as a preset, the way legacy's `save_preset`
+ * stores them: always Active and Percent, areas as a share of the zone, and
+ * the disabled boxes included. The two frame counts are NOT NULL columns, so
+ * a blank one is 0.
+ */
+export function presetFromDraft(draft: ZoneDraft, name: string): CreateZonePresetPayload {
+  const zonePx = draftAreaPx(draft.points);
+  const out: CreateZonePresetPayload = {
+    name, type: 'Active', units: 'Percent', check_method: draft.checkMethod,
+  };
+  for (const f of ZONE_NUM_FIELDS) {
+    const raw = isAreaField(f) ? areaToPercent(draft.unit, draft.nums[f], zonePx) : draft.nums[f].trim();
+    const n = Number(raw);
+    if (raw === '' || !Number.isFinite(n)) out[f] = f === 'overload_frames' || f === 'extend_alarm_frames' ? 0 : null;
+    else out[f] = isAreaField(f) ? Math.min(100, Math.max(0, n)) : n;
+  }
+  return out;
+}
+
+/** The undo step for one coordinate: typing in its box and nudging it are one. */
+export function pointStep(index: number, axis: 'x' | 'y'): string {
+  return `point-${index}-${axis}`;
+}
+
+/** Legacy keeps this many undo steps (`zone.js`). */
+const UNDO_LIMIT = 50;
+
+/** Typing goes to the field, not to the zone (`isTextEntryTarget`). */
+function isTextEntry(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
 }
 
 export interface UseZoneEditorArgs {
@@ -239,6 +284,11 @@ export interface UseZoneEditorArgs {
    * zone save. Legacy uses `alert()` (`zone.js:522`); a toast by default.
    */
   notifyPrivacyRestart?: (message: string) => void;
+  /**
+   * Told why a save was refused, all reasons in one message. Legacy uses
+   * `alert()` (`zone.js`); without this the caller shows `errors` itself.
+   */
+  notifyErrors?: (message: string) => void;
 }
 
 export interface ZoneEditorState {
@@ -254,6 +304,17 @@ export interface ZoneEditorState {
   cancel: () => void;
   draft: ZoneDraft | null;
   setDraft: (next: ZoneDraft) => void;
+  /**
+   * Replace the polygon, undoably. Changes in a row with the same `step` are
+   * one undo step: a drag, or the keystrokes in one coordinate box.
+   */
+  setPoints: (points: Point[], step?: string) => void;
+  /** Legacy's Undo: the polygon as it was before the last change. */
+  undo: () => void;
+  canUndo: boolean;
+  /** The vertex the arrow keys move, or null. */
+  selectedPoint: number | null;
+  selectPoint: (index: number) => void;
   /** Something differs from what was loaded — legacy's Reset enable. */
   dirty: boolean;
   /** Legacy's Reset: back to the zone as it was opened. */
@@ -275,7 +336,19 @@ export interface ZoneEditorState {
   setAreaPixels: (field: ZoneAreaField, px: string) => void;
   setAlarmChannel: (channel: AlarmChannel, value: string) => void;
   setAlarmHex: (hex: string) => void;
-  applyPreset: (presetId: number) => void;
+  /** The preset the select has chosen, or null for "Choose Preset". */
+  preset: ZonePreset | null;
+  /** Pick a preset and apply it, as legacy's select does. */
+  choosePreset: (presetId: number | null) => void;
+  /** Load: write the chosen preset's settings into the form again. */
+  applyPreset: () => void;
+  /** Ask for a name and store the form's settings under it. */
+  savePreset: () => void;
+  /** The chosen preset is the operator's own, so it can be deleted. */
+  canDeletePreset: boolean;
+  /** Confirm, then delete the chosen preset. */
+  removePreset: () => void;
+  presetBusy: boolean;
   /** Validation messages from the last Save attempt. */
   errors: string[];
   /** Validate, then create or update. */
@@ -289,12 +362,12 @@ export interface ZoneEditorState {
  * The zone editor's state and verbs, shared by both skins' layouts — legacy
  * `?view=zone&mid=&zid=` (`views/zone.php`, `views/js/zone.js`).
  *
- * Edits stay local until Save. Units always go out as `Percent`, the hidden
- * input legacy sends (`zone.php:278`); the polygon goes out as integer
- * pixels, so the thresholds go out as pixel counts.
+ * Edits stay local until Save. A zone goes back in the unit it was stored
+ * in, with `units` saying which: zm-api's pipeline trusts that column, so
+ * pixel coords labelled `Percent` would be read as percentages there.
  */
 export function useZoneEditor({
-  monitorId, width, height, openZoneId, onSelectionChange, notifyPrivacyRestart,
+  monitorId, width, height, openZoneId, onSelectionChange, notifyPrivacyRestart, notifyErrors,
 }: UseZoneEditorArgs): ZoneEditorState {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -345,8 +418,45 @@ export function useZoneEditor({
   };
   const errors = errorState.for === selectedId ? errorState.errors : [];
 
+  // Undo holds polygons only, as legacy's does; it belongs to the open zone.
+  const [history, setHistory] = useState<{ for: ZoneSelection; stack: Point[][]; step: string | null }>(
+    { for: null, stack: [], step: null },
+  );
+  const undoStack = history.for === selectedId ? history.stack : [];
+  const [picked, setPicked] = useState<{ for: ZoneSelection; index: number } | null>(null);
+  const selectedPoint = draft && picked && picked.for === selectedId && picked.index < draft.points.length
+    ? picked.index : null;
+
+  /** Remember `points` for Undo, unless `step` carries on the last change. */
+  const pushUndo = (points: Point[], step: string | null) => {
+    setHistory((h) => {
+      const stack = h.for === selectedId ? h.stack : [];
+      if (step != null && h.for === selectedId && h.step === step) return h;
+      return { for: selectedId, stack: [...stack, points].slice(-UNDO_LIMIT), step };
+    });
+  };
+
+  const setPoints = (points: Point[], step?: string) => {
+    if (!draft || samePoints(points, draft.points)) return;
+    pushUndo(draft.points, step ?? null);
+    // Adding or removing a vertex renumbers them, so the selection is stale.
+    if (points.length !== draft.points.length) setPicked(null);
+    setDraft({ ...draft, points });
+  };
+
+  const undo = () => {
+    const last = undoStack.at(-1);
+    if (!draft || !last) return;
+    setHistory({ for: selectedId, stack: undoStack.slice(0, -1), step: null });
+    setPicked(null);
+    setDraft({ ...draft, points: last });
+  };
+
   const dirty = !!(draft && baseDraft && !sameDraft(draft, baseDraft));
   const reset = () => {
+    // Undo can bring back the polygon Reset throws away, as legacy's can.
+    if (draft && baseDraft && !samePoints(draft.points, baseDraft.points)) pushUndo(draft.points, null);
+    setPicked(null);
     setEdited(null);
     setErrorState({ for: null, errors: [] });
     setResetCount((n) => n + 1);
@@ -354,6 +464,8 @@ export function useZoneEditor({
 
   const cancel = () => {
     setEdited(null);
+    setHistory({ for: null, stack: [], step: null });
+    setPicked(null);
     setErrorState({ for: null, errors: [] });
     select(null);
   };
@@ -373,20 +485,20 @@ export function useZoneEditor({
 
   const setAreaPercent = (field: ZoneAreaField, pct: string) => {
     if (!draft) return;
-    let px = '';
     const n = parseFloat(pct);
-    if (pct.trim() !== '' && Number.isFinite(n) && zonePx > 0) {
-      px = String(Math.round((Math.min(100, Math.max(0, n)) * zonePx) / 100));
-    }
-    setDraft({ ...draft, nums: { ...draft.nums, [field]: px } });
+    const value = pct.trim() !== '' && Number.isFinite(n)
+      ? areaFromPercent(draft.unit, Math.min(100, Math.max(0, n)), zonePx)
+      : '';
+    setDraft({ ...draft, nums: { ...draft.nums, [field]: value } });
   };
 
   const setAreaPixels = (field: ZoneAreaField, raw: string) => {
     if (!draft) return;
-    let px = raw;
     const n = parseInt(raw, 10);
-    if (raw.trim() !== '' && Number.isFinite(n)) px = String(Math.max(0, zonePx > 0 ? Math.min(n, zonePx) : n));
-    setDraft({ ...draft, nums: { ...draft.nums, [field]: px } });
+    const value = raw.trim() !== '' && Number.isFinite(n)
+      ? areaFromPixels(draft.unit, Math.max(0, zonePx > 0 ? Math.min(n, zonePx) : n), zonePx)
+      : '';
+    setDraft({ ...draft, nums: { ...draft.nums, [field]: value } });
   };
 
   const setAlarmChannel = (channel: AlarmChannel, value: string) => {
@@ -404,11 +516,87 @@ export function useZoneEditor({
     });
   };
 
-  const applyPreset = (presetId: number) => {
-    const p = presets.find((x) => x.id === presetId);
-    if (!p || !draft) return;
-    setDraft(applyPresetToDraft(draft, p));
+  const [presetId, setPresetId] = useState<number | null>(null);
+  const preset = presets.find((p) => p.id === presetId) ?? null;
+  const canDeletePreset = preset != null && !isBuiltinPreset(preset);
+
+  const applyPreset = (p = preset) => {
+    if (p && draft) setDraft(applyPresetToDraft(draft, p));
   };
+  const choosePreset = (id: number | null) => {
+    setPresetId(id);
+    applyPreset(presets.find((p) => p.id === id) ?? null);
+  };
+
+  const savePresetMutation = useMutation({
+    mutationFn: async (payload: CreateZonePresetPayload) => {
+      const same = presets.filter((p) => !isBuiltinPreset(p) && p.name.toLowerCase() === payload.name.toLowerCase());
+      const created = await createZonePreset(payload);
+      // Legacy overwrites a preset of the same name. PATCH cannot blank a
+      // threshold (it reads null as "leave alone"), so the new one replaces
+      // the old, which goes only once the new one is stored.
+      for (const old of same) await deleteZonePreset(old.id);
+      return created;
+    },
+    onSuccess: (created) => setPresetId(created.id),
+    onError: toast.apiError,
+    onSettled: () => qc.invalidateQueries({ queryKey: ['zonePresets'] }),
+  });
+
+  const savePreset = () => {
+    if (!draft) return;
+    const answer = window.prompt(t('Enter zone preset name:'), canDeletePreset ? preset.name : '');
+    if (answer === null) return;
+    const name = answer.trim();
+    if (name === '' || name.length > 64 || isBuiltinPresetName(name)) {
+      window.alert(t('Please enter a valid preset name that does not match a built-in preset.'));
+      return;
+    }
+    savePresetMutation.mutate(presetFromDraft(draft, name));
+  };
+
+  const deletePresetMutation = useMutation({
+    mutationFn: deleteZonePreset,
+    onSuccess: () => setPresetId(null),
+    onError: toast.apiError,
+    onSettled: () => qc.invalidateQueries({ queryKey: ['zonePresets'] }),
+  });
+
+  const removePreset = () => {
+    if (!preset || !canDeletePreset) return;
+    if (window.confirm(t('Are you sure you want to delete this preset?'))) deletePresetMutation.mutate(preset.id);
+  };
+
+  // Legacy's page keys (`onZoneKeydown`): Ctrl/Cmd+Z undoes, and the arrows
+  // move the selected point by 1% of the frame, 10% with Shift.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!draft || e.altKey || e.defaultPrevented || isTextEntry(e.target)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (e.ctrlKey || e.metaKey) {
+        if (e.shiftKey || e.key.toLowerCase() !== 'z' || undoStack.length === 0) return;
+        e.preventDefault();
+        undo();
+        return;
+      }
+      if (selectedPoint == null) return;
+      const size = e.shiftKey ? 10 : 1;
+      const step = {
+        ArrowLeft: { x: -size, y: 0 }, ArrowRight: { x: size, y: 0 },
+        ArrowUp: { x: 0, y: -size }, ArrowDown: { x: 0, y: size },
+      }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const move = (v: number, pct: number, max: number) => (pct ? Math.min(max, Math.max(0, v + (pct * max) / 100)) : v);
+      setPoints(
+        draft.points.map((p, i) => (i === selectedPoint
+          ? { x: move(p.x, step.x, width), y: move(p.y, step.y, height) } : p)),
+        pointStep(selectedPoint, step.x ? 'x' : 'y'),
+      );
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  });
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['zones', monitorId] });
@@ -417,16 +605,16 @@ export function useZoneEditor({
 
   const saveMutation = useMutation({
     mutationFn: async (d: ZoneDraft) => {
-      const coords = serializeCoords(d.points);
+      const coords = zoneCoordsForSave(d.points, d.unit, d.storedCoords, frame);
       const settings = settingsPayload(d, zoneFieldEnabled(d.type, d.checkMethod));
       if (d.id == null) {
         await createZone(monitorId, {
-          name: d.name, type: d.type, units: 'Percent',
+          name: d.name, type: d.type, units: d.unit,
           coords, num_coords: d.points.length,
           ...settings,
         });
       } else {
-        await updateZone(d.id, { name: d.name, type: d.type, units: 'Percent', coords, ...settings });
+        await updateZone(d.id, { name: d.name, type: d.type, units: d.unit, coords, ...settings });
       }
       // Returned, not read off `draft`: by the time this settles the
       // selection has moved on.
@@ -450,7 +638,10 @@ export function useZoneEditor({
     if (!draft) return;
     const found = validateZoneForm(formValues(draft), t);
     setErrorState({ for: selectedId, errors: found });
-    if (found.length) return;
+    if (found.length) {
+      notifyErrors?.(found.join('\n'));
+      return;
+    }
     saveMutation.mutate(draft);
   };
 
@@ -480,6 +671,11 @@ export function useZoneEditor({
     cancel,
     draft,
     setDraft,
+    setPoints,
+    undo,
+    canUndo: undoStack.length > 0,
+    selectedPoint,
+    selectPoint: (index) => setPicked({ for: selectedId, index }),
     dirty,
     reset,
     resetCount,
@@ -496,7 +692,13 @@ export function useZoneEditor({
     setAreaPixels,
     setAlarmChannel,
     setAlarmHex,
-    applyPreset,
+    preset,
+    choosePreset,
+    applyPreset: () => applyPreset(),
+    savePreset,
+    canDeletePreset,
+    removePreset,
+    presetBusy: savePresetMutation.isPending || deletePresetMutation.isPending,
     errors,
     save,
     saving: saveMutation.isPending,

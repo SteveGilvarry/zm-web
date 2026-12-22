@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { Zone } from '@/api/zones';
-import { coordsArePercent } from './zoneArea';
+import { storedZoneUnit } from './zoneFormat';
 
 /** What we print where the backend sent null — never "0", never "null". */
 const DASH = '—';
@@ -70,7 +70,7 @@ export interface ZoneSettingRow {
  * every field below and each row would read as an em dash.
  */
 export function zoneSettingRows(zone: Zone, t: TFunction): ZoneSettingRow[] {
-  const units = coordsArePercent(zone.coords) ? 'Percent' : 'Pixels';
+  const units = storedZoneUnit(zone.coords);
   const hex = alarmRgbToHex(zone.alarm_rgb);
 
   return [
@@ -91,7 +91,12 @@ export function zoneSettingRows(zone: Zone, t: TFunction): ZoneSettingRow[] {
       label: t('Filter Width/Height'),
       value: pair(num(zone.filter_x), num(zone.filter_y)),
     },
-    { key: 'area', label: t('Zone Area'), value: num(zone.area) },
+    {
+      key: 'area',
+      label: t('Zone Area'),
+      // Stored in the unit of the coords: percent × percent, or square pixels.
+      value: units === 'Percent' ? threshold(zone.area / 100, units) : num(zone.area),
+    },
     {
       key: 'alarm_pixels',
       label: t('Min/Max Alarmed Area'),
