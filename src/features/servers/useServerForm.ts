@@ -8,7 +8,7 @@ import { SERVER_DAEMONS, type ServerDaemon } from './serverFields';
 /** `Servers.Status` enum in ZoneMinder. */
 export const SERVER_STATUSES = ['Unknown', 'Running', 'NotRunning'] as const;
 
-/** Legacy's Protocol field is free text; these are the two values it means. */
+/** The two values Protocol means; the classic modal keeps legacy's free text. */
 export const SERVER_PROTOCOLS = ['http', 'https'] as const;
 
 /** The plain text fields, in the order legacy's Servers modal lists them. */
@@ -87,7 +87,9 @@ export function useServerForm(editing: Server | null, onSaved: () => void) {
     latitude: coordOrNull(latitude),
     longitude: coordOrNull(longitude),
     ...Object.fromEntries(SERVER_DAEMONS.map((d) => [d, daemons[d]])),
-    status,
+    // zmstats keeps Status up to date: sending back the value the form
+    // opened with could overwrite a newer one.
+    ...(editing && status === (editing.status || 'Unknown') ? {} : { status }),
   });
 
   const save = useMutation({

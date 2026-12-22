@@ -135,6 +135,12 @@ describe('ClassicSettingsServersPage', () => {
     await mount();
 
     const edge01 = (await screen.findByRole('button', { name: 'edge-01' })).closest('tr')!;
+    // `_options_servers.php:40-54`, worded by `lang/en_gb.php`.
+    expect(screen.getAllByRole('columnheader').slice(1).map((h) => h.textContent)).toEqual([
+      'Id', 'Name', 'Url', 'Path To Index', 'Path To ZMS', 'Path To Api', 'Status', 'Monitors', 'CPU Load',
+      'Free/Total Memory', 'Free/Total Swap', 'Run Stats Process', 'Run Audit Process', 'Run Trigger Process',
+      'Run Event Notification Process',
+    ]);
     expect(within(edge01).getByRole('checkbox', { name: 'Mark edge-01' })).toBeEnabled();
     expect(within(edge01).getByText('3')).toBeInTheDocument();
     expect(within(edge01).getByText('http://10.0.0.3:8080')).toBeInTheDocument();
@@ -216,13 +222,16 @@ describe('ClassicSettingsServersPage', () => {
     await user.click(screen.getByRole('button', { name: 'Add New Server' }));
     const dialog = screen.getByRole('dialog', { name: 'New Server' });
     await user.type(within(dialog).getByLabelText('Name'), '  edge-03  ');
-    await user.selectOptions(within(dialog).getByLabelText('Protocol'), 'https');
+    await user.type(within(dialog).getByLabelText('Protocol'), 'https');
     await user.type(within(dialog).getByLabelText('Hostname'), ' 10.0.0.9 ');
-    // Port strips non-digits.
-    await user.type(within(dialog).getByLabelText('Port'), '80a80');
-    await user.type(within(dialog).getByLabelText('Path to index'), '/zm/index.php');
-    await user.selectOptions(within(dialog).getByLabelText('Status'), 'Running');
-    await user.click(within(dialog).getByLabelText('Run trigger'));
+    await user.type(within(dialog).getByLabelText('Port'), '8080');
+    await user.type(within(dialog).getByLabelText('Path To Index'), '/zm/index.php');
+    // server.php has no Status and no coordinates.
+    expect(within(dialog).queryByLabelText('Status')).toBeNull();
+    expect(within(dialog).queryByLabelText('Latitude')).toBeNull();
+    const trigger = within(dialog).getByRole('radiogroup', { name: 'Run Trigger Process' });
+    expect(within(trigger).getByRole('radio', { name: 'No' })).toBeChecked();
+    await user.click(within(trigger).getByRole('radio', { name: 'Yes' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -235,7 +244,7 @@ describe('ClassicSettingsServersPage', () => {
         latitude: null, longitude: null,
         // The daemon flags go out as JSON booleans, which is what the schema says.
         zmstats: false, zmaudit: false, zmtrigger: true, zmeventnotification: false,
-        status: 'Running',
+        status: 'Unknown',
       },
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -259,7 +268,7 @@ describe('ClassicSettingsServersPage', () => {
     await user.click(await screen.findByRole('button', { name: '/zm/api' }));
     const dialog = screen.getByRole('dialog', { name: 'Server - edge-01' });
     expect(within(dialog).getByLabelText('Name')).toHaveValue('edge-01');
-    expect(within(dialog).getByLabelText('Port')).toHaveValue('8080');
+    expect(within(dialog).getByLabelText('Port')).toHaveValue(8080);
 
     await user.clear(within(dialog).getByLabelText('Name'));
     await user.type(within(dialog).getByLabelText('Name'), 'edge-01b');
@@ -274,7 +283,6 @@ describe('ClassicSettingsServersPage', () => {
         path_to_index: '/zm/index.php', path_to_zms: '/zm/cgi-bin/nph-zms', path_to_api: '/zm/api',
         latitude: null, longitude: null,
         zmstats: true, zmaudit: true, zmtrigger: false, zmeventnotification: false,
-        status: 'Running',
       },
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
