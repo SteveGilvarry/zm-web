@@ -15,6 +15,9 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 
 export const THEME_OPTIONS: readonly ThemePreference[] = ['system', 'light', 'dark'];
 
+/** Where the classic skin puts its menu (`zmNavbar_type`): across the top, behind a button, or down the side. */
+export type ClassicNavbar = 'normal' | 'collapsed' | 'left';
+
 interface UiState {
   /** Sidebar collapsed state (modern skin). */
   sidebarCollapsed: boolean;
@@ -60,6 +63,8 @@ interface UiState {
    */
   classicMonitorFilterBarOpen: boolean;
   toggleClassicMonitorFilterBar: () => void;
+  classicNavbar: ClassicNavbar;
+  setClassicNavbar: (type: ClassicNavbar) => void;
 }
 
 export const DEFAULT_MAX_LIVE_TILES = 12;
@@ -95,6 +100,8 @@ export const useUiStore = create<UiState>()(
       classicMonitorFilterBarOpen: true,
       toggleClassicMonitorFilterBar: () =>
         set((s) => ({ classicMonitorFilterBarOpen: !s.classicMonitorFilterBarOpen })),
+      classicNavbar: 'normal',
+      setClassicNavbar: (type) => set({ classicNavbar: type }),
     }),
     {
       name: 'zm-ui',
@@ -108,6 +115,7 @@ export const useUiStore = create<UiState>()(
         classicEventsFilterBarOpen: state.classicEventsFilterBarOpen,
         classicCycleSidebarOpen: state.classicCycleSidebarOpen,
         classicMonitorFilterBarOpen: state.classicMonitorFilterBarOpen,
+        classicNavbar: state.classicNavbar,
       }),
     },
   ),

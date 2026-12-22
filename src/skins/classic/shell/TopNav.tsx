@@ -5,7 +5,7 @@ import { clsx } from 'clsx';
 import {
   LayoutDashboard, RefreshCcw, LayoutGrid, Film, Video, Settings, ScrollText,
   UsersRound, Filter as FilterIcon, FileText, ShieldCheck, UserRound, LogOut,
-  ChevronUp, ChevronDown, Link2,
+  ChevronUp, ChevronDown, Link2, Menu,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
@@ -84,6 +84,12 @@ export function ClassicTopNav() {
   const authType = useZmConfig('ZM_AUTH_TYPE', 'builtin');
   const statBarOpen = useUiStore((s) => s.classicStatBarOpen);
   const toggleStatBar = useUiStore((s) => s.toggleClassicStatBar);
+  // Options → This Session → Navbar Type. Left applies from `lg` up, as
+  // legacy's `break-point-lg` does; Collapsed keeps the items behind a button.
+  const navbar = useUiStore((s) => s.classicNavbar);
+  const left = navbar === 'left';
+  const collapsed = navbar === 'collapsed';
+  const [menuOpen, setMenuOpen] = useState(false);
   // Same canView() gating as the legacy navbar.
   const items = useNavItems().filter((i) => i.external || canSeeNav(perms, i.to));
   // Legacy colours the Log item by `logState()`; only System viewers see it.
@@ -106,11 +112,38 @@ export function ClassicTopNav() {
   };
 
   return (
-    <header className="bg-classic-nav text-classic-nav-fg border-b border-black/40 sticky top-0 z-30">
-      <div className="px-4 py-2 flex items-center gap-6 flex-wrap">
+    <header
+      data-navbar={navbar}
+      className={clsx(
+        'bg-classic-nav text-classic-nav-fg border-b border-black/40 sticky top-0 z-30',
+        left && 'lg:fixed lg:inset-y-0 lg:start-0 lg:w-56',
+      )}
+    >
+      <div className={clsx('px-4 py-2 flex items-center gap-6 flex-wrap', left && 'lg:h-full lg:flex-col lg:flex-nowrap lg:items-stretch')}>
         <ClassicBrandMenu />
-        <nav aria-label={t('Main')} className="flex-1">
-          <ul className="flex items-center gap-1 flex-wrap">
+        {collapsed && (
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-expanded={menuOpen}
+            aria-controls="main-header-nav"
+            aria-label={t('Toggle navigation')}
+            className="order-last p-1 text-classic-nav-link hover:text-classic-nav-fg"
+          >
+            <Menu size={20} aria-hidden />
+          </button>
+        )}
+        <nav
+          id="main-header-nav"
+          aria-label={t('Main')}
+          hidden={collapsed && !menuOpen}
+          onClick={() => setMenuOpen(false)}
+          className={clsx(
+            collapsed ? 'absolute top-full end-4 bg-classic-nav border border-black/40 p-2' : 'flex-1',
+            left && 'lg:min-h-0 lg:overflow-y-auto',
+          )}
+        >
+          <ul className={clsx('flex items-center gap-1 flex-wrap', collapsed && 'flex-col !items-stretch', left && 'lg:flex-col lg:flex-nowrap lg:items-stretch')}>
             {items.map((item) => (
               <li key={`${item.to}:${item.label}`}>
                 {item.external ? (
@@ -147,7 +180,7 @@ export function ClassicTopNav() {
             ))}
           </ul>
         </nav>
-        <div className="flex items-center gap-3 text-sm">
+        <div className={clsx('flex items-center gap-3 text-sm', collapsed && 'ms-auto', left && 'lg:flex-wrap')}>
           {/* `account_circle <name>` (`getAccountCircleHTML`): opens the logout modal. */}
           {username && authType === 'builtin' && (
             <button

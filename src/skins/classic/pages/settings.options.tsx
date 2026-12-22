@@ -13,7 +13,7 @@ import { configFileValue, isFileSet } from '@/features/settings/configRequires';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
 import { skins, useSkin } from '@/skins/registry';
 import type { SkinId } from '@/skins/types';
-import { useUiStore } from '@/stores/ui';
+import { useUiStore, type ClassicNavbar } from '@/stores/ui';
 import { OptionsRail } from '../components/settings/OptionsRail';
 import { ClassicChosen } from '../components/Chosen';
 import { ClassicButton, ClassicTable, classicInput, classicTd, classicTh } from '../components/settings/primitives';
@@ -250,11 +250,17 @@ function ClassicThisSession() {
   const active = useSkin().id;
   const setSkin = useUiStore((s) => s.setSkin);
   const [skin, setSkinDraft] = useState<SkinId>(active);
+  const setNavbar = useUiStore((s) => s.setClassicNavbar);
+  const [navbar, setNavbarDraft] = useState(useUiStore((s) => s.classicNavbar));
+  const navbarTypes: Array<[ClassicNavbar, string]> = [
+    ['normal', t('Normal')], ['collapsed', t('Collapsed')], ['left', t('Left')],
+  ];
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        setNavbar(navbar);
         setSkin(skin);
       }}
       aria-label={t('This Session')}
@@ -280,6 +286,22 @@ function ClassicThisSession() {
             className="w-full max-w-md"
           />
           <span className="block text-xs text-zinc-600">{t('Change the skin for this session')}</span>
+        </div>
+        {/* Legacy has a CSS select here. This skin has one stylesheet, so there is nothing to choose. */}
+        <span id="navbar_type" className="md:text-end text-sm font-semibold text-zinc-800">{t('Navbar Type')}</span>
+        <div role="radiogroup" aria-labelledby="navbar_type" className="flex flex-wrap items-center gap-x-4">
+          {navbarTypes.map(([type, label]) => (
+            <label key={type} className="inline-flex items-center gap-1 text-sm text-zinc-800">
+              <input
+                type="radio"
+                name="navbar_type"
+                value={type}
+                checked={navbar === type}
+                onChange={() => setNavbarDraft(type)}
+              />
+              {label}
+            </label>
+          ))}
         </div>
       </div>
     </form>

@@ -79,7 +79,7 @@ afterEach(() => {
   mockNavigate.mockReset();
   logTotals = {};
   configOverrides = {};
-  useUiStore.setState({ classicStatBarOpen: true });
+  useUiStore.setState({ classicStatBarOpen: true, classicNavbar: 'normal' });
   useAuthStore.getState().clearAuth();
 });
 afterAll(() => { server.close(); });
@@ -372,5 +372,32 @@ describe('ClassicTopNav — brand, flip and log state', () => {
     await waitFor(() => expect(log).toHaveAttribute('data-log-state', 'ok'));
     expect(log).toHaveClass('text-[#28a745]');
     expect(log).not.toHaveClass('text-classic-nav-fg');
+  });
+
+  it('Navbar Type Collapsed keeps the items behind a button and closes after a pick', async () => {
+    signIn();
+    useUiStore.setState({ classicNavbar: 'collapsed' });
+    const user = userEvent.setup();
+    renderWithProviders(<ClassicTopNav />);
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Toggle navigation' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(navNames()).toContain('Montage');
+    await user.click(screen.getByRole('link', { name: 'Montage' }));
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+  });
+
+  it('Navbar Type Left moves the header to the side; Normal has no toggle', () => {
+    signIn();
+    useUiStore.setState({ classicNavbar: 'left' });
+    const { unmount } = renderWithProviders(<ClassicTopNav />);
+    expect(screen.getByRole('banner')).toHaveClass('lg:fixed', 'lg:w-56');
+    expect(navNames()).toContain('Console');
+    unmount();
+    useUiStore.setState({ classicNavbar: 'normal' });
+    renderWithProviders(<ClassicTopNav />);
+    expect(screen.getByRole('banner')).not.toHaveClass('lg:fixed');
+    expect(screen.queryByRole('button', { name: 'Toggle navigation' })).toBeNull();
   });
 });

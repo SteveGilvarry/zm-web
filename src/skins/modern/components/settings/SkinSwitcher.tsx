@@ -22,6 +22,8 @@ export function SkinSwitcher() {
   const setSkin = useUiStore((s) => s.setSkin);
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
+  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
+  const setSidebarCollapsed = useUiStore((s) => s.setSidebarCollapsed);
 
   // The registry holds the English name/blurb; translate by id so `t()`
   // sees literal keys, falling back to the registry text for unknown skins.
@@ -87,6 +89,20 @@ export function SkinSwitcher() {
     </button>
   );
 
+  const sidebarOption = (collapsed: boolean, label: string) => (
+    <button
+      type="button"
+      onClick={() => setSidebarCollapsed(collapsed)}
+      aria-pressed={sidebarCollapsed === collapsed}
+      className={clsx(
+        'px-2.5 py-1 rounded text-sm transition-colors',
+        sidebarCollapsed === collapsed ? 'bg-accent/15 text-accent' : 'text-fg-dim hover:text-fg hover:bg-surface-2',
+      )}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <section className="space-y-4">
       <h2 className="text-sm font-medium text-fg">{t('Appearance')}</h2>
@@ -108,6 +124,18 @@ export function SkinSwitcher() {
             {themeOption('system', t('System'), <Monitor size={14} />)}
             {themeOption('light', t('Light'), <Sun size={14} />)}
             {themeOption('dark', t('Dark'), <Moon size={14} />)}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-fg-muted">{t('Sidebar')}</span>
+          <div
+            className="flex flex-wrap items-center gap-1 rounded border border-border-subtle p-0.5"
+            role="group"
+            aria-label={t('Sidebar')}
+          >
+            {sidebarOption(false, t('Expanded'))}
+            {sidebarOption(true, t('Collapsed'))}
           </div>
         </div>
 
