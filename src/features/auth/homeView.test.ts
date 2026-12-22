@@ -20,4 +20,11 @@ describe('homeViewRoute', () => {
       expect(homeViewRoute(bad)).toBe('/');
     }
   });
+
+  it('takes the first name that is a page here', () => {
+    expect(homeViewRoute('montage', 'events')).toBe('/montage');
+    expect(homeViewRoute('', 'events')).toBe('/events');
+    // `map` is legacy's; this UI has no such page.
+    expect(homeViewRoute('map', 'events')).toBe('/events');
+  });
 });

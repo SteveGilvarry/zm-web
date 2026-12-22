@@ -80,7 +80,7 @@ export function ConsoleStatusLine({
       aria-label={t('Console status')}
       className="relative z-20 border-b border-border-subtle bg-surface"
     >
-      <div className="flex items-center gap-5 px-4 h-11 overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-1 min-h-11">
         <button
           type="button"
           onClick={() => setOpen(open === 'system' ? null : 'system')}

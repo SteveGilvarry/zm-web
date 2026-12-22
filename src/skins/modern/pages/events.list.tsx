@@ -112,7 +112,7 @@ export default function EventsListPage() {
     <AppShell title={t('Events')}>
       <main className="flex-1 min-h-0 flex flex-col">
         {/* The query line: everything you change often, in one row. */}
-        <div className="flex items-center gap-2 px-3 h-11 shrink-0 border-b border-border-subtle bg-surface">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-11 shrink-0 border-b border-border-subtle bg-surface">
           <div className="relative">
             <Search className="absolute start-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-fg-faint" aria-hidden />
             <input

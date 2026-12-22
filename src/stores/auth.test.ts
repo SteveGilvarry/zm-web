@@ -158,4 +158,14 @@ describe('auth store — background refresh timer', () => {
     const pending = vi.getTimerCount();
     expect(pending).toBeGreaterThan(0);
   });
+
+  it('waits on a token that outlives the longest timer', async () => {
+    const refresh = vi.fn(() => HttpResponse.json({}, { status: 500 }));
+    server.use(http.post('/api/v3/auth/refresh', refresh));
+    const now = Math.floor(Date.now() / 1000);
+    useAuthStore.getState().setTokens(jwt({ iat: now, exp: now + 90 * 86_400, user: 'admin', uid: 1 }), 'refresh.token');
+    await vi.advanceTimersByTimeAsync(86_400_000);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
 });

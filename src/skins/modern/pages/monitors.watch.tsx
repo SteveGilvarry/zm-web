@@ -780,7 +780,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
     <AppShell title={monitor.name}>
       <main className="flex-1 min-h-0 min-w-0 flex flex-col">
         {/* One control line: where you are, and what you do while watching. */}
-        <div className="flex items-center gap-2 px-3 h-11 shrink-0 border-b border-border-subtle bg-surface">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-11 shrink-0 border-b border-border-subtle bg-surface">
           <Link
             to="/monitors"
             className="flex items-center gap-1 shrink-0 text-sm text-fg-dim hover:text-fg transition-colors"
