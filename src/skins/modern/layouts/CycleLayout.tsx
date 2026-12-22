@@ -156,10 +156,10 @@ export function CycleLayout({
                   other side as cycle.js does. */}
               <div className="flex flex-col gap-3 min-w-[12rem]">
                 <Select label={t('Width')} size="sm" value={size.width} onChange={(e) => cycle.stage.setWidth(e.target.value)}>
-                  {widthOptions(monitors).map((v) => <option key={v} value={v}>{v === 'auto' ? t('auto') : v}</option>)}
+                  {widthOptions(monitors, size.width).map((v) => <option key={v} value={v}>{v === 'auto' ? t('auto') : v}</option>)}
                 </Select>
                 <Select label={t('Height')} size="sm" value={size.height} onChange={(e) => cycle.stage.setHeight(e.target.value)}>
-                  {heightOptions(monitors).map((v) => <option key={v} value={v}>{v === 'auto' ? t('auto') : v}</option>)}
+                  {heightOptions(monitors, size.height).map((v) => <option key={v} value={v}>{v === 'auto' ? t('auto') : v}</option>)}
                 </Select>
                 <Select label={t('Scale')} size="sm" value={size.scale} onChange={(e) => cycle.stage.setScale(e.target.value)}>
                   {SCALE_VALUES.map((v) => <option key={v} value={v}>{scaleLabel(v)}</option>)}

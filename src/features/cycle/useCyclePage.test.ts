@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import type { Monitor } from '@/types';
 import { useAuthStore } from '@/stores/auth';
-import { CYCLE_DEFAULT_INTERVAL_S, cycleStageStyle, useCyclePage, useCycleRotation } from './useCyclePage';
+import { useMonitorFilterStore } from '@/stores/monitorFilter';
+import { CYCLE_DEFAULT_INTERVAL_S, useCyclePage, useCycleRotation } from './useCyclePage';
 
 let mockSearch: Record<string, unknown> = {};
 vi.mock('@tanstack/react-router', () => ({ useSearch: () => mockSearch, useNavigate: () => vi.fn() }));
@@ -166,22 +167,6 @@ describe('useCycleRotation', () => {
   });
 });
 
-describe('cycleStageStyle', () => {
-  const auto = { width: 'auto', height: 'auto', scale: '0' };
-  it('on all-auto fits the measured height, clamped to the column', () => {
-    expect(cycleStageStyle(auto, { width: 1920, height: 1080 }, 540)).toEqual({
-      aspectRatio: '1920 / 1080', width: '960px', maxWidth: '100%',
-    });
-    // Portrait the same way: the height decides.
-    expect(cycleStageStyle(auto, { width: 1080, height: 1920 }, 960).width).toBe('540px');
-  });
-  it('leaves any explicit choice, or an unmeasured page, to stageStyle', () => {
-    expect(cycleStageStyle({ ...auto, width: '640px' }, { width: 1920, height: 1080 }, 540).width).toBe('640px');
-    expect(cycleStageStyle({ ...auto, scale: '100' }, { width: 1920, height: 1080 }, 540).width).toBe('1920px');
-    expect(cycleStageStyle(auto, { width: 1920, height: 1080 }).width).toBe('100%');
-  });
-});
-
 const configs = (rows: Array<{ name: string; value: string }>) =>
   HttpResponse.json({ items: rows.map((r, i) => ({ id: i + 1, ...r })), total: rows.length, per_page: 1000, current_page: 1, last_page: 1 });
 
@@ -203,6 +188,23 @@ function wrapper() {
 }
 
 describe('useCyclePage', () => {
+  it('opens on the full column width, a portrait camera included', async () => {
+    server.use(http.get('/api/v3/monitors', () => HttpResponse.json({
+      items: [m(1, { orientation: 'ROTATE_90' })], total: 1, per_page: 100, current_page: 1, last_page: 1,
+    })));
+    const { result } = renderHook(() => useCyclePage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.current?.id).toBe(1));
+    expect(result.current.stage.style).toMatchObject({ width: '100%', maxWidth: '100%' });
+    expect(result.current.stage.style.height).toBeUndefined();
+  });
+
+  it('applies the groups of a legacy GroupId[] link to the filter', async () => {
+    mockSearch = { group: '2,5' };
+    renderHook(() => useCyclePage(), { wrapper: wrapper() });
+    await waitFor(() => expect(useMonitorFilterStore.getState().groupIds).toEqual([2, 5]));
+    useMonitorFilterStore.getState().setGroupIds([]);
+  });
+
   it('rotates over capturing monitors, honours ?monitor_id, and a caller-supplied source', async () => {
     mockSearch = { monitor_id: 3 };
     const { result } = renderHook(() => useCyclePage(), { wrapper: wrapper() });

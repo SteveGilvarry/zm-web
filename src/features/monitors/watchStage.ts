@@ -1,6 +1,5 @@
 import type { CSSProperties } from 'react';
 import type { Monitor } from '@/types';
-import { displayDimensions } from './orientation';
 
 /**
  * The legacy Width / Height / Scale selects (watch.php, cycle.php,
@@ -22,23 +21,27 @@ export const DEFAULT_STAGE_SIZE: StageSize = { width: 'auto', height: 'auto', sc
 const BASE_WIDTHS = ['auto', '100%', '160px', '320px', '352px', '640px', '1280px', '1920px'];
 const BASE_HEIGHTS = ['auto', '240px', '480px', '720px', '1080px'];
 
-/** Width options plus the camera's native width (legacy appends it). */
-export function widthOptions(monitors: Array<Pick<Monitor, 'width' | 'height' | 'orientation'>>): string[] {
-  const out = [...BASE_WIDTHS];
-  for (const m of monitors) {
-    const w = `${displayDimensions(m).width}px`;
-    if (!out.includes(w)) out.push(w);
+type SizedMonitor = Pick<Monitor, 'width' | 'height'>;
+
+function withSizes(base: string[], sizes: number[], current: string | undefined): string[] {
+  const out = [...base];
+  for (const v of [...sizes.map((n) => `${n}px`), ...(current ? [current] : [])]) {
+    if (!out.includes(v)) out.push(v);
   }
   return out;
 }
 
-export function heightOptions(monitors: Array<Pick<Monitor, 'width' | 'height' | 'orientation'>>): string[] {
-  const out = [...BASE_HEIGHTS];
-  for (const m of monitors) {
-    const h = `${displayDimensions(m).height}px`;
-    if (!out.includes(h)) out.push(h);
-  }
-  return out;
+/**
+ * Width options, then each monitor's stored `Width` (`cycle.php:81`,
+ * `watch.php:58`: the row's own column, not the rotated view's). A remembered
+ * `current` value that is no longer among them stays selectable.
+ */
+export function widthOptions(monitors: SizedMonitor[], current?: string): string[] {
+  return withSizes(BASE_WIDTHS, monitors.map((m) => m.width), current);
+}
+
+export function heightOptions(monitors: SizedMonitor[], current?: string): string[] {
+  return withSizes(BASE_HEIGHTS, monitors.map((m) => m.height), current);
 }
 
 /** Wire values of the Scale select; the page maps them to labels. */
@@ -103,4 +106,15 @@ export function stageStyle(
       }
   }
   return style;
+}
+
+/**
+ * `stageStyle` for a stage inside a page that scrolls (Cycle, the Montage
+ * wall): Auto fills the column whatever the camera's shape, so a portrait
+ * camera runs past the window's foot. Legacy opens both that way:
+ * `MonitorStream.setScale(0, 'auto', 'auto')` takes the frame's CSS width.
+ */
+export function columnStageStyle(size: StageSize, dims: { width: number; height: number }): CSSProperties {
+  const auto = size.width === 'auto' && size.height === 'auto' && size.scale === '0';
+  return stageStyle(auto ? { ...size, scale: 'fit_to_width' } : size, dims);
 }

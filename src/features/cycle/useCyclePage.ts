@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { getAllMonitors } from '@/api/monitors';
 import { useAuthStore } from '@/stores/auth';
 import { useRouteSearch, searchInt } from '@/features/monitors/useRouteSearch';
+import { useGroupSearchParam } from '@/features/monitors/useGroupSearchParam';
 import { displayDimensions } from '@/features/monitors/orientation';
-import { stageStyle, type StageSize } from '@/features/monitors/watchStage';
+import { columnStageStyle, type StageSize } from '@/features/monitors/watchStage';
 import { useMontageStore } from '@/stores/montage';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import type { Monitor } from '@/types';
@@ -210,12 +211,6 @@ export interface CyclePageOptions {
   reloadOnMove?: boolean;
   /** See `CycleRotationOptions.pauseStorageKey` (the classic skin). */
   pauseStorageKey?: string;
-  /**
-   * Height left for the stage, measured by the page. With Width, Height and
-   * Scale all on auto the stage then fits the window as legacy
-   * `scaleToFit` does, instead of only the column's width.
-   */
-  availableHeightPx?: number;
 }
 
 /** The monitor list the Cycle page rotates over, shared by both skins. */
@@ -262,30 +257,6 @@ export interface CyclePageState extends CycleRotationState {
 }
 
 /**
- * The stage box. Everything on auto with a measured height is legacy
- * `scaleToFit`: as tall as the window allows, unless that is wider than the
- * column, then as wide as the column. Any explicit choice is `stageStyle`'s.
- */
-export function cycleStageStyle(
-  size: StageSize,
-  dims: { width: number; height: number },
-  availableHeightPx?: number,
-): CSSProperties {
-  const fitWindow = size.width === 'auto' && size.height === 'auto' && size.scale === '0';
-  if (!fitWindow || !availableHeightPx || availableHeightPx <= 0 || dims.width <= 0 || dims.height <= 0) {
-    return stageStyle(size, dims, availableHeightPx);
-  }
-  // The width the height allows; `max-width` clamps it to the column and the
-  // aspect ratio derives the height from whichever width wins.
-  const byHeight = Math.floor((availableHeightPx * dims.width) / dims.height);
-  return {
-    aspectRatio: `${dims.width} / ${dims.height}`,
-    width: `${byHeight}px`,
-    maxWidth: '100%',
-  };
-}
-
-/**
  * Data + rotation state for the Cycle page. Skin-agnostic: both skins render
  * from this one hook and only differ in layout and in what they put on stage
  * (live stream vs refreshing snapshot). Honours `?monitor_id=`.
@@ -294,6 +265,8 @@ export function useCyclePage(options: CyclePageOptions = {}): CyclePageState {
   const { isAuthenticated } = useAuthStore();
   const search = useRouteSearch();
   const startMonitorId = searchInt(search, 'monitor_id');
+  // Legacy `&GroupId[]=`.
+  useGroupSearchParam();
 
   const q = useCycleMonitors();
   const allMonitors = q.allMonitors;
@@ -335,10 +308,9 @@ export function useCyclePage(options: CyclePageOptions = {}): CyclePageState {
       setWidth: (width) => setSize({ ...useMontageStore.getState().cycleStage, width, scale: '0' }),
       setHeight: (height) => setSize({ ...useMontageStore.getState().cycleStage, height, scale: '0' }),
       setScale: (scale) => setSize({ width: 'auto', height: 'auto', scale }),
-      style: cycleStageStyle(
+      style: columnStageStyle(
         size,
         rotation.current ? displayDimensions(rotation.current) : { width: 16, height: 9 },
-        options.availableHeightPx,
       ),
     },
   };
