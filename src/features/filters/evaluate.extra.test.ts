@@ -83,11 +83,27 @@ describe('evaluateFilter — attribute coverage', () => {
     ['MaxScore',           { attr: 'MaxScore', op: '=', val: '55' }],
     ['Archived',           { attr: 'Archived', op: '=', val: '0' }],
     ['Emailed',            { attr: 'Emailed', op: '=', val: '0' }],
+    ['Executed',           { attr: 'Executed', op: 'IS', val: '0' }],
+    ['Messaged',           { attr: 'Messaged', op: 'IS', val: '0' }],
+    ['Uploaded',           { attr: 'Uploaded', op: 'IS', val: '0' }],
+    ['Videoed',            { attr: 'Videoed', op: 'IS', val: '0' }],
     ['StateId',            { attr: 'StateId', op: '=', val: '2' }],
     ['StorageId',          { attr: 'StorageId', op: '=', val: '4' }],
     ['DiskSpace',          { attr: 'DiskSpace', op: '=', val: '1024' }],
   ])('%s reads the matching field off the event', (_name, term) => {
     expect(matches(term)).toBe(true);
+  });
+
+  it('IS with a value other than NULL is plain equality', () => {
+    expect(matches({ attr: 'Videoed', op: 'IS', val: '1' }, e({ videoed: 1 }))).toBe(true);
+    expect(matches({ attr: 'Videoed', op: 'IS NOT', val: '1' }, e({ videoed: 1 }))).toBe(false);
+    expect(matches({ attr: 'Cause', op: 'IS', val: 'Motion' })).toBe(true);
+  });
+
+  it('"equal to" several picks matches any of them, "not equal to" none', () => {
+    expect(matches({ attr: 'Monitor', op: '=', val: '1,2' })).toBe(true);
+    expect(matches({ attr: 'Monitor', op: '!=', val: '1,2' })).toBe(false);
+    expect(matches({ attr: 'Monitor', op: '!=', val: '2,3' })).toBe(true);
   });
 
   it('SecondaryStorageId reads NULL when the event has no secondary copy', () => {

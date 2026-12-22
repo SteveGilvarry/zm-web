@@ -18,6 +18,8 @@ import type { FilterSortField } from '@/api/filters';
  *    is read in the filter zone and sent as UTC (checked 2026-12-06)
  *  - `regexp` / `not_regexp` → 400 "not supported in preview"
  *  - `monitor_name` → 400 "not supported in preview yet"
+ *  - `IS x` / `IS NOT x` with anything but NULL is plain equality, as in
+ *    `FilterTerm::sql_operator`
  *  - an empty group → 400, so an empty term list becomes the tautology `id > 0`
  *
  * Anything outside that is reported in `reasons`; the caller falls back to
@@ -34,11 +36,16 @@ const OP_MAP: Partial<Record<FilterTerm['op'], FilterAstOp>> = {
   '>=': 'gte',
   '<': 'lt',
   '<=': 'lte',
+  'IS': 'eq',
+  'IS NOT': 'ne',
   'LIKE': 'like',
   'NOT LIKE': 'not_like',
   '=[]': 'in',
   '![]': 'not_in',
 };
+
+/** Kinds whose value may be a comma list under `=` / `!=`. */
+const LIST_KINDS = new Set<FilterAttrKind>(['number', 'monitor', 'storage', 'state']);
 
 function scalar(kind: FilterAttrKind, raw: string, now: Date, timeZone?: string): FilterAstValue | null {
   const v = raw.trim();
@@ -52,6 +59,7 @@ function scalar(kind: FilterAttrKind, raw: string, now: Date, timeZone?: string)
       return Number.isFinite(n) ? n : null;
     }
     case 'bool':
+    case 'flag':
       if (v === '0' || v === '1') return Number(v);
       return null;
     case 'datetime':
@@ -83,23 +91,25 @@ function leafToAst(term: FilterTerm, reasons: string[], now: Date, timeZone?: st
   const field = meta.astField;
   const val = term.val == null ? '' : String(term.val);
 
-  if (term.op === 'IS' || term.op === 'IS NOT') {
-    if (val.trim().toUpperCase() === 'NULL' || val.trim() === '') {
-      return { field, op: term.op === 'IS' ? 'is_null' : 'is_not_null' };
-    }
-    reasons.push(`${term.attr} ${term.op} ${val}: only NULL is previewable`);
-    return null;
+  if ((term.op === 'IS' || term.op === 'IS NOT') && (val.trim().toUpperCase() === 'NULL' || val.trim() === '')) {
+    return { field, op: term.op === 'IS' ? 'is_null' : 'is_not_null' };
   }
   if (term.op === '=~' || term.op === '!~') {
     reasons.push(`${term.attr} ${term.op}: regex is not supported by preview`);
     return null;
   }
-  const op = OP_MAP[term.op];
+  let op = OP_MAP[term.op];
   if (!op) {
     reasons.push(`${term.attr}: operator ${term.op} is not previewable`);
     return null;
   }
 
+  // "Equal to" several picks (legacy's multi-selects write `1,2`) means any of
+  // them, and "not equal to" none of them (FilterTerm::sql).
+  if (val.includes(',') && LIST_KINDS.has(meta.kind)) {
+    if (op === 'eq') op = 'in';
+    else if (op === 'ne') op = 'not_in';
+  }
   if (op === 'in' || op === 'not_in') {
     const parts = val.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
     const values: Array<string | number> = [];

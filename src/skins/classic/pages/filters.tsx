@@ -9,6 +9,7 @@ import { usePerms } from '@/features/auth/usePerms';
 import { cannotEditReason } from '@/features/auth/cannotEdit';
 import { FILTER_SORT_FIELDS, type FilterColumns } from '@/api/filters';
 import { RuleBuilder } from '@/features/filters/RuleBuilder';
+import { DebugMatchCount } from '@/features/filters/DebugMatchCount';
 import { MatchesPreview } from '@/features/filters/MatchesPreview';
 import { useFilterSortFieldLabels } from '@/features/filters/labels';
 import { useFiltersPage, type FlagKey } from '@/features/filters/useFiltersPage';
@@ -129,6 +130,8 @@ export default function ClassicFiltersPage() {
                     monitors={monitors}
                     storage={storage}
                     onChange={setDraftQuery}
+                    // Every select on legacy's rows is a Chosen one too.
+                    renderSelect={({ narrow, ...p }) => <ClassicChosen mode="single" {...p} onChange={(v) => p.onChange(v ?? '')} className={narrow ? 'w-16 min-w-0' : 'w-52'} />}
                     // Legacy's Tags and Group values are Chosen multi-selects (Filter.php:1211-1252, 1307), with no clear-all button on this form.
                     renderMultiSelect={(p) => <ClassicChosen {...p} clearButton={false} className="min-w-[12em]" />}
                   />
@@ -198,6 +201,16 @@ export default function ClassicFiltersPage() {
                 {/* The target select stays hidden until the box is ticked. */}
                 {check('f-copy', t('Copy all matches'), 'auto_copy', flag('auto_copy') && (
                   <StorageSelect label={t('Copy to')} value={c.auto_copy_to} storage={storage} onChange={(v) => setColumn('auto_copy_to', v)} />
+                ))}
+                {s.tags.length > 0 && check('f-tag', t('Tag all matches'), 'auto_tag', flag('auto_tag') && (
+                  <select
+                    aria-label={t('Tag to add')}
+                    value={String(s.autoTagId ?? '')}
+                    onChange={(e) => setColumn('auto_tag_id', Number(e.target.value))}
+                    className={classicSelect}
+                  >
+                    {s.tags.map((tag) => <option key={tag.id} value={String(tag.id)}>{tag.name}</option>)}
+                  </select>
                 ))}
                 {check('f-move', t('Move all matches'), 'auto_move', flag('auto_move') && (
                   <StorageSelect label={t('Move to')} value={c.auto_move_to} storage={storage} onChange={(v) => setColumn('auto_move_to', v)} />
@@ -297,9 +310,12 @@ export default function ClassicFiltersPage() {
           </div>
 
           {showDebug && s.debug && (
-            <pre data-testid="filter-debug" className="m-4 p-2 bg-[#f8f9fa] border border-[#dee2e6] font-mono text-xs whitespace-pre-wrap break-all">
-              {JSON.stringify(s.debug.source === 'backend' ? s.debug.backendAst : s.debug.ast, null, 2)}
-            </pre>
+            <div data-testid="filter-debug" className="m-4 space-y-2 text-sm text-zinc-900">
+              {draftQuery && <DebugMatchCount query={draftQuery} />}
+              <pre className="p-2 bg-[#f8f9fa] border border-[#dee2e6] font-mono text-xs whitespace-pre-wrap break-all">
+                {JSON.stringify(s.debug.source === 'backend' ? s.debug.backendAst : s.debug.ast, null, 2)}
+              </pre>
+            </div>
           )}
 
           {/* New in 1.39.41: the saved filter's own log, under the form. */}
