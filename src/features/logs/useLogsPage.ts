@@ -121,8 +121,9 @@ function loadColumnPrefs(): LogColumnKey[] {
  * date/time settings and server zone. A hook, not a helper, because the
  * patterns come from the API.
  */
-export function useLogTimeFormat(): (timeKey: string) => string {
-  const { formatDateTime } = useDateTimeFormat();
+export function useLogTimeFormat(format?: (value: Date) => string): (timeKey: string) => string {
+  const defaults = useDateTimeFormat();
+  const formatDateTime = format ?? defaults.formatDateTime;
   return (timeKey) => {
     const ms = parseLogTime(timeKey);
     return Number.isNaN(ms) ? timeKey : formatDateTime(new Date(ms));
