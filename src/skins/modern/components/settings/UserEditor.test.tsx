@@ -95,7 +95,7 @@ describe('UserEditor — create', () => {
       email: 'newop@example.test',
       enabled: 1,
       phone: '555-0100',
-      home_view: 'console',
+      home_view: '',
       api_enabled: 1,
     }));
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -112,7 +112,7 @@ describe('UserEditor — create', () => {
     await user.click(screen.getByRole('button', { name: 'Create User' }));
 
     await waitFor(() => expect(seen.body).toEqual({
-      username: 'newop', password: 'secret', name: '', email: '', enabled: 1, home_view: 'console', api_enabled: 1,
+      username: 'newop', password: 'secret', name: '', email: '', enabled: 1, home_view: '', api_enabled: 1,
     }));
   });
 
@@ -122,7 +122,7 @@ describe('UserEditor — create', () => {
     await user.type(field('username'), 'bad/name');
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Username may only contain letters, digits, spaces, dots and @',
+      'Username may only contain letters, digits, underscores, spaces, dots and @',
     );
     expect(field('username')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('button', { name: 'Create User' })).toBeDisabled();

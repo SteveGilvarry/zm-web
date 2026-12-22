@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { zmLanguageOptions } from '@/i18n/zmLanguages';
-import { HOME_VIEWS } from '@/features/users/useAccountForm';
+import { siteHomeViewOptions } from '@/features/users/homeViews';
 import type { ZmConfig } from '@/types';
 import { ICU_LOCALES } from './icuLocales';
 
@@ -34,17 +34,8 @@ function baseOptions(name: string, t: TFunction): PickerOption[] | null {
   switch (name) {
     case 'ZM_TIMEZONE':
       return [{ value: '', label: t('Unset - use value in php.ini') }, ...cachedTimezoneOptions()];
-    case 'ZM_WEB_HOMEVIEW': {
-      const label: Record<(typeof HOME_VIEWS)[number], string> = {
-        console: t('Console'),
-        events: t('Events'),
-        map: t('Map'),
-        montage: t('Montage'),
-        montagereview: t('Montage Review'),
-        watch: t('Watch'),
-      };
-      return HOME_VIEWS.map((v) => ({ value: v, label: label[v] }));
-    }
+    case 'ZM_WEB_HOMEVIEW':
+      return siteHomeViewOptions(t);
     case 'ZM_LANG_DEFAULT':
       return zmLanguageOptions();
     case 'ZM_LOCALE_DEFAULT':

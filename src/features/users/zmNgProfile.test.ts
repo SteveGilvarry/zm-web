@@ -34,7 +34,12 @@ describe('zmNgQrPayload', () => {
       n: 'ZoneMinder', p: 'https://h', u: 'admin',
     });
   });
-  it('emits exactly n, p and u: no password, no API or CGI URL (zmNinjaNg would demand both)', () => {
+  it('carries a password as pw only when one was typed', () => {
+    const profile = { name: 'n', portalUrl: 'p', username: 'u' };
+    expect(JSON.parse(zmNgQrPayload({ ...profile, password: 's3cret' }))).toEqual({ n: 'n', p: 'p', u: 'u', pw: 's3cret' });
+    expect(zmNgQrPayload({ ...profile, password: '' })).not.toContain('pw');
+  });
+  it('emits exactly n, p and u otherwise: no API or CGI URL (zmNinjaNg would demand both)', () => {
     expect(Object.keys(JSON.parse(zmNgQrPayload({ name: 'n', portalUrl: 'p', username: 'u' })))).toEqual(['n', 'p', 'u']);
   });
 });
