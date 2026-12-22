@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as Rea
 import { frameAtTime } from '@/features/events/frameSeek';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Download, Video } from 'lucide-react';
+import { Download, Minus, Plus, Video } from 'lucide-react';
 import { useReviewEvents, findEventAt, DEFAULT_REVIEW_FILTERS, type ReviewEventFilters } from './useReviewEvents';
 import { playbackRateFor } from './useReviewClock';
 import { getEventVideoUrl } from '@/api/events';
@@ -27,8 +27,8 @@ interface MontageReviewCellProps {
   fill?: boolean;
   /**
    * Legacy `clickMonitor`: the top-left quarter zooms in by 15 %, the
-   * top-right quarter back out. Without a handler the corners behave like
-   * the rest of the cell (the modern grid sizes its own cells).
+   * top-right quarter back out. Modern draws them as buttons too. Without a
+   * handler the corners behave like the rest of the cell.
    */
   onZoom?: (factor: number) => void;
   /**
@@ -39,6 +39,8 @@ interface MontageReviewCellProps {
    */
   variant?: 'modern' | 'classic';
 }
+
+const zoomButtonClass = 'z-10 p-1 rounded bg-black/60 text-white hover:bg-black/80 transition-colors';
 
 /** Legacy `clickMonitor`: ±15 % per corner click. */
 export const REVIEW_ZOOM_STEP = 1.15;
@@ -155,8 +157,8 @@ export function MontageReviewCell({
     void navigate(target);
   };
 
-  // With corner zoom on, legacy draws `+` / `-` in those corners
-  // (`imagedone`), so the name and event badges move to the bottom edge.
+  // The corners hold the zoom marks, so the name and event badges move to
+  // the bottom edge.
   const overlayEdge = onZoom ? 'bottom-1.5' : 'top-1.5';
 
   const token = getAuthToken();
@@ -181,36 +183,54 @@ export function MontageReviewCell({
       dir="ltr"
       className={clsx(
         'relative overflow-hidden cursor-pointer',
-        classic ? 'bg-black' : 'bg-bg-sunken rounded border border-border-subtle',
+        classic ? 'bg-black' : 'bg-bg-sunken',
         fill && 'w-full h-full',
       )}
       style={{ ...classicBox, ...(fill ? undefined : { aspectRatio: `${dims.width} / ${dims.height}` }) }}
       onClick={handleClick}
       data-testid={`review-cell-${monitor.id}`}
     >
-      {onZoom && (
+      {onZoom && classic && (
         <>
           {/* White, inverted against the picture, as legacy's canvas draws them. */}
           <span
             aria-hidden
             data-testid={`review-zoom-in-${monitor.id}`}
-            className={clsx(
-              'absolute z-10 font-semibold leading-none text-white mix-blend-difference pointer-events-none select-none',
-              classic ? 'top-[0.2em] start-[0.2em] text-[length:max(10cqw,10cqh)]' : 'top-0.5 start-1.5 text-2xl',
-            )}
+            className="absolute z-10 font-semibold leading-none text-white mix-blend-difference pointer-events-none select-none top-[0.2em] start-[0.2em] text-[length:max(10cqw,10cqh)]"
           >
             +
           </span>
           <span
             aria-hidden
             data-testid={`review-zoom-out-${monitor.id}`}
-            className={clsx(
-              'absolute z-10 font-semibold leading-none text-white mix-blend-difference pointer-events-none select-none',
-              classic ? 'top-[0.2em] end-[0.2em] text-[length:max(10cqw,10cqh)]' : 'top-0.5 end-1.5 text-2xl',
-            )}
+            className="absolute z-10 font-semibold leading-none text-white mix-blend-difference pointer-events-none select-none top-[0.2em] end-[0.2em] text-[length:max(10cqw,10cqh)]"
           >
             -
           </span>
+        </>
+      )}
+      {onZoom && !classic && (
+        <>
+          <button
+            type="button"
+            onClick={() => onZoom(REVIEW_ZOOM_STEP)}
+            aria-label={t('Enlarge {{name}}', { name: monitor.name })}
+            title={t('Enlarge')}
+            data-testid={`review-zoom-in-${monitor.id}`}
+            className={`absolute top-1.5 start-1.5 ${zoomButtonClass}`}
+          >
+            <Plus size={12} aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => onZoom(1 / REVIEW_ZOOM_STEP)}
+            aria-label={t('Shrink {{name}}', { name: monitor.name })}
+            title={t('Shrink')}
+            data-testid={`review-zoom-out-${monitor.id}`}
+            className={`absolute top-1.5 end-1.5 ${zoomButtonClass}`}
+          >
+            <Minus size={12} aria-hidden />
+          </button>
         </>
       )}
 

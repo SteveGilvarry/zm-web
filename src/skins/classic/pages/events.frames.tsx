@@ -1,7 +1,8 @@
 import { Fragment, useRef, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, LayoutList, Maximize2, RefreshCw, Search } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { ArrowLeft, ChevronDown, ChevronUp, Film, LayoutList, Maximize2, RefreshCw, Search } from 'lucide-react';
 import { ClassicExportMenu } from '@/skins/classic/components/ExportMenu';
 
 import { AppShell } from '@/skins/AppShell';
@@ -67,6 +68,17 @@ export default function EventFramesPage({ eventId }: { eventId: number }) {
                   <RefreshCw size={14} />
                   {t('Refresh')}
                 </ClassicButton>
+                {s.event && (
+                  <Link
+                    to="/events/$eventId"
+                    params={{ eventId: String(eventId) }}
+                    title={t('View Event: {{name}}', { name: s.event.name })}
+                    aria-label={t('View Event: {{name}}', { name: s.event.name })}
+                    className="inline-flex items-center px-3 py-1.5 border rounded-sm bg-[#e9ecef] border-[#adb5bd] text-zinc-800 hover:bg-[#dde1e5]"
+                  >
+                    <Film size={14} aria-hidden />
+                  </Link>
+                )}
                 <label className="inline-flex items-center gap-1.5">
                   <Search size={14} className="text-zinc-500" aria-hidden />
                   <input
@@ -78,6 +90,14 @@ export default function EventFramesPage({ eventId }: { eventId: number }) {
                     className={clsx(classicInput, 'py-1 text-sm')}
                   />
                 </label>
+                <ClassicButton
+                  onClick={s.togglePagination}
+                  aria-pressed={!s.paginated}
+                  title={t('Hide/Show pagination')}
+                  aria-label={t('Hide/Show pagination')}
+                >
+                  {s.paginated ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                </ClassicButton>
                 <FramesColumnChooser
                   variant="classic"
                   isVisible={s.isVisible}
@@ -178,7 +198,7 @@ export default function EventFramesPage({ eventId }: { eventId: number }) {
             </div>
           </QueryState>
 
-          <ClassicPager
+          {s.paginated && <ClassicPager
             page={s.page}
             pageSize={s.pageSize === FRAMES_ALL_PAGE_SIZE ? Math.max(s.total, 1) : s.pageSize}
             total={s.total}
@@ -188,7 +208,7 @@ export default function EventFramesPage({ eventId }: { eventId: number }) {
             onPage={s.setPage}
             onPageSize={s.setPageSize}
             shown={s.frames.length}
-          />
+          />}
         </div>
       </main>
     </AppShell>

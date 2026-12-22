@@ -63,6 +63,8 @@ export interface EventNavScope {
 interface EventPlaybackState {
   replayMode: ReplayMode;
   scaleByMonitor: Record<number, PlaybackScale>;
+  /** Pinch / click zoom level per monitor (legacy `zmEventZoom<mid>` cookie), default 1. */
+  zoomByMonitor: Record<number, number>;
   /** Zones overlay per monitor (legacy `zmEventShowZones<mid>` cookie), default off. */
   zonesByMonitor: Record<number, boolean>;
   showStats: boolean;
@@ -81,6 +83,7 @@ interface EventPlaybackState {
   tagRecency: number[];
   setReplayMode: (mode: ReplayMode) => void;
   setScale: (monitorId: number, scale: PlaybackScale) => void;
+  setZoom: (monitorId: number, zoom: number) => void;
   setShowZones: (monitorId: number, show: boolean) => void;
   setShowStats: (show: boolean) => void;
   setRate: (rate: number) => void;
@@ -105,6 +108,7 @@ export const useEventPlaybackStore = create<EventPlaybackState>()(
     (set) => ({
       replayMode: 'none',
       scaleByMonitor: {},
+      zoomByMonitor: {},
       zonesByMonitor: {},
       // Legacy `zmEventStats` cookie defaults to on.
       showStats: true,
@@ -116,6 +120,10 @@ export const useEventPlaybackStore = create<EventPlaybackState>()(
       setReplayMode: (mode) => set({ replayMode: REPLAY_MODES.includes(mode) ? mode : 'none' }),
       setScale: (monitorId, scale) =>
         set((s) => ({ scaleByMonitor: { ...s.scaleByMonitor, [monitorId]: scale } })),
+      setZoom: (monitorId, zoom) =>
+        set((s) => ((s.zoomByMonitor[monitorId] ?? 1) === zoom
+          ? {}
+          : { zoomByMonitor: { ...s.zoomByMonitor, [monitorId]: zoom } })),
       setShowZones: (monitorId, show) =>
         set((s) => ({ zonesByMonitor: { ...s.zonesByMonitor, [monitorId]: show } })),
       setShowStats: (show) => set({ showStats: show }),

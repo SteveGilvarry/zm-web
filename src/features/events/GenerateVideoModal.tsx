@@ -11,7 +11,7 @@ import { useZmConfig } from '@/features/config/useZmConfig';
 import { useAuthStore } from '@/stores/auth';
 import type { ZmEvent } from '@/types';
 import {
-  isJobFinished, parseFfmpegFormats, VIDEO_MAX_WIDTHS, VIDEO_RATES, videoRateText, videoScaleText, videoSizeRequest,
+  isJobFinished, parseFfmpegFormats, VIDEO_MAX_WIDTHS, VIDEO_RATES, VIDEO_SCALES, videoRateText, videoScaleText, videoSizeRequest,
   mediaSize, type MediaDialogVariant,
 } from './eventMedia';
 import { MediaButton, MediaStatus } from './mediaDialogParts';
@@ -58,7 +58,9 @@ function GenerateForm({
 
   const [format, setFormat] = useState('');
   const [rate, setRate] = useState(1);
-  const [sizeChoice, setSizeChoice] = useState('actual');
+  // Classic lists `video.php`'s scales, modern the player's own size caps.
+  const legacyScales = variant === 'classic';
+  const [sizeChoice, setSizeChoice] = useState(legacyScales ? 'scale1' : 'actual');
   const [transform, setTransform] = useState<'none' | 'greyscale'>('none');
   const [overwrite, setOverwrite] = useState(false);
   const [posting, setPosting] = useState(false);
@@ -162,10 +164,16 @@ function GenerateForm({
               <th scope="row" className={th}><label htmlFor="video-size">{t('Video Size')}</label></th>
               <td>
                 <select id="video-size" value={sizeChoice} onChange={(e) => setSizeChoice(e.target.value)} className={select}>
-                  <option value="actual">{t('Actual')}</option>
-                  {VIDEO_MAX_WIDTHS.map((w) => (
-                    <option key={w} value={`max${w}`}>{t('Max {{width}}px', { width: w })}</option>
-                  ))}
+                  {legacyScales
+                    ? VIDEO_SCALES.map((s) => <option key={s.value} value={`scale${s.value}`}>{s.label}</option>)
+                    : (
+                      <>
+                        <option value="actual">{t('Actual')}</option>
+                        {VIDEO_MAX_WIDTHS.map((w) => (
+                          <option key={w} value={`max${w}`}>{t('Max {{width}}px', { width: w })}</option>
+                        ))}
+                      </>
+                    )}
                 </select>
               </td>
             </tr>
@@ -248,7 +256,9 @@ function GenerateForm({
                 </td>
                 <td className="px-2 py-0.5 text-end tabular-nums whitespace-nowrap">{mediaSize(variant, v.size_bytes)}</td>
                 <td className="px-2 py-0.5">{videoRateText(v)}</td>
-                <td className="px-2 py-0.5">{videoScaleText(v, t('Actual'))}</td>
+                <td className="px-2 py-0.5">{videoScaleText(v, (scale) => (legacyScales
+                    ? VIDEO_SCALES.find((s) => s.value === scale)?.label
+                    : scale === 1 ? t('Actual') : undefined))}</td>
                 <td className="px-2 py-0.5 whitespace-nowrap">
                   <a href={fileUrl(v.name)} download={v.name} className="text-accent underline">{t('Download')}</a>
                   {/* The recording itself is not this dialog's to delete. */}

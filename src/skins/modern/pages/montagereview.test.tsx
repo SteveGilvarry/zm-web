@@ -22,6 +22,7 @@ import { renderRoute } from '@/test/renderRoute';
 import { setupMockServer, server, db } from '@/test/msw/server';
 import { makeEvent } from '@/test/fixtures';
 import { useMonitorFilterStore } from '@/stores/monitorFilter';
+import { useEventsStripStore } from '@/stores/eventsStrip';
 import { useMontageStore, useReviewRangeStore } from '@/stores/montage';
 import { DEFAULT_REVIEW_FILTERS } from '@/features/montagereview/useReviewEvents';
 
@@ -36,7 +37,8 @@ beforeEach(() => {
   useMonitorFilterStore.getState().reset();
   // The stores outlive the cleared storage; empty them too.
   useReviewRangeStore.setState({ range: null });
-  useMontageStore.setState({ reviewFilters: DEFAULT_REVIEW_FILTERS });
+  useEventsStripStore.setState({ terms: {} });
+  useMontageStore.setState({ reviewFilters: DEFAULT_REVIEW_FILTERS, reviewFit: true });
 });
 
 /** The page's own range formatter, so assertions don't hard-code a locale. */
@@ -86,8 +88,43 @@ describe('MontageReviewPage (modern) — rendering', () => {
   it('lays the wall out in max-content rows so portrait cells never overlap the row below', async () => {
     renderRoute('/montagereview');
     const grid = await screen.findByTestId('review-modern-grid');
-    expect(grid.className).toContain('auto-rows-max');
+    expect(grid.firstElementChild?.className).toContain('auto-rows-max');
     expect(grid.className).toContain('overflow-auto');
+  });
+
+  it('names each cell and borders it in the monitor colour', async () => {
+    db.monitors[0].web_colour = '#ff8800';
+    renderRoute('/montagereview');
+    await findChips();
+    const cell = await screen.findByTitle(`${db.monitors[0].id} ${db.monitors[0].name}`);
+    expect(cell).toHaveStyle({ borderColor: '#ff8800' });
+  });
+
+  it('packs the wall into its region when fitted, and sizes cells by Scale when not', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 1200, height: 700, top: 0, left: 0, right: 1200, bottom: 700, x: 0, y: 0, toJSON: () => ({}),
+    });
+    renderRoute('/montagereview');
+    await findChips();
+    const grid = await screen.findByTestId('review-modern-grid');
+    await waitFor(() => expect(grid).toHaveAttribute('data-fit', 'true'));
+    const cell = () => screen.getByTitle(`${db.monitors[0].id} ${db.monitors[0].name}`);
+    expect(cell().style.position).toBe('absolute');
+
+    await user.click(screen.getByRole('button', { name: 'Size' }));
+    expect(screen.queryByRole('slider', { name: 'Scale' })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Fit all monitors on screen' }));
+    expect(grid).not.toHaveAttribute('data-fit');
+    const width = () => parseFloat(cell().style.width);
+    const full = width();
+    fireEvent.change(screen.getByRole('slider', { name: 'Scale' }), { target: { value: '0.5' } });
+    expect(screen.getByText('0.50 x')).toBeInTheDocument();
+    expect(width()).toBeCloseTo(full / 2, 0);
+
+    // One monitor's own zoom (legacy's corner click).
+    await user.click(screen.getByRole('button', { name: `Enlarge ${db.monitors[0].name}` }));
+    expect(width()).toBeCloseTo((full / 2) * 1.15, 0);
   });
 
   it('opens on the last hour', async () => {
@@ -464,7 +501,7 @@ describe('MontageReviewPage (modern) — event filters', () => {
     await user.click(within(list).getByRole('checkbox', { name: 'No Tag' }));
     await user.click(within(list).getByRole('checkbox', { name: 'Any Tag' }));
     await waitFor(() => expect(seen.some((q) => q.get('tag_id') === 'any')).toBe(true));
-    expect(useMontageStore.getState().reviewFilters.tagIds).toEqual([-1]);
+    expect(useEventsStripStore.getState().terms.tag).toBe('any');
   });
 });
 

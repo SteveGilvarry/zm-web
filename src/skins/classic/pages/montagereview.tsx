@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, ChevronUp, Clock, Filter, FilterX, History } from 'lucide-react';
@@ -9,19 +9,16 @@ import { RequirePerm } from '@/features/auth/RequirePerm';
 import { MontageReviewCell } from '@/features/montagereview/MontageReviewCell';
 import { MontageReviewTimeline } from '@/features/montagereview/MontageReviewTimeline';
 import { ReviewDownloadVideo } from '@/features/montagereview/ReviewDownloadVideo';
-import { averageArea, normalizeScale, reviewCanvasWidth } from '@/features/montagereview/reviewScale';
+import { fitPlacements, scaledCells } from '@/features/montagereview/reviewWall';
 import {
   REVIEW_SPEEDS, reviewSpeedIndex, toLocalInputValue, useMontageReviewPage, useReviewNotesOptions,
 } from '@/features/montagereview/useMontageReviewPage';
 import { REVIEW_ANY_TAG, REVIEW_NO_TAG } from '@/features/montagereview/useReviewEvents';
-import { displayDimensions } from '@/features/monitors/orientation';
-import { maxFit } from '@/features/montage/maxfit';
 import { useAvailableHeight, useMeasuredBox } from '@/features/monitors/useStageFit';
 import { useMonitorFilterRow } from '@/features/monitors/useMonitorFilterRow';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
 import { useMontageStore } from '@/stores/montage';
-import { ClassicButton, ClassicChosen, ClassicFilterRow, ClassicPage, classicInputClass } from '@/skins/classic/components';
-import type { Monitor } from '@/types';
+import { ClassicButton, ClassicChosen, ClassicDateTimeField, ClassicFilterRow, ClassicPage } from '@/skins/classic/components';
 
 const selectClass = 'rounded-sm border border-zinc-400 bg-white px-1.5 py-0.5 text-sm text-zinc-900';
 
@@ -58,36 +55,6 @@ function MultiSelect({
   return (
     <ClassicChosen label={label} value={value} options={options} onChange={onChange} placeholder={placeholder} className="w-44" />
   );
-}
-
-/**
- * Legacy `maxfit2` over the monitors on screen: one absolute-position style
- * per monitor, or null when the wall is unmeasured or nothing fits. The
- * tiles go in at `monitorNormalizeScale × monitorZoomScale`, as legacy packs
- * them, so a 720p camera beside two 4K ones takes a comparable share rather
- * than a third of their width.
- */
-function fitPlacements(
-  monitors: Monitor[],
-  width: number,
-  height: number,
-  avgArea: number,
-  zoom: Record<number, number>,
-): Map<number, CSSProperties> | null {
-  const sizes = monitors.map((m) => {
-    const dims = displayDimensions(m);
-    const k = normalizeScale(dims, avgArea) * (zoom[m.id] ?? 1);
-    return { width: dims.width * k, height: dims.height * k };
-  });
-  // 1px border each side, as the cell renders.
-  const placed = maxFit(sizes, width, height, { width: 2, height: 2 });
-  if (!placed) return null;
-  const byId = new Map<number, CSSProperties>();
-  monitors.forEach((m, i) => {
-    const p = placed[i];
-    byId.set(m.id, { position: 'absolute', insetInlineStart: p.left, top: p.top, width: p.width, height: p.height });
-  });
-  return byId;
 }
 
 /**
@@ -131,9 +98,6 @@ export default function ClassicMontageReviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on membership, see above
   }, [filteredKey, setFilteredMonitors]);
   const monitors = page.selectedMonitors;
-  // Legacy normalises every canvas against the mean area of the monitors on
-  // screen before applying Scale (montagereview.js.php:140-162).
-  const avgArea = averageArea(monitors.map((m) => displayDimensions(m)));
 
   // Legacy Fit (`montagereview.js` `redrawScreen`): the wall gets the height
   // left under it in the viewport, and `maxfit2` packs the cells into it.
@@ -148,7 +112,8 @@ export default function ClassicMontageReviewPage() {
 
   // Legacy backs out of fit mode when nothing fits; here the scaled sizing
   // simply stays in place (and comes back once the wall has been measured).
-  const fitStyles = page.fit ? fitPlacements(monitors, wallBox.width, wallHeight, avgArea, page.monitorZoom) : null;
+  const fitStyles = page.fit ? fitPlacements(monitors, wallBox.width, wallHeight, page.monitorZoom) : null;
+  const cellStyles = fitStyles ?? scaledCells(monitors, page.scale, page.monitorZoom);
 
   if (!page.isAuthenticated) return null;
 
@@ -217,23 +182,17 @@ export default function ClassicMontageReviewPage() {
               </select>
             </Term>
             <Term label={t('Date Time')} op=">=">
-              <input
-                type="datetime-local"
-                step={1}
-                aria-label={t('Date Time >=')}
+              <ClassicDateTimeField
+                label={t('Date Time >=')}
                 value={toLocalInputValue(clock.rangeStart)}
-                onChange={(e) => page.setRangeBound('start', new Date(e.target.value))}
-                className={classicInputClass}
+                onChange={(v) => page.setRangeBound('start', new Date(v))}
               />
             </Term>
             <Term label={t('Date Time')} op="<=">
-              <input
-                type="datetime-local"
-                step={1}
-                aria-label={t('Date Time <=')}
+              <ClassicDateTimeField
+                label={t('Date Time <=')}
                 value={toLocalInputValue(clock.rangeEnd)}
-                onChange={(e) => page.setRangeBound('end', new Date(e.target.value))}
-                className={classicInputClass}
+                onChange={(v) => page.setRangeBound('end', new Date(v))}
               />
             </Term>
             <Term label={t('Tags')} op="=">
@@ -405,16 +364,12 @@ export default function ClassicMontageReviewPage() {
               data-fit={fitStyles ? 'true' : undefined}
               data-testid="review-classic-grid"
             >
-              {monitors.map((m) => {
-                const dims = displayDimensions(m);
-                const width = reviewCanvasWidth(dims, avgArea, page.scale, page.monitorZoom[m.id] ?? 1);
-                const fitted = fitStyles?.get(m.id);
-                return (
+              {monitors.map((m) => (
                   <div
                     key={m.id}
                     className="relative bg-black border"
                     style={{
-                      ...(fitted ?? { width, maxWidth: '100%', aspectRatio: `${dims.width} / ${dims.height}` }),
+                      ...cellStyles.get(m.id),
                       borderColor: m.web_colour || '#ffffff',
                     }}
                     title={`${m.id} ${m.name}`}
@@ -430,21 +385,20 @@ export default function ClassicMontageReviewPage() {
                         isPlaying={clock.isPlaying}
                         speed={clock.speed}
                         filters={page.filters}
-                        fill={!!fitted}
+                        fill={!!fitStyles}
                         variant="classic"
                         onZoom={(factor) => page.zoomMonitor(m.id, factor)}
                       />
                     )}
                   </div>
-                );
-              })}
+              ))}
             </div>
           </RequirePerm>
           {/* Legacy `<p id="fps">` under the wall (`montagereview.php:477`). */}
           <p id="fps" className="mt-1 text-sm" data-testid="review-fps" data-visual-mask>
-            {clock.displayRate == null
+            {page.displayRate == null
               ? t('evaluating fps')
-              : t('Display refresh rate is {{rate}} per second', { rate: clock.displayRate.toFixed(1) })}
+              : t('Display refresh rate is {{rate}} per second', { rate: page.displayRate.toFixed(1) })}
           </p>
         </QueryState>
       </ClassicPage>

@@ -55,6 +55,17 @@ describe('mapLegacyUrl', () => {
     ).toEqual({ to: '/events', search: {} });
   });
 
+  it('maps the filter row\'s GroupId[] on montage, montagereview and cycle', () => {
+    for (const view of ['montage', 'montagereview', 'cycle']) {
+      const to = `/${view}`;
+      expect(map(`?view=${view}&GroupId[]=2`)).toEqual({ to, search: { group: 2 } });
+      expect(map(`?view=${view}&GroupId%5B%5D=2&GroupId%5B%5D=5`)).toEqual({ to, search: { group: '2,5' } });
+      expect(map(`?view=${view}&GroupId[0]=2&GroupId[1]=x`)).toEqual({ to, search: { group: 2 } });
+      expect(map(`?view=${view}&GroupId=3`)).toEqual({ to, search: { group: 3 } });
+      expect(map(`?view=${view}&GroupId[]=`)).toEqual({ to, search: {} });
+    }
+  });
+
   it('maps montage, montagereview, cycle', () => {
     expect(map('?view=montage')).toEqual({ to: '/montage', search: {} });
     expect(map('?view=montage&group=2')).toEqual({ to: '/montage', search: { group: 2 } });

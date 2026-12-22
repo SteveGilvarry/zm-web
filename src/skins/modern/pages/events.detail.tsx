@@ -62,6 +62,7 @@ import { FrameScrubber } from '@/features/events/FrameScrubber';
 import { ZonesOverlay } from '@/features/events/ZonesOverlay';
 import { formatBytes } from '@/lib/format';
 import { useEventDetailPage, formatTime } from '@/features/events/useEventDetailPage';
+import { useCanGoBack } from '@/features/nav/useCanGoBack';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { eventDurationSeconds } from '@/features/events/duration';
 
@@ -80,7 +81,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
   const s = useEventDetailPage(eventId);
   // Pinch / trackpad-pinch / drag to inspect a detail in the frame.
   const { ref: zoomRef, style: zoomStyle, scale: zoomScale, zoomIn, zoomOut } =
-    usePinchZoom<HTMLDivElement>(true, true);
+    usePinchZoom<HTMLDivElement>(true, true, { memory: s.zoomMemory });
   const {
     event, monitor, eventLoading,
     videoRef, playbackMode, playbackError,
@@ -95,6 +96,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
   } = s;
 
   useDocumentTitle(event ? t('Event {{id}}', { id: event.id }) : t('Events'));
+  const canGoBack = useCanGoBack();
   const { missingPath } = useEventFileCheck(event);
   const [mediaOpen, setMediaOpen] = useState<'export' | 'video' | null>(null);
 
@@ -102,7 +104,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
 
   if (!s.isAuthenticated) return null;
 
-  if (eventLoading || s.eventError) {
+  if (eventLoading || (s.eventError && !s.eventMissing)) {
     return (
       <AppShell title={t('Event')}>
         <main className="flex-1 min-h-0 overflow-auto p-3">
@@ -143,11 +145,20 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
             data-testid="event-playback-toolbar"
             className="flex items-center gap-2 px-3 h-11 shrink-0 border-b border-border-subtle bg-surface overflow-x-auto"
           >
-            <Link
-              to="/events"
-              className="shrink-0 flex items-center gap-1.5 text-xs text-fg-dim hover:text-fg transition-colors"
+            {/* Legacy's Back is history, not a link to the list: it returns to
+                wherever the operator came from, and is off when that is
+                nowhere. */}
+            <button
+              type="button"
+              onClick={() => window.history.back()}
+              disabled={!canGoBack}
+              aria-label={t('Back')}
+              title={t('Back')}
+              className="shrink-0 p-1 rounded text-fg-dim hover:text-fg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <ArrowLeft size={14} className="rtl:-scale-x-100" aria-hidden />
+            </button>
+            <Link to="/events" className="shrink-0 text-xs text-fg-dim hover:text-fg transition-colors">
               {t('Events')}
             </Link>
             <ChevronRight size={12} className="shrink-0 text-fg-faint rtl:-scale-x-100" aria-hidden />
@@ -299,8 +310,8 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
           )}
 
           <div className="flex-1 min-h-0 overflow-auto p-3 grid grid-cols-12 gap-3 items-start">
-            {/* Video Player - 8 columns */}
-            <div className="col-span-8 space-y-3">
+            {/* Video Player - 8 columns, or the whole width with the stats hidden */}
+            <div className={clsx('space-y-3', showStats ? 'col-span-8' : 'col-span-12')}>
               {/* The player fits the frame in both directions: a portrait
                   camera used to run off the bottom of the page because only
                   the width was constrained. */}
@@ -616,7 +627,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
                     />
                   </div>
                   {/* Legacy's two stills under the stats table. */}
-                  <EventKeyFrames eventId={event.id} className="mt-3" />
+                  <EventKeyFrames eventId={event.id} alarmFrames={event.alarm_frames ?? 0} onOpenChange={s.onStillsOpenChange} className="mt-3" />
                 </Panel>
               )}
 
@@ -678,8 +689,14 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
               )}
             </div>
 
-            {/* Sidebar - 4 columns */}
-            <div className="col-span-4 space-y-3">
+            {/* Sidebar - 4 columns. Hide Stats takes the two detail cards away
+                and moves what is left under the player, as legacy keeps its
+                tag input when `#eventStatsDetails` goes (`showEventStats`). */}
+            <div
+              data-testid="event-sidebar"
+              className={showStats ? 'col-span-4 space-y-3' : 'col-span-12 grid grid-cols-2 gap-3 items-start'}
+            >
+              {showStats && (<>
               {/* Event Details */}
               <Panel title={t('Event Details')} icon={<Video size={16} />}>
                 <div className="space-y-4">
@@ -813,6 +830,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
                 </div>
               </Panel>
 
+              </>)}
               {/* Tags — chips + inline editor (read-only without Events Edit) */}
               <Panel title={t('Tags')} icon={<TagIcon size={16} />}>
                 <RequirePerm

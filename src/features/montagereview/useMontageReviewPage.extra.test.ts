@@ -10,6 +10,7 @@ import { setupServer } from 'msw/node';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
+import { useEventsStripStore } from '@/stores/eventsStrip';
 import { useMontageStore, useReviewRangeStore } from '@/stores/montage';
 import { DEFAULT_REVIEW_FILTERS } from './useReviewEvents';
 
@@ -47,6 +48,7 @@ afterEach(() => {
 // from nothing stored.
 beforeEach(() => {
   useReviewRangeStore.setState({ range: null });
+  useEventsStripStore.setState({ terms: {} });
   useMontageStore.setState({ reviewFilters: DEFAULT_REVIEW_FILTERS });
 });
 

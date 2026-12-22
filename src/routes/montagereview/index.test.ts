@@ -23,6 +23,8 @@ describe('/montagereview validateSearch', () => {
   it('keeps a positive integer group (legacy `GroupId=`) and drops anything else', () => {
     expect(validate({ group: 3 }).group).toBe(3);
     expect(validate({ group: '4' }).group).toBe(4);
+    // Several: legacy `GroupId[]=2&GroupId[]=5`.
+    expect(validate({ group: '2,x,5,2' }).group).toBe('2,5');
     expect(validate({ group: 'x' }).group).toBeUndefined();
     expect(validate({ group: 0 }).group).toBeUndefined();
   });

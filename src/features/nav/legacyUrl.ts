@@ -10,6 +10,8 @@
  * URL is not a legacy one.
  */
 
+import { parseGroupSearch } from '@/features/monitors/groupSearch';
+
 export type SearchValue = string | number | boolean;
 
 export interface LegacyTarget {
@@ -35,6 +37,18 @@ const toInt = (v: string | null): number | null => {
   const n = Number(v);
   return Number.isInteger(n) && n >= 0 ? n : null;
 };
+
+/**
+ * The filter row's Group pick (`_monitor_filters.php` `getFilterSelection`):
+ * `GroupId=1`, `GroupId[]=1&GroupId[]=2`, or the older `group=1`.
+ */
+function groupParam(params: URLSearchParams): SearchValue | undefined {
+  const ids: string[] = [];
+  for (const [key, value] of params) {
+    if (/^(GroupId(\[\d*\])?|group)$/.test(key)) ids.push(value);
+  }
+  return parseGroupSearch(ids.join(','));
+}
 
 /** Read legacy `filter[Query][terms][N][attr|op|val]` triples. */
 function filterTerms(params: URLSearchParams): Array<{ attr: string; op: string; val: string }> {
@@ -111,7 +125,7 @@ export function mapLegacyUrl(pathname: string, searchString: string): LegacyTarg
       return eventsTarget(params);
     case 'montage': {
       const search: Record<string, SearchValue> = {};
-      const group = toInt(params.get('group'));
+      const group = groupParam(params);
       if (group != null) search.group = group;
       const layout = toInt(params.get('zmMontageLayout'));
       if (layout != null) search.layout = layout;
@@ -139,6 +153,8 @@ export function mapLegacyUrl(pathname: string, searchString: string): LegacyTarg
       const search: Record<string, SearchValue> = {};
       const monitorId = toInt(params.get('MonitorId') ?? params.get('mid'));
       if (monitorId != null) search.monitor_id = monitorId;
+      const group = groupParam(params);
+      if (group != null) search.group = group;
       const min = params.get('minTime');
       const max = params.get('maxTime');
       if (min) search.min_time = min;
@@ -154,8 +170,13 @@ export function mapLegacyUrl(pathname: string, searchString: string): LegacyTarg
       }
       return { to: '/montagereview', search };
     }
-    case 'cycle':
-      return { to: '/cycle', search: mid != null ? { monitor_id: mid } : {} };
+    case 'cycle': {
+      const search: Record<string, SearchValue> = {};
+      if (mid != null) search.monitor_id = mid;
+      const group = groupParam(params);
+      if (group != null) search.group = group;
+      return { to: '/cycle', search };
+    }
     case 'options': {
       const tab = params.get('tab');
       if (tab && OPTIONS_TABS[tab]) return { to: OPTIONS_TABS[tab], search: {} };

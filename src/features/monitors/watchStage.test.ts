@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heightOptions, stageStyle, widthOptions } from './watchStage';
+import { columnStageStyle, heightOptions, stageStyle, widthOptions } from './watchStage';
 
 const cam = { width: 2688, height: 1520, orientation: 'ROTATE_0' };
 const portrait = { width: 1920, height: 1080, orientation: 'ROTATE_90' };
@@ -9,9 +9,28 @@ describe('width / height options', () => {
     const w = widthOptions([cam, cam, portrait]);
     expect(w.slice(0, 2)).toEqual(['auto', '100%']);
     expect(w.filter((v) => v === '2688px')).toHaveLength(1);
-    // Rotated camera contributes its displayed (swapped) width.
-    expect(w).toContain('1080px');
-    expect(heightOptions([portrait])).toContain('1920px');
+    // A rotated camera adds its stored columns, as legacy does.
+    expect(widthOptions([portrait])).not.toContain('1080px');
+    expect(heightOptions([{ width: 1080, height: 1944 }])).toContain('1944px');
+  });
+  it('keeps a remembered size that no camera adds any more', () => {
+    expect(widthOptions([cam], '1080px').at(-1)).toBe('1080px');
+    expect(heightOptions([cam], '1920px').at(-1)).toBe('1920px');
+    expect(widthOptions([cam], 'auto').filter((v) => v === 'auto')).toHaveLength(1);
+  });
+});
+
+describe('columnStageStyle', () => {
+  const auto = { width: 'auto', height: 'auto', scale: '0' };
+  it('on all-auto fills the column for a portrait camera too', () => {
+    const style = columnStageStyle(auto, { width: 1080, height: 1920 });
+    expect(style).toEqual({ aspectRatio: '1080 / 1920', width: '100%', maxWidth: '100%' });
+  });
+  it('leaves an explicit choice to stageStyle', () => {
+    const dims = { width: 1920, height: 1080 };
+    for (const size of [{ ...auto, width: '640px' }, { ...auto, scale: '100' }]) {
+      expect(columnStageStyle(size, dims)).toEqual(stageStyle(size, dims));
+    }
   });
 });
 

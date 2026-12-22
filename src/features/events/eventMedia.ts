@@ -76,16 +76,31 @@ export const VIDEO_RATES: ReadonlyArray<{ value: number; label: string }> = [
   { value: 16, label: '16x' },
 ];
 
-/** Legacy's `$scales` that mean something for a file: Actual and the Max NNNpx caps. */
+/** `video.php`'s `$videoScales`: what its Video Size select offers. */
+export const VIDEO_SCALES: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 0.25, label: '1/4x' },
+  { value: 0.5, label: '1/2x' },
+  { value: 0.75, label: '3/4x' },
+  { value: 1, label: '1x' },
+  { value: 1.5, label: '1.5x' },
+  { value: 2, label: '2x' },
+  { value: 3, label: '3x' },
+  { value: 4, label: '4x' },
+];
+
+/** The event page's `$scales` that mean something for a file: Actual and the Max NNNpx caps. */
 export const VIDEO_MAX_WIDTHS: readonly number[] = [480, 640, 800, 1024, 1280, 1600];
 
 /**
- * What a Video Size choice asks zm-api for. `actual` is scale 1; `maxNNN`
+ * What a Video Size choice asks zm-api for. `actual` is scale 1 and `scaleN`
+ * scale N; `maxNNN`
  * fits the event's width to NNN pixels, keeping its aspect (even height,
  * which the encoders want), or stays at scale 1 when the event is already
  * narrower.
  */
 export function videoSizeRequest(choice: string, width: number, height: number): Pick<GenerateVideoRequest, 'scale' | 'size'> {
+  const scaled = /^scale([\d.]+)$/.exec(choice);
+  if (scaled) return { scale: Number(scaled[1]) };
   const m = /^max(\d+)$/.exec(choice);
   if (!m || !width || !height) return { scale: 1 };
   const max = Number(m[1]);
@@ -101,11 +116,11 @@ export function videoRateText(v: EventVideo): string {
   return VIDEO_RATES.find((r) => r.value === v.rate)?.label ?? `${v.rate}x`;
 }
 
-/** The Scale column of legacy's file table. `actual` is the caller's word for scale 1. */
-export function videoScaleText(v: EventVideo, actual: string): string {
+/** The Scale column of the file table; `label` says how the dialog names a scale it offers. */
+export function videoScaleText(v: EventVideo, label: (scale: number) => string | undefined): string {
   if (v.size) return v.size;
   if (v.scale == null) return '';
-  return v.scale === 1 ? actual : `${v.scale}x`;
+  return label(v.scale) ?? `${v.scale}x`;
 }
 
 /** A media job's status once it will not change again (zm-api#191): `done`, `failed` or `cancelled`. */

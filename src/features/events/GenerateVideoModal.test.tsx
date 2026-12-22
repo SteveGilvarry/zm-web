@@ -97,7 +97,7 @@ describe('GenerateVideoModal', () => {
       makeMediaJob({ id: 41, event_id: 7, status: 'running' }),
       makeMediaJob({ id: 41, event_id: 7, status: 'done', output: made.name }),
     ]);
-    open();
+    open('modern');
     await screen.findByText('7-video.h264.mp4');
     // The starred format is the default.
     await waitFor(() => expect(screen.getByLabelText('Video Format')).toHaveValue('mp4'));
@@ -117,6 +117,30 @@ describe('GenerateVideoModal', () => {
     // The file list is read again and shows the new file.
     expect(await screen.findByRole('button', { name: '7-r0_5-S640x362.mp4' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('classic offers video.php\'s scales, 1/4x to 4x, and sends the scale', async () => {
+    const user = userEvent.setup();
+    stubConfigs();
+    stubFiles([[recorded, { ...made, name: '7-r1-s0_5.mp4', rate: 1, scale: 0.5, size: null }]]);
+    let body: unknown = null;
+    server.use(http.post('/api/v3/events/7/videos', async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json(job, { status: 202 });
+    }));
+    stubJob([makeMediaJob({ id: 41, event_id: 7, status: 'done', output: made.name })]);
+    open('classic');
+    const size = await screen.findByLabelText('Video Size');
+    expect(within(size).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['1/4x', '1/2x', '3/4x', '1x', '1.5x', '2x', '3x', '4x']);
+    expect(size).toHaveDisplayValue('1x');
+    // The files table names a scale the same way.
+    expect((await screen.findByText('7-r1-s0_5.mp4')).closest('tr')).toHaveTextContent('1/2x');
+
+    await user.selectOptions(size, '3/4x');
+    await user.click(screen.getByRole('button', { name: 'Generate Video' }));
+    await waitFor(() => expect(body).toMatchObject({ scale: 0.75 }));
+    expect(body).not.toHaveProperty('size');
   });
 
   it('shows the job\'s own error text when it fails', async () => {

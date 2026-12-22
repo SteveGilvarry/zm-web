@@ -12,12 +12,14 @@ import { useAuthStore } from '@/stores/auth';
 import { useMontageStore, type MontageStatusPosition } from '@/stores/montage';
 import { useToast } from '@/components/common/toastStore';
 import { displayDimensions } from '@/features/monitors/orientation';
-import { stageStyle, type StageSize } from '@/features/monitors/watchStage';
+import { columnStageStyle, type StageSize } from '@/features/monitors/watchStage';
 import type { Monitor, StreamProtocol } from '@/types';
 import { usePerms } from '@/features/auth/usePerms';
 import { MONTAGE_PRESETS, autoColumns, DEFAULT_PRESET_ID } from './classicPresets';
 import { alignItems, measureItems, presetItems, reorderItems, resizeItem } from './gridItems';
-import { parsePositions, serialiseGridStackPositions, type GridStackItem } from './layoutFormat';
+import {
+  isPresetLayoutName, isUnreadableLayout, parsePositions, serialiseGridStackPositions, type GridStackItem,
+} from './layoutFormat';
 import { aspectRatioFor, averageRatio } from './ratio';
 
 const QUERY_KEY = ['montageLayouts'] as const;
@@ -60,11 +62,6 @@ export interface ClassicMontageState {
    */
   saveName: string;
   setSaveName: (name: string) => void;
-  /**
-   * What legacy would `alert()`: why the last save was refused, or, on
-   * Edit Layout, that this layout cannot be overwritten.
-   */
-  saveError: string | null;
   /** Legacy `save_layout`: update the selected layout or create a new one. */
   save: () => void;
   /** Legacy `delete_layout`: the confirm modal, or `enoperm()` without System Edit. */
@@ -115,12 +112,6 @@ export interface ClassicMontageState {
   };
 }
 
-/** Legacy `isPresetLayout`: the built-in names nobody may overwrite. */
-export function isPresetLayoutName(name: string): boolean {
-  const wanted = name.trim().toLowerCase();
-  return MONTAGE_PRESETS.some((p) => p.label.toLowerCase() === wanted);
-}
-
 /** `1 Wide` … `48 Wide` → its column count; anything else → null. */
 export function presetColumnsFromName(name: string): number | null {
   const m = /^(\d+)\s+Wide$/i.exec(name.trim());
@@ -149,6 +140,11 @@ export function layoutValueForRow(
 export interface ClassicMontageOptions {
   /** `?layout=` (legacy `zmMontageLayout`): select this row once the list loads. */
   urlLayoutId?: number;
+  /**
+   * Legacy's `alert()`: why a save was refused or, on Edit Layout, that this
+   * layout cannot be overwritten.
+   */
+  notify?: (message: string) => void;
 }
 
 /**
@@ -158,7 +154,7 @@ export interface ClassicMontageOptions {
  * Scale for the cells.
  */
 export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMontageOptions = {}): ClassicMontageState {
-  const { urlLayoutId } = options;
+  const { urlLayoutId, notify = () => {} } = options;
   const { t } = useTranslation();
   const { isAuthenticated, user } = useAuthStore();
   const toast = useToast();
@@ -177,7 +173,6 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
   const gridEl = useRef<HTMLDivElement | null>(null);
   const gridRef = useCallback((el: HTMLDivElement | null) => { gridEl.current = el; }, []);
   const [saveName, setSaveName] = useState('');
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [noPermOpen, setNoPermOpen] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -194,12 +189,7 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
       .filter((l): l is MontageLayout & { parsed: NonNullable<ReturnType<typeof parsePositions>> } => l.parsed != null)
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   }, [layoutsQ.data]);
-  // Rows saved before May 2024 (no `gridStack`): legacy still lists them and
-  // opens "Error reading Layout" when one is chosen. Preset rows have no
-  // positions either, but the built-in presets stand in for them.
-  const unreadable = useMemo(() => (layoutsQ.data?.items ?? []).filter((l) =>
-    parsePositions(l.positions) == null && !isPresetLayoutName(l.name === 'Freeform' ? 'Auto' : l.name),
-  ), [layoutsQ.data]);
+  const unreadable = useMemo(() => (layoutsQ.data?.items ?? []).filter(isUnreadableLayout), [layoutsQ.data]);
 
   // `?layout=` wins over the remembered choice and becomes it, as legacy
   // writes `zmMontageLayout` back to its session. Applied once per value.
@@ -319,7 +309,6 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
       setDraftItems(null);
       setEditMode(false);
       setSaveName('');
-      setSaveError(null);
       toast.success(t('Layout "{{name}}" saved', { name: created.name }));
     },
     onError: toast.apiError,
@@ -339,7 +328,6 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
     setClassicLayoutId(id);
     setDraftItems(null);
     setEditMode(false);
-    setSaveError(null);
     setLayoutErrorDismissed(null);
   };
 
@@ -361,22 +349,20 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
     const typed = saveName.trim();
     if (typed) {
       if (isPresetLayoutName(typed)) {
-        setSaveError(t('You cannot use that name. It conflicts with the built in layouts. Please give the layout a new name.'));
+        notify(t('You cannot use that name. It conflicts with the built in layouts. Please give the layout a new name.'));
         return;
       }
-      setSaveError(null);
       saveMutation.mutate({ name: typed });
       return;
     }
     if (!activeRow) {
-      setSaveError(t('You cannot edit the built in layouts. Please give the layout a new name.'));
+      notify(t('You cannot edit the built in layouts. Please give the layout a new name.'));
       return;
     }
     if (user?.uid != null && activeRow.user_id !== user.uid && !can('system', 'Edit')) {
-      setSaveError(t("You cannot edit someone else's layouts. Please give the layout a new name."));
+      notify(t("You cannot edit someone else's layouts. Please give the layout a new name."));
       return;
     }
-    setSaveError(null);
     saveMutation.mutate({ id: activeRow.id });
   };
   const remove = () => {
@@ -403,20 +389,18 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
       // Legacy `edit_layout` alerts when the layout is a preset (UserId 0)
       // or someone else's; Save then needs a new name.
       const mine = activeRow && user?.uid != null && activeRow.user_id === user.uid;
-      setSaveError(mine ? null : t('You may not edit this layout, but you can create a new one from it. Please give it a name.'));
+      if (!mine) notify(t('You may not edit this layout, but you can create a new one from it. Please give it a name.'));
     },
     cancelEdit: () => {
       setEditMode(false);
       setDraftItems(null);
       setSaveName('');
-      setSaveError(null);
     },
     reorder,
     resizeTile,
     gridRef,
     saveName,
-    setSaveName: (name: string) => { setSaveName(name); setSaveError(null); },
-    saveError,
+    setSaveName,
     save,
     remove,
     deleteConfirmOpen,
@@ -453,7 +437,7 @@ export function useClassicMontage(visibleMonitors: Monitor[], options: ClassicMo
       styleFor: (m) => {
         const dims = displayDimensions(m);
         const aspectRatio = aspectRatioFor(montageRatioById[m.id] ?? montageRatio, dims, avgRatio);
-        return { ...stageStyle(size, dims), ...(aspectRatio ? { aspectRatio } : {}) };
+        return { ...columnStageStyle(size, dims), ...(aspectRatio ? { aspectRatio } : {}) };
       },
     },
   };

@@ -13,11 +13,7 @@ import { TileControls } from '@/features/montage/TileControls';
 import { WebsiteTile } from '@/features/montage/WebsiteTile';
 import { isWebsiteMonitor } from '@/features/montage/websiteMonitor';
 import { useTileZoom } from '@/features/montage/tileZoom';
-import { useAvailableHeight } from '@/features/monitors/useStageFit';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
-
-/** The transport row and the page padding under the stage. */
-const TRANSPORT_ROW_PX = 64;
 import { ClassicButton, ClassicFilterRow, ClassicPage } from '@/skins/classic/components';
 import { StageSizeSelects } from '@/skins/classic/components/StageSizeSelects';
 
@@ -33,9 +29,6 @@ export default function ClassicCyclePage() {
   const { allMonitors } = useCycleMonitors();
   const { byId: runtimeById } = useMonitorStatuses();
   const filter = useMonitorFilterRow(allMonitors, runtimeById);
-  // What is left of the window under the stage's top edge, less the
-  // transport row: legacy `scaleToFit(…, $j('#buttons'))`.
-  const [stageAreaRef, availableHeight] = useAvailableHeight<HTMLDivElement>(TRANSPORT_ROW_PX);
   // The filter row's survivors are the rotation source. A filter change is a
   // legacy page load, so it starts over from the first monitor; the pause
   // lives in sessionStorage there and survives every move (d179e5ab7).
@@ -43,7 +36,6 @@ export default function ClassicCyclePage() {
     monitors: filter.filtered,
     reloadOnMove: true,
     pauseStorageKey: 'zmCyclePaused',
-    availableHeightPx: availableHeight,
   });
   useDocumentTitle(t('Cycle Watch'));
 
@@ -101,7 +93,7 @@ export default function ClassicCyclePage() {
               </ul>
             </nav>
 
-            <div ref={stageAreaRef} className="flex-1 min-w-0 flex flex-col items-center gap-3">
+            <div className="flex-1 min-w-0 flex flex-col items-center gap-3">
               {current && (
                 <RequirePerm feature="stream" level="View" fallback="message">
                   <div

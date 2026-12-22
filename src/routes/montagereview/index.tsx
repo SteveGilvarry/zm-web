@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { SkinPage } from '@/skins/SkinPage';
+import { parseGroupSearch } from '@/features/monitors/groupSearch';
 
 /**
  * Legacy `?view=montagereview&MonitorId=&minTime=&maxTime=&current=&speed=
@@ -10,7 +11,7 @@ import { SkinPage } from '@/skins/SkinPage';
 interface MontageReviewSearchParams {
   monitor_id?: number;
   /** Legacy `&GroupId=`: seeds the shared group filter (as Montage's `?group=`). */
-  group?: number;
+  group?: number | string;
   min_time?: string;
   max_time?: string;
   /** Legacy `&current=`: where the playhead starts. */
@@ -37,7 +38,7 @@ export const Route = createFileRoute('/montagereview/')({
   validateSearch: (search: Record<string, unknown>): MontageReviewSearchParams => {
     const out: ValidatedReviewSearch = {
       monitor_id: toInt(search.monitor_id),
-      group: toInt(search.group),
+      group: parseGroupSearch(search.group),
       min_time: toStr(search.min_time),
       max_time: toStr(search.max_time),
       current: toStr(search.current),

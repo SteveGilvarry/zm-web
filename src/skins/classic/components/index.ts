@@ -3,6 +3,7 @@ export { classicButtonClass } from './buttonClass';
 export type { ClassicButtonTone } from './buttonClass';
 export { ClassicSelect, classicInputClass } from './Select';
 export type { ClassicSelectOption } from './Select';
+export { ClassicDateTimeField } from './DateTimeField';
 export { ClassicToolbar } from './Toolbar';
 export { ClassicTable, ClassicThead, ClassicTfoot, ClassicTh, ClassicTd, classicLinkClass } from './Table';
 export type { SortDir } from './Table';

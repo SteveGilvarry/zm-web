@@ -161,7 +161,7 @@ afterEach(() => {
   auditCalls = [];
   mockNavigate.mockReset();
   useEventPlaybackStore.getState().setShowStats(false);
-  useEventPlaybackStore.setState({ zonesByMonitor: {} });
+  useEventPlaybackStore.setState({ zonesByMonitor: {}, zoomByMonitor: {} });
   useEventPlaybackStore.getState().setRate(1);
 });
 afterAll(() => { server.close(); useAuthStore.getState().clearAuth(); });
@@ -176,6 +176,9 @@ async function mountAndSettle(eventId = EVENT.id) {
   await screen.findByRole('heading', { name: 'Event 4242' });
   return view;
 }
+
+/** The button row under the player; the in-video bar repeats Play and Fullscreen. */
+const dvr = () => within(screen.getByTestId('event-controls'));
 
 /* ----------------------------------------------------------------- tests */
 
@@ -242,13 +245,18 @@ describe('ClassicEventDetailPage — chrome', () => {
     expect(screen.getByRole('link', { name: 'Frames' }))
       .toHaveAttribute('href', '/events/4242/frames');
     const review = screen.getByRole('link', { name: 'Montage Review' });
-    expect(review.getAttribute('href')).toContain('monitor_id=1');
+    // Legacy's link: history, at the event's start, every monitor (event.php:231).
+    const href = new URL(review.getAttribute('href')!, 'http://zm');
+    expect(href.pathname).toBe('/montagereview');
+    expect([...href.searchParams.keys()]).toEqual(['live', 'current']);
+    expect(href.searchParams.get('live')).toBe('0');
+    expect(new Date(href.searchParams.get('current')!).getTime()).toBe(Date.parse(EVENT.start_date_time));
   });
 
   it('offers a download link titled with the stored file name', async () => {
     stub();
     await mountAndSettle();
-    const download = screen.getByRole('link', { name: 'Download' });
+    const download = screen.getByRole('link', { name: 'Download 4242-video.mp4' });
     expect(download.getAttribute('href')).toContain('/events/4242/stream/');
     expect(download).toHaveAttribute('download');
     expect(download).toHaveAttribute('title', 'Download 4242-video.mp4');
@@ -257,7 +265,7 @@ describe('ClassicEventDetailPage — chrome', () => {
   it('hides Download when the event has no stored video file', async () => {
     stub({ event: { ...EVENT, default_video: '' } });
     await mountAndSettle();
-    expect(screen.queryByRole('link', { name: 'Download' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Download/ })).toBeNull();
   });
 
   it('goes back through history rather than to the list', async () => {
@@ -268,6 +276,85 @@ describe('ClassicEventDetailPage — chrome', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(back).toHaveBeenCalled();
     back.mockRestore();
+  });
+});
+
+describe('ClassicEventDetailPage — header and player bar', () => {
+  it('puts legacy\'s icon toolbar in the header line, in its order', async () => {
+    stub();
+    await mountAndSettle();
+    const bar = screen.getByRole('toolbar', { name: 'Event' });
+    const names = Array.from(bar.querySelectorAll('button, a')).map((el) => el.getAttribute('aria-label'));
+    expect(names).toEqual([
+      'Back', 'Refresh', 'Archive', 'Unarchive', 'Edit', 'Export', 'Download 4242-video.mp4', 'Generate Video',
+      'Stats', 'Frames', 'Delete', 'Montage Review', 'Show Zones',
+    ]);
+    // Icons only, and on the title's line.
+    expect(bar).toHaveTextContent('');
+    expect(bar.parentElement).toContainElement(screen.getByRole('heading', { name: 'Event 4242' }));
+  });
+
+  it('plays, mutes, seeks and sets the rate from the bar over the video', async () => {
+    const user = userEvent.setup();
+    const { fireEvent } = await import('@testing-library/react');
+    stub();
+    await mountAndSettle();
+    const video = document.querySelector('video')!;
+    const play = vi.spyOn(video, 'play').mockResolvedValue(undefined);
+    const bar = within(screen.getByRole('group', { name: 'Video player' }));
+
+    await user.click(bar.getByRole('button', { name: 'Play' }));
+    expect(play).toHaveBeenCalled();
+    await user.click(bar.getByRole('button', { name: 'Mute' }));
+    expect(video.muted).toBe(true);
+    fireEvent.change(bar.getByRole('slider', { name: 'Playback position' }), { target: { value: '12' } });
+    expect(video.currentTime).toBe(12);
+    // Forward rates only, as video.js is given them.
+    const rate = bar.getByLabelText('Playback Rate');
+    expect(within(rate).queryByRole('option', { name: '-1x' })).toBeNull();
+    await user.selectOptions(rate, '2x');
+    expect(useEventPlaybackStore.getState().rate).toBe(2);
+    play.mockRestore();
+  });
+
+  it('pauses for an open still and resumes on close, only if it was playing', async () => {
+    const user = userEvent.setup();
+    const { fireEvent } = await import('@testing-library/react');
+    useEventPlaybackStore.setState({ showStats: true });
+    stub();
+    await mountAndSettle();
+    const video = document.querySelector('video')!;
+    const play = vi.spyOn(video, 'play').mockResolvedValue(undefined);
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => { fireEvent.pause(video); });
+
+    await user.click(screen.getByRole('link', { name: 'Frame with the most motion' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(pause).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
+
+    fireEvent.play(video);
+    await user.click(screen.getByRole('link', { name: 'Frame with the most motion' }));
+    expect(pause).toHaveBeenCalledTimes(1);
+    // The page's own keys are off behind the viewer.
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(mockNavigate).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(play).toHaveBeenCalledTimes(1);
+    play.mockRestore();
+    pause.mockRestore();
+  });
+
+  it('remembers the zoom level for the monitor', async () => {
+    const user = userEvent.setup();
+    stub();
+    const first = await mountAndSettle();
+    await user.click(screen.getByRole('button', { name: 'Zoom IN' }));
+    await user.click(screen.getByRole('button', { name: 'Zoom IN' }));
+    expect(useEventPlaybackStore.getState().zoomByMonitor).toEqual({ 1: 1.7 });
+    first.unmount();
+
+    await mountAndSettle();
+    expect(screen.getByTestId('event-replay-status')).toHaveTextContent('Zoom: 1.7x');
   });
 });
 
@@ -332,10 +419,10 @@ describe('ClassicEventDetailPage — stats and data', () => {
     stub();
     await mountAndSettle();
 
-    const zones = screen.getByRole('button', { name: 'Zones' });
+    const zones = screen.getByRole('button', { name: /^(Show|Hide) Zones$/ });
     expect(zones).toHaveAttribute('aria-pressed', 'false');
     await user.click(zones);
-    expect(screen.getByRole('button', { name: 'Zones' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^(Show|Hide) Zones$/ })).toHaveAttribute('aria-pressed', 'true');
     // Remembered for this event's monitor only.
     expect(useEventPlaybackStore.getState().zonesByMonitor).toEqual({ 1: true });
   });
@@ -479,14 +566,14 @@ describe('ClassicEventDetailPage — DVR transport', () => {
       value: requestFullscreen, configurable: true, writable: true,
     });
 
-    await user.click(screen.getByRole('button', { name: 'Play' }));
+    await user.click(dvr().getByRole('button', { name: 'Play' }));
     expect(play).toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Rewind' }));
     await user.click(screen.getByRole('button', { name: 'Fast Forward' }));
     expect(video.currentTime).toBeGreaterThanOrEqual(0);
 
-    await user.click(screen.getByRole('button', { name: 'Fullscreen' }));
+    await user.click(dvr().getByRole('button', { name: 'Fullscreen' }));
     expect(requestFullscreen).toHaveBeenCalled();
 
     // The element's own events feed the progress readout.
@@ -501,9 +588,9 @@ describe('ClassicEventDetailPage — DVR transport', () => {
     );
 
     fireEvent.play(video);
-    expect(await screen.findByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    expect(await dvr().findByRole('button', { name: 'Pause' })).toBeInTheDocument();
     fireEvent.pause(video);
-    expect(await screen.findByRole('button', { name: 'Play' })).toBeInTheDocument();
+    expect(await dvr().findByRole('button', { name: 'Play' })).toBeInTheDocument();
     fireEvent.ended(video);
 
     play.mockRestore();
@@ -568,10 +655,10 @@ describe('ClassicEventDetailPage — DVR transport', () => {
 
     // jsdom's <video> has no real media, so play() rejects; the button is
     // still wired and must not throw.
-    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+    expect(dvr().getByRole('button', { name: 'Play' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rewind' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fast Forward' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument();
+    expect(dvr().getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument();
   });
 });
 
@@ -607,12 +694,23 @@ describe('ClassicEventDetailPage — failure states', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the server.');
   });
 
-  it('renders the permission notice when the event is forbidden', async () => {
+  it('renders legacy\'s error view when the event is forbidden', async () => {
     stub();
     server.use(http.get('/api/v3/events/:id', () =>
       HttpResponse.json({ kind: 'FORBIDDEN', error_message: 'nope' }, { status: 403 })));
     await mount();
-    expect(await screen.findByText('You do not have permission to view this.')).toBeInTheDocument();
+    expect(await screen.findByText('You do not have permissions to access this resource.')).toBeInTheDocument();
+  });
+
+  it('renders legacy\'s error view for an event that does not exist', async () => {
+    stub();
+    server.use(http.get('/api/v3/events/:id', () =>
+      HttpResponse.json({ kind: 'NOT_FOUND', error_message: 'MESSAGE not found' }, { status: 404 })));
+    await mount(99999999);
+    const error = await screen.findByTestId('event-error');
+    expect(within(error).getByRole('heading', { name: 'ZoneMinder Error' })).toBeInTheDocument();
+    expect(error).toHaveTextContent('Please contact your administrator for details.');
+    expect(screen.queryByText(/MESSAGE not found/)).toBeNull();
   });
 
   it('renders nothing at all when signed out', async () => {
@@ -813,7 +911,7 @@ describe('ClassicEventDetailPage — permissions', () => {
     signIn({ iat: 0, exp: 0, user: 'op', perms: { events: 'Edit', system: 'None' } });
     stub();
     await mountAndSettle();
-    expect(screen.queryByRole('button', { name: 'Zones' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Show|Hide) Zones$/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Stats' })).toBeInTheDocument();
   });
 });

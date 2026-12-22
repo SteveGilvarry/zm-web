@@ -32,6 +32,9 @@ export interface EventFramesPageState {
   pageSizeOptions: readonly number[];
   setPage: (n: number) => void;
   setPageSize: (n: number) => void;
+  /** bootstrap-table's pagination switch: off drops the pager and lists every frame. */
+  paginated: boolean;
+  togglePagination: () => void;
   isLoading: boolean;
   isError: boolean;
   error: unknown;
@@ -102,7 +105,8 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
 
   const page = search.page ?? 1;
   const pageSize = search.page_size ?? defaultPageSize;
-  const showAll = pageSize === FRAMES_ALL_PAGE_SIZE;
+  const [paginated, setPaginated] = useState(true);
+  const showAll = !paginated || pageSize === FRAMES_ALL_PAGE_SIZE;
 
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<FramesSortKey | null>(null);
@@ -193,6 +197,8 @@ export function useEventFramesPage(eventId: number): EventFramesPageState {
     // Page 1 is the default, so leave it out of the URL.
     setPage: (n) => setSearch({ page: n > 1 ? n : undefined }),
     setPageSize: (n) => setSearch({ page_size: n, page: undefined }),
+    paginated,
+    togglePagination: () => setPaginated((v) => !v),
     isLoading: framesQuery.isLoading,
     isError: framesQuery.isError,
     error: framesQuery.error,
