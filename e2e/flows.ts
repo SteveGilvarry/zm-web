@@ -87,6 +87,7 @@ export const FLOWS: Flow[] = [
   { id: 'montage.saved-layout', page: 'montage', skins: ['modern'], rows: ['montage:M10'] },
   { id: 'montage.ratio', page: 'montage', skins: ['modern'], rows: ['montage:M8'] },
   { id: 'montage.group-filter', page: 'montage', skins: ['classic'], rows: ['montage:M2'] },
+  { id: 'montage.legacy-group-link', page: 'montage', skins: BOTH, rows: ['montage:M26'] },
 
   // Cycle.
   { id: 'cycle.transport', page: 'cycle', skins: BOTH, rows: ['montage:C10'] },
@@ -97,6 +98,7 @@ export const FLOWS: Flow[] = [
   { id: 'review.events-button', page: 'montagereview', skins: BOTH, rows: ['montage:R33'] },
   { id: 'review.overlapping-events', page: 'montagereview', skins: BOTH, rows: ['montage:R34'] },
   { id: 'review.range-buttons', page: 'montagereview', skins: BOTH, rows: ['montage:R17'] },
+  { id: 'review.fit-and-scale', page: 'montagereview', skins: ['modern'], rows: ['montage:R20'] },
 
   // Events list.
   { id: 'events.list-matches-relative-date', page: 'events.list', skins: BOTH, rows: ['events:F25'] },

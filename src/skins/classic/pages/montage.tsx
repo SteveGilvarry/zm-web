@@ -38,7 +38,10 @@ export default function ClassicMontagePage() {
   // deleted monitors come only from the filter row's Status Deleted pick.
   const visible = liveWallMonitors(page.monitors, filter.filtered);
   const url = useMontageUrlParams();
-  const montage = useClassicMontage(visible, { urlLayoutId: url.layoutId });
+  const montage = useClassicMontage(visible, {
+    urlLayoutId: url.layoutId,
+    notify: (message) => window.alert(message),
+  });
   const { can } = usePerms();
   // A paused wall has nothing left to time out.
   const idle = useMontageIdle(page.isAuthenticated && montage.monitors.length > 0 && !montage.paused);
@@ -129,9 +132,6 @@ export default function ClassicMontagePage() {
                     </label>
                     <ClassicButton tone="primary" size="sm" icon={<Save size={13} />} onClick={montage.save} disabled={montage.busy}>{t('Save')}</ClassicButton>
                     <ClassicButton size="sm" icon={<X size={13} />} onClick={montage.cancelEdit}>{t('Cancel')}</ClassicButton>
-                    {montage.saveError && (
-                      <span role="alert" className="text-xs text-red-200">{montage.saveError}</span>
-                    )}
                   </>
                 ) : (
                   <ClassicButton tone="primary" size="sm" icon={<Pencil size={13} />} onClick={montage.beginEdit}>{t('Edit Layout')}</ClassicButton>

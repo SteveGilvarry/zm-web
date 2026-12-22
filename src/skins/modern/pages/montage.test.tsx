@@ -39,6 +39,11 @@ beforeEach(() => {
 });
 
 /** Wait for the hydration effect to seed a cell per capturing monitor. */
+/** jsdom paints no frames; a test sets the rate the browser would report. */
+const viewing = vi.hoisted(() => ({ fps: null as number | null }));
+vi.mock('@/features/monitors/useViewingFps', () => ({ useViewingFps: () => viewing.fps }));
+afterEach(() => { viewing.fps = null; });
+
 async function findWall(): Promise<void> {
   await screen.findByText('Front Door');
   await screen.findByText('Driveway');
@@ -261,6 +266,14 @@ describe('MontagePage (modern) — toolbar', () => {
     expect(screen.queryByText('Front Door')).not.toBeInTheDocument();
   });
 
+  it('captions a tile with the viewing and the capture fps once both are known', async () => {
+    viewing.fps = 9.84;
+    useMontageStore.setState({ statusPosition: 'outside' });
+    renderRoute('/montage');
+    await findWall();
+    expect(await screen.findByText('Connected · View: 9.8 fps · Capture: 15.0 fps')).toBeInTheDocument();
+  });
+
   it('draws the zone polygons over the tiles once Show Zones is on', async () => {
     const user = userEvent.setup();
     renderRoute('/montage');
@@ -404,12 +417,12 @@ describe('MontagePage (modern) — toolbar', () => {
 });
 
 describe('MontagePage (modern) — saved layouts', () => {
-  it('lists only rows whose positions this dashboard can read', async () => {
+  it('lists the operator\'s rows, unreadable ones included, but not the presets', async () => {
     db.montageLayouts = [
       savedLayout('Night Wall', split('row', [leaf(1), leaf(2)]), 1),
       // The seed row's `positions` is a shape neither format understands.
       makeMontageLayout({ id: 2, name: 'Unreadable', positions: '{"nope":true}' }),
-      makeMontageLayout({ id: 3, name: 'Preset row', positions: null }),
+      makeMontageLayout({ id: 3, name: '4 Wide', positions: null }),
     ];
     renderRoute('/montage');
     await findWall();
@@ -417,8 +430,8 @@ describe('MontagePage (modern) — saved layouts', () => {
     await openLayout(userEvent.setup());
     const menu = screen.getByLabelText('Saved layouts');
     expect(within(menu).getByRole('option', { name: 'Night Wall' })).toBeInTheDocument();
-    expect(within(menu).queryByRole('option', { name: 'Unreadable' })).not.toBeInTheDocument();
-    expect(within(menu).queryByRole('option', { name: 'Preset row' })).not.toBeInTheDocument();
+    expect(within(menu).getByRole('option', { name: 'Unreadable' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('option', { name: '4 Wide' })).not.toBeInTheDocument();
   });
 
   it('POSTs the current arrangement, tree and gridstack projection alike', async () => {

@@ -7,6 +7,7 @@ import { useWebRtcStream } from '@/hooks/useWebRtcStream';
 import { useHlsStream } from '@/hooks/useHlsStream';
 import { useInViewport } from '@/hooks/useInViewport';
 import { useDocumentVisible } from '@/hooks/useDocumentVisible';
+import { useViewingFps } from '@/features/monitors/useViewingFps';
 import { liveTileBudget } from '@/streaming/liveTileBudget';
 import { useUiStore } from '@/stores/ui';
 import type { StreamProtocol } from '@/types';
@@ -55,6 +56,14 @@ function rotatedStreamStyle(rotationDeg: 90 | 270): CSSProperties {
   };
 }
 
+/** What a running tile can say about its own stream. */
+export interface StreamStats {
+  /** The player in use, after any fallback. */
+  protocol: StreamProtocol;
+  /** Frames painted per second; null until measured. */
+  viewingFps: number | null;
+}
+
 interface StreamCellProps {
   protocol: StreamProtocol;
   monitorId: number;
@@ -100,6 +109,8 @@ interface StreamCellProps {
    *    a different aspect than the camera.
    */
   rotationFit?: 'auto' | 'fill' | 'fit';
+  /** Reports the player and its frame rate, for a caption drawn by the caller. */
+  onStats?: (stats: StreamStats) => void;
 }
 
 export function StreamCell({
@@ -118,6 +129,7 @@ export function StreamCell({
   onClick,
   onDoubleClick,
   rotationFit = 'auto',
+  onStats,
 }: StreamCellProps) {
   // WebRTC that ends in `failed` (ICE never completed, retries exhausted)
   // falls back to HLS for this cell. A new `protocol` prop clears it.
@@ -144,6 +156,7 @@ export function StreamCell({
     onDoubleClick,
     rotationFit,
     fallback,
+    onStats,
   };
 
   // Conditionally render inner component based on protocol.
@@ -176,6 +189,7 @@ interface StreamInnerProps {
   rotationFit: 'auto' | 'fill' | 'fit';
   /** This cell is on HLS because WebRTC failed. */
   fallback: boolean;
+  onStats?: (stats: StreamStats) => void;
 }
 
 function WebRtcStreamInner({ onFailed, ...props }: StreamInnerProps & { onFailed?: () => void }) {
@@ -217,6 +231,7 @@ function StreamVideo({
   onDoubleClick,
   rotationFit,
   fallback,
+  onStats,
 }: StreamVideoProps) {
   const { t } = useTranslation();
   // Pull the ref out of the hook result up front. Reading `stream.videoRef`
@@ -227,6 +242,10 @@ function StreamVideo({
   const isConnected = state === 'connected';
   const isFailed = state === 'failed';
   const isIdle = state === 'idle';
+
+  const viewingFps = useViewingFps(videoRef, isConnected && onStats != null);
+  const reportStats = useEffectEvent((stats: StreamStats) => onStats?.(stats));
+  useEffect(() => reportStats({ protocol, viewingFps }), [protocol, viewingFps]);
 
   const containerRef = useRef<HTMLDivElement>(null);
 

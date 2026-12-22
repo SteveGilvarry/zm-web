@@ -3,6 +3,7 @@ import { test, expect, gotoSkin, SKINS, seededOnly } from './fixtures';
 import { SEED } from './seed/seed-data';
 import { expectNoRequest } from './helpers/requests';
 import { overrideConfig } from './helpers/config';
+import { expectPath } from './helpers/url';
 
 /**
  * Montage (`/montage`) in both skins. Modern is a resizable tile mosaic with
@@ -98,6 +99,25 @@ test.describe('Montage', () => {
     await expect(page.getByTestId(`montage-classic-cell-${SEED.monitors.frontDoor}`)).toBeVisible();
     await expect(page.getByTestId(`montage-classic-cell-${SEED.monitors.garage}`)).toHaveCount(0);
   });
+
+  for (const skin of SKINS) {
+    test(`${skin}: a legacy GroupId[] link opens the wall on that group @flow:montage.legacy-group-link @skin:${skin} @route:montage`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, `/?view=montage&GroupId%5B%5D=${SEED.groups.front}`, skin);
+      await expectPath(page, '/montage');
+
+      // e2e-Front holds the front door only. Classic drops the other tiles;
+      // modern keeps their cells and says they are filtered.
+      if (skin === 'classic') {
+        await expect(page.getByTestId(`montage-classic-cell-${SEED.monitors.frontDoor}`)).toBeVisible();
+        await expect(page.getByTestId(`montage-classic-cell-${SEED.monitors.garage}`)).toHaveCount(0);
+      } else {
+        await expect(page.getByTestId(`montage-tile-${SEED.monitors.frontDoor}`)).toBeVisible();
+        await expect(page.getByText('e2e-Garage (filtered)')).toBeVisible();
+      }
+    });
+  }
 
   for (const skin of SKINS) {
     test(`${skin}: Pause All stops every montage stream @flow:montage.pause-all @skin:${skin} @route:montage`, async ({ loggedInPage: page }) => {

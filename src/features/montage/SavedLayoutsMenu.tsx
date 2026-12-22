@@ -11,8 +11,10 @@ import {
 } from '@/api/montageLayouts';
 import { useAuthStore } from '@/stores/auth';
 import type { MontageStatusPosition } from '@/stores/montage';
+import { Button } from '@/components/common/Button';
+import { Modal } from '@/components/common/Modal';
 import type { LayoutNode } from './mosaic';
-import { parsePositions, serialisePositions, treeToGridStack, type ParsedLayout } from './layoutFormat';
+import { isUnreadableLayout, parsePositions, serialisePositions, treeToGridStack, type ParsedLayout } from './layoutFormat';
 
 /**
  * Saved-layout CRUD for the Montage page. Self-contained: owns the
@@ -22,7 +24,9 @@ import { parsePositions, serialisePositions, treeToGridStack, type ParsedLayout 
  * gridstack layouts load here (converted to a split tree), and what we save
  * carries a gridstack projection legacy can open plus our exact tree. The
  * built-in preset rows (`positions: null`, e.g. "4 Wide") are not listed —
- * the preset buttons cover those.
+ * the preset buttons cover those. A row from before May 2024 is listed; it
+ * holds no tiles this version can read, so choosing it says so and leaves the
+ * wall alone. Update then saves the current arrangement over it.
  */
 
 const QUERY_KEY = ['montageLayouts'] as const;
@@ -56,11 +60,13 @@ export function SavedLayoutsMenu({ currentTree, statusPosition, ratioFor, onLoad
     enabled: isAuthenticated,
   });
 
-  const userLayouts = useMemo<Array<MontageLayout & { parsed: ParsedLayout }>>(() => {
+  const [unreadableOpen, setUnreadableOpen] = useState(false);
+
+  const userLayouts = useMemo<Array<MontageLayout & { parsed: ParsedLayout | null }>>(() => {
     const all = data?.items ?? [];
     return all
       .map((l) => ({ ...l, parsed: parsePositions(l.positions) }))
-      .filter((l): l is MontageLayout & { parsed: ParsedLayout } => l.parsed != null)
+      .filter((l) => l.parsed != null || isUnreadableLayout(l))
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   }, [data]);
 
@@ -123,7 +129,8 @@ export function SavedLayoutsMenu({ currentTree, statusPosition, ratioFor, onLoad
     const row = userLayouts.find((l) => l.id === id);
     if (!row) return;
     setActiveId(id);
-    onLoad(row.parsed);
+    if (row.parsed) onLoad(row.parsed);
+    else setUnreadableOpen(true);
   };
 
   const handleRename = () => {
@@ -160,7 +167,7 @@ export function SavedLayoutsMenu({ currentTree, statusPosition, ratioFor, onLoad
         <option value="">{t('Saved layouts…')}</option>
         {userLayouts.map((l) => (
           <option key={l.id} value={l.id}>
-            {l.parsed.source === 'gridstack' ? t('{{name}} (legacy grid)', { name: l.name }) : l.name}
+            {l.parsed?.source === 'gridstack' ? t('{{name}} (legacy grid)', { name: l.name }) : l.name}
           </option>
         ))}
       </select>
@@ -214,6 +221,12 @@ export function SavedLayoutsMenu({ currentTree, statusPosition, ratioFor, onLoad
         <Trash2 size={12} />
         {t('Delete')}
       </button>
+
+      <Modal isOpen={unreadableOpen} onClose={() => setUnreadableOpen(false)} title={t('Error reading Layout')}>
+        <p className="text-sm text-fg-muted">{t('This Layout was saved in previous version of ZoneMinder!')}</p>
+        <p className="text-sm text-fg-muted mb-4">{t('It is necessary to place monitors again and resave the Layout.')}</p>
+        <Button onClick={() => setUnreadableOpen(false)}>{t('Close')}</Button>
+      </Modal>
     </div>
   );
 }

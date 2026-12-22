@@ -19,7 +19,9 @@
  *    exact tree under a `dashboard` key legacy ignores. Neither UI breaks
  *    the other's rows.
  */
+import type { MontageLayout } from '@/api/montageLayouts';
 import type { MontageStatusPosition } from '@/stores/montage';
+import { MONTAGE_PRESETS } from './classicPresets';
 import { leaf, split, type LayoutNode } from './mosaic';
 
 /** `layoutColumns` in ZoneMinder's montage.js. */
@@ -260,4 +262,19 @@ function serialiseGridStack(
     ...(tree ? { dashboard: { version: 1 as const, tree } } : {}),
   };
   return JSON.stringify(payload);
+}
+
+/** Legacy `isPresetLayout`: the built-in names nobody may overwrite. */
+export function isPresetLayoutName(name: string): boolean {
+  const wanted = name.trim().toLowerCase();
+  return MONTAGE_PRESETS.some((p) => p.label.toLowerCase() === wanted);
+}
+
+/**
+ * A row saved before May 2024 (no `gridStack`): legacy lists it and says
+ * "Error reading Layout" when it is chosen. Preset rows have no positions
+ * either, but the built-in presets stand in for them.
+ */
+export function isUnreadableLayout(row: Pick<MontageLayout, 'name' | 'positions'>): boolean {
+  return parsePositions(row.positions) == null && !isPresetLayoutName(row.name === 'Freeform' ? 'Auto' : row.name);
 }

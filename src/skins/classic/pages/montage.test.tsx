@@ -119,6 +119,11 @@ async function mount() {
 }
 
 describe('ClassicMontagePage', () => {
+  // Legacy `alert()`s; jsdom has none.
+  const alertSpy = vi.fn();
+  beforeEach(() => { alertSpy.mockClear(); vi.stubGlobal('alert', alertSpy); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
   it('walls the capturing monitors only, in an Auto grid', async () => {
     stub();
     await mount();
@@ -358,7 +363,7 @@ describe('ClassicMontagePage', () => {
     await user.selectOptions(select, 'saved:12');
     await user.click(screen.getByRole('button', { name: 'Edit Layout' }));
     // The layout is this user's: no "you may not edit" notice.
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(alertSpy).not.toHaveBeenCalled();
     await user.click(await screen.findByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(patches).toHaveLength(1));
@@ -376,10 +381,10 @@ describe('ClassicMontagePage', () => {
 
     await screen.findByTestId('montage-classic-grid');
     await user.click(screen.getByRole('button', { name: 'Edit Layout' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(alertSpy).toHaveBeenLastCalledWith(
       'You may not edit this layout, but you can create a new one from it. Please give it a name.');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/cannot edit the built in layouts/));
+    await waitFor(() => expect(alertSpy).toHaveBeenLastCalledWith(expect.stringMatching(/cannot edit the built in layouts/)));
   });
 
   it('Edit Layout resizes a tile on the 48-column canvas and saves its gridStack', async () => {
@@ -434,7 +439,7 @@ describe('ClassicMontagePage', () => {
     await user.type(await screen.findByRole('textbox', { name: 'Layout name' }), '4 Wide');
     await user.click(await screen.findByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/conflicts with the built in layouts/i));
+    await waitFor(() => expect(alertSpy).toHaveBeenLastCalledWith(expect.stringMatching(/conflicts with the built in layouts/i)));
     expect(posts).toEqual([]);
   });
 

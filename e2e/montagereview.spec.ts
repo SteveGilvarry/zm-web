@@ -160,6 +160,28 @@ test.describe('Montage Review', () => {
     });
   }
 
+  test('modern: Size swaps Fit for a Scale slider @flow:review.fit-and-scale @skin:modern @route:montagereview', async ({
+    loggedInPage: page,
+  }) => {
+    await gotoSkin(page, '/montagereview', 'modern');
+    const cell = page.getByTestId(`review-cell-${SEED.monitors.frontDoor}`);
+    await expect(cell).toBeVisible();
+
+    await page.getByRole('button', { name: /^Size/ }).click();
+    const fit = page.getByRole('checkbox', { name: 'Fit all monitors on screen' });
+    const scale = page.getByRole('slider', { name: 'Scale', exact: true });
+    await expect(fit).toBeChecked();
+    await expect(scale).toHaveCount(0);
+
+    await fit.uncheck();
+    await expect(scale).toBeVisible();
+    // The keyboard steps a range input; Home is the smallest scale.
+    await scale.press('Home');
+    const small = (await cell.boundingBox())!.width;
+    await scale.press('End');
+    await expect.poll(async () => (await cell.boundingBox())!.width).toBeGreaterThan(small);
+  });
+
   test('classic review filter has one Monitor select @route:montagereview', async ({
     loggedInPage: page,
   }) => {

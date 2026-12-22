@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { Monitor } from '@/types';
 import { autoColumns, MONTAGE_PRESETS } from './classicPresets';
@@ -112,9 +112,27 @@ describe('MontageClassicGrid — live cells', () => {
 
   it('captions each cell the legacy way: Name (id=N), State: and the capture fps', () => {
     render(<MontageClassicGrid monitors={[makeMonitor({ id: 1 }), makeMonitor({ id: 2 })]} columns={2} protocol="webrtc" />);
-    expect(screen.getByTestId('montage-classic-status-1')).toHaveTextContent('State:Connected 10.9 fps');
+    expect(screen.getByTestId('montage-classic-status-1')).toHaveTextContent('State:Connected10.9 fps');
     expect(screen.getByTestId('montage-classic-status-2')).toHaveTextContent(/^State:$/);
     expect(screen.getByRole('link', { name: 'Front Door (id=1)' })).toBeInTheDocument();
+  });
+
+  it('adds the viewing fps and the player once the stream reports them', () => {
+    streamCellProps.length = 0;
+    render(<MontageClassicGrid monitors={[makeMonitor({ id: 1 })]} columns={1} protocol="webrtc" />);
+    expect(screen.queryByTitle('Viewing FPS')).toBeNull();
+    const report = streamCellProps.at(-1)!.onStats as (s: { protocol: string; viewingFps: number | null }) => void;
+    act(() => report({ protocol: 'hls', viewingFps: 9.84 }));
+    expect(screen.getByTitle('Viewing FPS')).toHaveTextContent('9.8 fps');
+    expect(screen.getByTitle('Capturing FPS')).toHaveTextContent('10.9 fps');
+    expect(screen.getByTitle('Analysis FPS')).toHaveTextContent('0.0 fps');
+    expect(screen.getByTestId('montage-classic-mode-1')).toHaveTextContent('HLS');
+  });
+
+  it('leaves the analysis fps out for a monitor that does not analyse', () => {
+    render(<MontageClassicGrid monitors={[makeMonitor({ id: 1, analysing: 'None' })]} columns={1} protocol="webrtc" />);
+    expect(screen.queryByTitle('Analysis FPS')).toBeNull();
+    expect(screen.getByTitle('Capturing FPS')).toBeInTheDocument();
   });
 
   it('moves the caption inside the picture (or drops it) per the status position', () => {
@@ -123,7 +141,7 @@ describe('MontageClassicGrid — live cells', () => {
       <MontageClassicGrid monitors={[makeMonitor({ id: 1 })]} columns={1} protocol="hls" statusPosition="inside" />,
     );
     expect(screen.queryByTestId('montage-classic-status-1')).toBeNull();
-    expect(streamCellProps.at(-1)).toMatchObject({ protocol: 'hls', showName: true, statusText: 'State:Connected 10.9 fps' });
+    expect(streamCellProps.at(-1)).toMatchObject({ protocol: 'hls', showName: true, statusText: 'State:Connected 10.9 fps 0.0 fps' });
     rerender(<MontageClassicGrid monitors={[makeMonitor({ id: 1 })]} columns={1} protocol="hls" statusPosition="hidden" />);
     expect(screen.queryByTestId('montage-classic-status-1')).toBeNull();
     expect(streamCellProps.at(-1)).toMatchObject({ showName: false });
@@ -398,6 +416,28 @@ describe('MontageClassicGrid — 48-column placement and resize', () => {
     onResize.mockClear();
     fireEvent.pointerMove(handle, { clientX: 300, pointerId: 1 });
     expect(onResize).not.toHaveBeenCalled();
+  });
+
+  it('has the gridstack side and corner handles; the left ones drag the other way', () => {
+    const onResize = vi.fn();
+    render(
+      <MontageClassicGrid
+        monitors={[makeMonitor({ id: 1 }), makeMonitor({ id: 2, name: 'Drive' })]}
+        columns={2}
+        protocol="webrtc"
+        editMode
+        items={twoUneven}
+        onResize={onResize}
+      />,
+    );
+    Object.defineProperty(screen.getByTestId('montage-classic-grid'), 'clientWidth', { value: 480, configurable: true });
+    for (const [id, dx, width] of [['w', 60, 6], ['nw', 60, 6], ['sw', -60, 18], ['ne', 60, 18], ['se', -60, 6]] as const) {
+      const handle = screen.getByTestId(`montage-classic-resize-${id}-2`);
+      fireEvent.pointerDown(handle, { clientX: 400, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 400 + dx, pointerId: 1 });
+      expect(onResize).toHaveBeenLastCalledWith(2, width);
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+    }
   });
 
   it('clamps the drag to the canvas and ignores a wall it cannot measure', () => {

@@ -12,6 +12,10 @@ const webrtcHook = vi.fn();
 const hlsHook = vi.fn();
 vi.mock('@/hooks/useWebRtcStream', () => ({ useWebRtcStream: (id: number) => webrtcHook(id) }));
 vi.mock('@/hooks/useHlsStream', () => ({ useHlsStream: (id: number) => hlsHook(id) }));
+// Painted frames per second: 9.8 while the caller has it measuring.
+vi.mock('@/features/monitors/useViewingFps', () => ({
+  useViewingFps: (_ref: unknown, active: boolean) => (active ? 9.8 : null),
+}));
 
 import { StreamCell } from './StreamCell';
 
@@ -88,5 +92,20 @@ describe('StreamCell — STOP control', () => {
     hlsHook.mockReturnValue(makeStream('connecting'));
     render(<StreamCell protocol="hls" monitorId={8} monitorName="Garage" showControls />);
     expect(screen.queryByRole('button', { name: /Stop stream/ })).toBeNull();
+  });
+});
+
+describe('StreamCell — onStats', () => {
+  it('reports the player in use and its frame rate, through the HLS fallback too', () => {
+    const onStats = vi.fn();
+    webrtcHook.mockReturnValue(makeStream('connected'));
+    hlsHook.mockReturnValue(makeStream('connecting'));
+    const { rerender } = render(<StreamCell protocol="webrtc" monitorId={1} onStats={onStats} />);
+    expect(onStats).toHaveBeenLastCalledWith({ protocol: 'webrtc', viewingFps: 9.8 });
+
+    webrtcHook.mockReturnValue(makeStream('failed'));
+    rerender(<StreamCell protocol="webrtc" monitorId={1} onStats={onStats} />);
+    // HLS is not playing yet, so there is no rate to give.
+    expect(onStats).toHaveBeenLastCalledWith({ protocol: 'hls', viewingFps: null });
   });
 });
