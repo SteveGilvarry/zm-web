@@ -3,13 +3,15 @@
  * encoder template picker, the Current level meter and the streaming rows.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import { renderWithProviders } from '@/test/render';
 import { useAuthStore } from '@/stores/auth';
+import { useToastStore } from '@/components/common/toastStore';
 import type { Monitor } from '@/types';
+import { cloneSeed, newMonitorSeed } from './newMonitor';
 
 const page = <T,>(items: T[]) => ({ items, total: items.length, per_page: 500, current_page: 1, last_page: 1 });
 const STORED = {
@@ -80,8 +82,117 @@ describe('MonitorEditor — Actions panel', () => {
     await user.click(screen.getByRole('button', { name: /^save 2$/i }));
     await waitFor(() => expect(sent).toEqual(['DELETE 21', 'POST']));
     expect(created).toEqual({
-      target_monitor_id: 7, action_type: 'AudioPlay', trigger_on: 'EventStart', audio_file: 1, label: 'Chime', enabled: true, sequence: 1,
+      target_monitor_id: 7, action_type: 'AudioPlay', trigger_on: 'EventStart', audio_file: 1, label: 'Chime', enabled: true, sequence: 1, schedule: null,
     });
+  });
+});
+
+describe('MonitorEditor — Actions on a schedule and on a new monitor', () => {
+  it('At a time takes a day and a time', async () => {
+    const user = userEvent.setup();
+    let body: unknown = null;
+    server.use(http.patch('/api/v3/monitors/1/actions/21', async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json(STORED);
+    }));
+    renderWithProviders(<MonitorEditor monitor={monitor} onClose={() => {}} />);
+    await user.click(tab(/^actions/i));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Action 1: When' }), 'At a time');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Action 1: Schedule day' }), 'Sunday');
+    fireEvent.change(screen.getByLabelText('Action 1: Schedule time'), { target: { value: '06:05' } });
+    await user.click(screen.getByRole('button', { name: /^save \d+$/i }));
+    await waitFor(() => expect(body).toEqual({ trigger_on: 'Schedule', schedule: '5 6 * * 0' }));
+  });
+
+  it('a new monitor offers Actions, listing devices through another monitor, and posts them after the create', async () => {
+    const user = userEvent.setup();
+    let posted: unknown = null;
+    server.use(
+      http.get('/api/v3/monitors', () => HttpResponse.json(page([monitor]))),
+      http.post('/api/v3/monitors', () => HttpResponse.json({ ...monitor, id: 31 })),
+      http.post('/api/v3/monitors/31/actions', async ({ request }) => { posted = await request.json(); return HttpResponse.json({ ...STORED, id: 41 }); }),
+    );
+    renderWithProviders(<MonitorEditor seed={newMonitorSeed([], { path: 'rtsp://10.0.0.9/live' })} onClose={() => {}} />);
+    await user.click(tab(/^actions/i));
+    await user.click(await screen.findByRole('button', { name: 'Add action' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Action 1: Device' }), '7');
+    await user.click(screen.getByRole('button', { name: 'Create monitor' }));
+    await waitFor(() => expect(posted).toMatchObject({ target_monitor_id: 7, action_type: 'AudioPlay', audio_file: 1 }));
+  });
+});
+
+describe('MonitorEditor — Also clone the zones', () => {
+  const zone = (id: number, name: string) => ({
+    id, monitor_id: 1, name, type: 'Active', units: 'Percent', coords: '0,0 50.5,0 50.5,99', num_coords: 3, area: 10,
+    check_method: 'Blobs', overload_frames: 0, extend_alarm_frames: 2, min_blobs: 1, object_coords: '1,1 9,9',
+  });
+  const setup = () => {
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    let creates = 0;
+    server.use(
+      http.post('/api/v3/monitors', () => { creates += 1; return HttpResponse.json({ ...monitor, id: 31, name: 'Clone of Front Door' }); }),
+      http.get('/api/v3/monitors/1/zones', () => HttpResponse.json(page([zone(5, 'Drive'), zone(6, 'Gate')]))),
+      http.get('/api/v3/monitors/31/zones', () => HttpResponse.json(page([{ ...zone(90, 'All'), monitor_id: 31 }]))),
+      http.put('/api/v3/zones/90', async ({ request }) => {
+        calls.push(['PUT 90', (await request.json()) as Record<string, unknown>]);
+        return HttpResponse.json(zone(90, 'Drive'));
+      }),
+      http.post('/api/v3/monitors/31/zones', async ({ request }) => {
+        calls.push(['POST', (await request.json()) as Record<string, unknown>]);
+        return HttpResponse.json(zone(91, 'Gate'));
+      }),
+    );
+    return { calls, creates: () => creates };
+  };
+
+  it('copies the source’s zones over the default one', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup();
+    const onCreated = vi.fn();
+    renderWithProviders(<MonitorEditor seed={cloneSeed(monitor, [])} onClose={() => {}} onCreated={onCreated} />);
+    expect(screen.getByRole('checkbox', { name: 'Also clone the zones' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Create monitor' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(calls.map(([what, body]) => [what, body.name])).toEqual([['PUT 90', 'Drive'], ['POST', 'Gate']]);
+    // The polygon goes as stored, fractions included, with every setting.
+    expect(calls[1][1]).toMatchObject({ coords: '0,0 50.5,0 50.5,99', units: 'Percent', check_method: 'Blobs', min_blobs: 1, object_coords: '1,1 9,9' });
+  });
+
+  it('unticked, copies none', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup();
+    const onCreated = vi.fn();
+    renderWithProviders(<MonitorEditor seed={cloneSeed(monitor, [])} onClose={() => {}} onCreated={onCreated} />);
+    await user.click(screen.getByRole('checkbox', { name: 'Also clone the zones' }));
+    await user.click(screen.getByRole('button', { name: 'Create monitor' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(calls).toEqual([]);
+  });
+
+  it('a zone that fails is named, the rest are copied and the monitor stays', async () => {
+    const user = userEvent.setup();
+    const { calls, creates } = setup();
+    server.use(http.put('/api/v3/zones/90', () => HttpResponse.json({ error_message: 'bad polygon' }, { status: 400 }), { once: true }));
+    const onCreated = vi.fn();
+    const onClose = vi.fn();
+    renderWithProviders(<MonitorEditor seed={cloneSeed(monitor, [])} onClose={onClose} onCreated={onCreated} />);
+    await user.click(screen.getByRole('button', { name: 'Create monitor' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(onClose).toHaveBeenCalled();
+    expect(creates()).toBe(1);
+    // The default was not written, so the next zone takes it.
+    expect(calls.map(([what, body]) => [what, body.name])).toEqual([['PUT 90', 'Gate']]);
+    const toast = useToastStore.getState().toasts.at(-1)!;
+    expect(toast.tone).toBe('error');
+    expect(toast.message).toMatch(/was created, but not everything was copied/);
+    expect(toast.message).toMatch(/Zone "Drive": .*bad polygon/);
+  });
+
+  it('says the camera password is not copied', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MonitorEditor seed={cloneSeed(monitor, [])} onClose={() => {}} />);
+    await user.click(tab(/^source/i));
+    expect(screen.getByLabelText('Password')).toHaveAttribute('placeholder', 'Not copied. Type it if the camera needs one.');
   });
 });
 

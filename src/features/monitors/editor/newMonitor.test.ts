@@ -64,6 +64,7 @@ describe('cloneSeed', () => {
     expect(seed.values.path).toBe('rtsp://gate/1');
     expect(seed.clonedFrom).toBe('Gate');
     expect(seed.groupsFrom).toBe(3);
+    expect(seed.zonesFrom).toBe(3);
     expect('id' in seed.values).toBe(false);
   });
 

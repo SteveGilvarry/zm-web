@@ -27,6 +27,7 @@ export function FieldInput({
   stored,
   invalid,
   locked = false,
+  passwordHint = '',
   inputClass,
   buttonClass,
   onChange,
@@ -40,6 +41,8 @@ export function FieldInput({
   invalid: boolean;
   /** The user lacks `field.requires`: render read-only with the reason as tooltip. */
   locked?: boolean;
+  /** Placeholder for an empty password box, saying what blank means here. */
+  passwordHint?: string;
   /** Field recipe; defaults to the modern one. */
   inputClass?: (invalid: boolean) => string;
   /** Button recipe for in-field buttons (Apply template); defaults to the modern one. */
@@ -294,7 +297,7 @@ export function FieldInput({
   }
 
   if (field.kind === 'password') {
-    return <PasswordInput value={value} onChange={onChange} label={field.label} className={baseInput} />;
+    return <PasswordInput value={value} onChange={onChange} label={field.label} hint={passwordHint} className={baseInput} />;
   }
 
   // text
@@ -322,17 +325,19 @@ export function FieldInput({
  * to verify what they're typing against the camera UI.
  *
  * The API never echoes a stored password, so an empty box is ambiguous:
- * the placeholder says the stored one is intact and typing replaces it.
+ * `hint` says what blank means (the stored one is intact, or none was copied).
  */
 function PasswordInput({
   value,
   onChange,
   label,
+  hint,
   className,
 }: {
   value: FieldValue;
   onChange: (v: FieldValue) => void;
   label: string;
+  hint: string;
   className: string;
 }) {
   const { t } = useTranslation();
@@ -343,7 +348,7 @@ function PasswordInput({
         type={visible ? 'text' : 'password'}
         value={value == null ? '' : String(value)}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={t('Unchanged — type to replace')}
+        placeholder={hint}
         aria-label={label}
         autoComplete="new-password"
         className={clsx(className, 'font-mono pe-9')}

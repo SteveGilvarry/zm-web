@@ -10,8 +10,6 @@
  *
  *  - Probe (no endpoint)
  *  - Id on a new monitor (`CreateMonitorRequest` has no `id`)
- *  - the Actions tab on a new monitor (actions are rows on a monitor that
- *    must exist first; legacy saves them in the same POST)
  *
  * Analysis Image Opacity and the Object Detection columns are in the
  * request but in no legacy form and read by no 1.39.41 daemon, so neither

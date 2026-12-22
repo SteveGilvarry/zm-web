@@ -61,8 +61,23 @@ describe('planActionChanges', () => {
     const plan = planActionChanges(baseline, [...baseline, fresh, blankRow()], targets);
     expect(plan.creates).toEqual([{
       target_monitor_id: 8, action_type: 'LightOn', trigger_on: 'EventEnd', audio_file: null, label: '', enabled: true, sequence: 3,
+      schedule: null,
     }]);
     expect(planSize(plan)).toBe(1);
+  });
+
+  it('At a time starts at every day 08:00 and is sent with its schedule', () => {
+    const row = updateRow(updateRow(blankRow(), { target_monitor_id: 8 }, targets), { trigger_on: 'Schedule' }, targets);
+    expect(planActionChanges([], [row], targets).creates).toEqual([
+      expect.objectContaining({ trigger_on: 'Schedule', schedule: '0 8 * * *' }),
+    ]);
+  });
+
+  it('a stored schedule is untouched until edited, and goes when the trigger changes', () => {
+    const base = rowsFromActions([stored({ id: 4, trigger_on: 'Schedule', schedule: '*/5 * * * *' })]);
+    expect(planSize(planActionChanges(base, base, targets))).toBe(0);
+    const moved = [updateRow(base[0], { trigger_on: 'Alarm' }, targets)];
+    expect(planActionChanges(base, moved, targets).updates).toEqual([{ id: 4, input: { trigger_on: 'Alarm', schedule: null } }]);
   });
 
   it('a row asking a device for something it cannot do is not saved', () => {

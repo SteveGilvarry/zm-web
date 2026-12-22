@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { deleteMonitor, patchMonitor, postMonitor, type MonitorCreatePayload } from '@/api/monitors-crud';
 import { getMonitors } from '@/api/monitors';
 import { attachMonitorToGroup, detachMonitorFromGroup } from '@/api/groups';
-import { ApiClientError } from '@/api/client';
+import { ApiClientError, apiErrorMessage } from '@/api/client';
 import { useToast } from '@/components/common/toastStore';
 import { usePerms } from '@/features/auth/usePerms';
 import type { Monitor } from '@/types';
@@ -16,6 +16,7 @@ import {
 import { useGroupMembership } from './useGroupMembership';
 import { useMonitorActions } from './useMonitorActions';
 import { useEncoderTemplates } from './useEncoderTemplates';
+import { copyZones } from './copyZones';
 import { extractEditableFields, sameValue, sameIdSet, isUnsetSecret } from './editorState';
 import { legacyErrors, legacyWarnings, splitPathCredentials, type OtherMonitors } from './legacyValidation';
 import { resolveManufacturer, resolveModel } from './relationLookups';
@@ -46,6 +47,8 @@ export interface MonitorEditorSeed {
   clonedFrom?: string;
   /** Monitor whose group membership a clone starts with (legacy copies `GroupIds`). */
   groupsFrom?: number;
+  /** Monitor whose zones a clone may copy (legacy "Also clone the zones"). */
+  zonesFrom?: number;
 }
 
 export interface UseMonitorEditorOptions {
@@ -70,7 +73,7 @@ export interface UseMonitorEditorOptions {
  *
  * Edit mode PATCHes only the keys that changed. Create mode (a `seed`
  * instead of a `monitor`) posts the whole draft over the seed, then
- * attaches the chosen groups.
+ * attaches the chosen groups, copies a clone's zones and adds the actions.
  *
  * Callers key the component on the monitor id (or `new`) so a different
  * monitor starts a fresh draft; a refetch of the same monitor leaves an
@@ -108,11 +111,13 @@ export function useMonitorEditor({
   const groupsValue = groupsDraft ?? groupsBaseline;
   const groupsDirty = groupsDraft != null && !sameIdSet(groupsDraft, groupsBaseline);
 
+  // Legacy ticks "Also clone the zones" to start with.
+  const [cloneZones, setCloneZones] = useState(true);
+
   // The Actions tab's rows load the first time the tab opens.
   const actionsTab = tabs.find((tab) => tab.panel === 'actions')?.id;
   const [actionsOpened, setActionsOpened] = useState(false);
   if (!actionsOpened && actionsTab && activeTab === actionsTab) setActionsOpened(true);
-  const actions = useMonitorActions(monitor?.id ?? null, actionsOpened);
 
   const templates = useEncoderTemplates();
   const fieldContext = useMemo<FieldContext>(
@@ -133,6 +138,14 @@ export function useMonitorEditor({
       rtspStreamNames: new Set(rows.map((m) => m.rtsp_stream_name).filter((n): n is string => !!n)),
     };
   }, [othersQ.data, monitor?.id]);
+  // The device list is the same whichever monitor it is asked of, so a new
+  // monitor, with no id of its own yet, asks through one that exists.
+  const actions = useMonitorActions(monitor?.id ?? null, {
+    load: actionsOpened,
+    targetsFrom: isNew ? seed?.zonesFrom ?? othersQ.data?.items[0]?.id ?? null : undefined,
+    targetsPending: isNew && othersQ.isLoading,
+  });
+
   // Field bounds win over legacy's form-wide checks when both flag a key.
   const validate = (d: Record<string, FieldValue>) => ({ ...legacyErrors(d, others, t), ...validateDraft(tabs, d, t) });
 
@@ -278,14 +291,33 @@ export function useMonitorEditor({
       }
       body.deleted = false;
       const created = await postMonitor(body as MonitorCreatePayload);
-      for (const id of groupsValue) await attachMonitorToGroup(id, created.id);
-      return created;
+      // The monitor exists now. What follows may fail without undoing it:
+      // throwing here would leave the form open, and a second Save would
+      // create a second monitor.
+      const failures: string[] = [];
+      const attempt = async (what: string, run: () => Promise<unknown>) => {
+        try { await run(); } catch (e) { failures.push(`${what}: ${apiErrorMessage(e)}`); }
+      };
+      for (const id of groupsValue) await attempt(t('Groups'), () => attachMonitorToGroup(id, created.id));
+      const zonesFrom = seed?.zonesFrom;
+      if (zonesFrom != null && cloneZones) {
+        await attempt(t('Zones'), async () => {
+          for (const f of await copyZones(zonesFrom, created.id)) failures.push(`${t('Zone "{{name}}"', { name: f.zone })}: ${f.message}`);
+        });
+      }
+      if (actions.changeCount > 0) await attempt(t('Actions'), () => actions.persist(created.id));
+      return { created, failures };
     },
-    onSuccess: (created) => {
+    onSuccess: ({ created, failures }) => {
       setSaveError(null);
       setFieldErrors({});
       invalidate();
-      toast.success(t('Monitor "{{name}}" created.', { name: created.name }));
+      if (failures.length > 0) {
+        // Stays until closed: the form it is about has gone.
+        toast.toast(`${t('Monitor "{{name}}" was created, but not everything was copied to it.', { name: created.name })} ${failures.join(' ')}`, 'error', 0);
+      } else {
+        toast.success(t('Monitor "{{name}}" created.', { name: created.name }));
+      }
       onClose();
       onCreated?.(created);
     },
@@ -395,14 +427,19 @@ export function useMonitorEditor({
 
   // Legacy builds the tab list from Type, DeviceClass and the Control
   // permission; a tab that disappears under the operator falls back to the first.
-  // A new monitor has no id to hang actions on, so its editor has no Actions tab.
-  const shownTabs = visibleTabs(tabs, draft, can).filter((tab) => !(isNew && tab.panel === 'actions'));
+  const shownTabs = visibleTabs(tabs, draft, can);
   const formTabs = shownTabs.filter((tab) => !tab.navigatesTo);
 
   return {
     isNew,
     monitorId: monitor?.id ?? null,
     clonedFrom: seed?.clonedFrom,
+    /** "Also clone the zones": whether a clone copies them, or null when this is not a clone. */
+    cloneZones: seed?.zonesFrom != null ? cloneZones : null,
+    setCloneZones,
+    /** Placeholder for a blank password box: the API never returns a stored password, so it is not cloned either. */
+    passwordHint: !isNew ? t('Unchanged — type to replace')
+      : seed?.clonedFrom ? t('Not copied. Type it if the camera needs one.') : '',
     tabs: shownTabs,
     activeTab,
     setActiveTab,

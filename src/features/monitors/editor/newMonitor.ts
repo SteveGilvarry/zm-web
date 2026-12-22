@@ -75,7 +75,7 @@ export function newMonitorSeed(
 }
 
 /**
- * Clone: every setting and the groups of `source`, under a free `Clone of …`
+ * Clone: every setting, the groups and (unless unticked) the zones of `source`, under a free `Clone of …`
  * name. Like legacy `monitor.php`, the RTSP stream name starts empty: it is
  * how clients reach a monitor, so the copy must not claim the source's. It
  * also gets a new random web colour (`random_colour()` on `dupId`), so the
@@ -90,5 +90,6 @@ export function cloneSeed(source: Monitor, existing: Named[], options: { rand?: 
     }),
     clonedFrom: source.name,
     groupsFrom: source.id,
+    zonesFrom: source.id,
   };
 }

@@ -174,8 +174,14 @@ function ClassicMonitorEditorBody({
             )}
           >
             {canEdit && ed.clonedFrom && (
-              <div role="status" className="px-3 py-1.5 text-sm rounded-sm border border-[#bce8f1] bg-[#d9edf7] text-[#31708f]">
-                {t('Configuration cloned from Monitor: {{name}}', { name: ed.clonedFrom })}
+              <div className="px-3 py-1.5 text-sm rounded-sm border border-[#bce8f1] bg-[#d9edf7] text-[#31708f]">
+                <span role="status">{t('Configuration cloned from Monitor: {{name}}', { name: ed.clonedFrom })}</span>
+                {ed.cloneZones != null && (
+                  <label className="ms-2">
+                    <input type="checkbox" checked={ed.cloneZones} onChange={(e) => ed.setCloneZones(e.target.checked)} />
+                    {' '}{t('Also clone the zones')}
+                  </label>
+                )}
               </div>
             )}
           </ClassicHeader>
@@ -279,6 +285,7 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
         stored={stored}
         invalid={!!error}
         locked={isFieldLocked(f, can)}
+        passwordHint={ed.passwordHint}
         inputClass={classicInput}
         buttonClass={classicButtonClass('default', 'sm')}
         onChange={(v: FieldValue) => ed.updateField(f.key, v)}

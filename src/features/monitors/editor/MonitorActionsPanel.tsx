@@ -6,6 +6,7 @@ import type { MonitorActionTrigger, MonitorActionType } from '@/api/monitorActio
 import {
   ACTION_TRIGGERS, actionTriggerLabels, actionTypeLabels, typesFor, type ActionRow,
 } from './actionsDraft';
+import { ActionSchedule } from './ActionSchedule';
 import type { MonitorActionsState } from './useMonitorActions';
 
 /**
@@ -81,6 +82,11 @@ function Row({ row, index, actions, field }: { row: ActionRow; index: number; ac
           onChange={(e) => set({ trigger_on: e.target.value as MonitorActionTrigger })}>
           {ACTION_TRIGGERS.map((v) => <option key={v} value={v}>{triggerLabels[v]}</option>)}
         </select>
+        {row.trigger_on === 'Schedule' && (
+          <div className="mt-1 text-xs text-fg-muted">
+            <ActionSchedule row={row} name={name} inputClass={clsx(field, 'w-auto!')} onChange={set} />
+          </div>
+        )}
       </td>
       <td className="py-1.5 pe-2">
         <select className={field} value={row.target_monitor_id ?? ''} aria-label={name(t('Device'))}

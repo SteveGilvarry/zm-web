@@ -4,7 +4,7 @@
  * and the Current Level meter.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
@@ -12,6 +12,7 @@ import { renderWithProviders } from '@/test/render';
 import { useAuthStore } from '@/stores/auth';
 import { MONITOR_CREATE_DEFAULTS } from '@/api/monitors-crud';
 import { AUDIO_LEVEL_POLL_MS } from '@/features/monitors/editor/audioLevel';
+import { cloneSeed } from '@/features/monitors/editor/newMonitor';
 import type { Monitor } from '@/types';
 
 const page = <T,>(items: T[]) => ({ items, total: items.length, per_page: 500, current_page: 1, last_page: 1 });
@@ -227,7 +228,7 @@ describe('ClassicMonitorEditor — Actions tab', () => {
     renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
     await user.click(tab('Actions'));
     const table = await screen.findByTestId('monitor-actions');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Enabled', 'When', 'Device', 'Does', 'Sound']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Enabled', 'When', 'Schedule', 'Device', 'Does', 'Sound']);
     expect(screen.getByText('To remove an action, set its device to None and save.')).toBeInTheDocument();
 
     // Row 1 is stored; row 2 is the spare, whose type list is greyed out until it has a device.
@@ -247,7 +248,7 @@ describe('ClassicMonitorEditor — Actions tab', () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent).toEqual([
       ['PATCH', '11', { audio_file: 3 }],
-      ['POST', '', { target_monitor_id: 8, action_type: 'LightOn', trigger_on: 'EventStart', audio_file: null, label: '', enabled: true, sequence: 1 }],
+      ['POST', '', { target_monitor_id: 8, action_type: 'LightOn', trigger_on: 'EventStart', audio_file: null, label: '', enabled: true, sequence: 1, schedule: null }],
     ]);
   });
 
@@ -274,10 +275,63 @@ describe('ClassicMonitorEditor — Actions tab', () => {
     expect(screen.queryByTestId('monitor-actions')).toBeNull();
   });
 
-  it('a new monitor has no Actions tab and no level meter', async () => {
+  it('At a time shows "Every … at …", and Save sends the cron spec', async () => {
+    const user = userEvent.setup();
+    let body: unknown = null;
+    server.use(http.patch('/api/v3/monitors/2/actions/11', async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json(STORED_ACTION);
+    }));
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    await user.click(tab('Actions'));
+    const when = await screen.findByRole('combobox', { name: 'Action 1: When' });
+    expect(screen.queryByRole('combobox', { name: 'Action 1: Schedule day' })).toBeNull();
+    await user.selectOptions(when, 'At a time');
+    expect(screen.getByRole('combobox', { name: 'Action 1: Schedule day' })).toHaveDisplayValue('day');
+    expect(screen.getByLabelText('Action 1: Schedule time')).toHaveValue('08:00');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Action 1: Schedule day' }), 'weekday (Mon-Fri)');
+    fireEvent.change(screen.getByLabelText('Action 1: Schedule time'), { target: { value: '22:30' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body).toEqual({ trigger_on: 'Schedule', schedule: '30 22 * * 1-5' }));
+  });
+
+  it('a schedule the pickers cannot draw is shown read-only', async () => {
+    server.use(http.get('/api/v3/monitors/2/actions', () =>
+      HttpResponse.json([{ ...STORED_ACTION, trigger_on: 'Schedule', schedule: '*/5 * * * *' }])));
+    const user = userEvent.setup();
+    renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
+    await user.click(tab('Actions'));
+    const raw = await screen.findByRole('textbox', { name: 'Action 1: Schedule' });
+    expect(raw).toHaveValue('*/5 * * * *');
+    expect(raw).toHaveAttribute('readonly');
+  });
+
+  it('a clone starts with no actions; its own are posted to the new monitor', async () => {
+    const user = userEvent.setup();
+    const order: string[] = [];
+    let posted: unknown = null;
+    server.use(
+      http.post('/api/v3/monitors', () => { order.push('monitor'); return HttpResponse.json({ ...monitor, id: 30 }); }),
+      http.post('/api/v3/monitors/30/actions', async ({ request }) => {
+        order.push('action');
+        posted = await request.json();
+        return HttpResponse.json({ ...STORED_ACTION, id: 40 });
+      }),
+    );
+    renderWithProviders(
+      <ClassicMonitorEditor seed={cloneSeed(monitor, [])} onClose={() => {}} />,
+    );
+    await user.click(screen.getByRole('checkbox', { name: 'Also clone the zones' }));
+    await user.click(tab('Actions'));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Action 1: Device' }), '8');
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+    await waitFor(() => expect(posted).toMatchObject({ target_monitor_id: 8, action_type: 'LightOn', trigger_on: 'EventStart' }));
+    expect(order).toEqual(['monitor', 'action']);
+  });
+
+  it('a new monitor has no level meter', async () => {
     const user = userEvent.setup();
     renderWithProviders(<ClassicMonitorEditor seed={{ values: { ...MONITOR_CREATE_DEFAULTS } }} onClose={() => {}} />);
-    expect(within(screen.getByRole('navigation', { name: 'Monitor tabs' })).queryByRole('button', { name: 'Actions' })).toBeNull();
     await user.click(tab('Analysis'));
     expect(screen.queryByRole('meter')).toBeNull();
   });
