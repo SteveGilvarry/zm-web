@@ -35,6 +35,7 @@ export const FLOWS: Flow[] = [
   // Console and the monitors table. Classic `/monitors` renders the console.
   { id: 'monitors.restart', page: 'monitors.list', skins: BOTH, rows: ['console:T20'] },
   { id: 'monitors.clone', page: 'monitors.list', skins: BOTH, rows: ['console:T4', 'monitor:144'] },
+  { id: 'monitors.clone-zones', page: 'monitors.list', skins: BOTH, rows: ['monitor:207'] },
   { id: 'monitors.group-link-to-review', page: 'monitors.list', skins: BOTH, rows: ['console:C7'] },
   { id: 'monitors.open-watch', page: 'monitors.list', skins: BOTH, rows: ['console:C2', 'console:C5'] },
   { id: 'monitors.view-only', page: 'monitors.list', skins: BOTH, rows: ['console:T3', 'options:G1'] },
@@ -78,6 +79,7 @@ export const FLOWS: Flow[] = [
   { id: 'monitor-editor.save-field', page: 'monitors.watch', skins: BOTH, rows: ['watch:4', 'monitor:11'] },
   { id: 'monitor-editor.onvif-tags', page: 'monitors.watch', skins: BOTH, rows: ['monitor:203'] },
   { id: 'monitor-editor.events-link', page: 'monitors.watch', skins: ['classic'], rows: ['monitor:201'] },
+  { id: 'monitor-editor.scheduled-action', page: 'monitors.watch', skins: BOTH, rows: ['monitor:206'] },
   { id: 'monitor-editor.analysis-fields', page: 'monitors.watch', skins: ['classic'], rows: ['monitor:58'] },
 
   // Montage.

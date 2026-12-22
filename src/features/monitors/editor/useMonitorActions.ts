@@ -13,23 +13,28 @@ import {
  * are their own rows (`/monitors/{id}/actions`), not part of the monitor
  * PATCH, so the editor runs {@link persist} after the PATCH.
  *
- * `monitorId` null (a new monitor) loads nothing: there is nothing to
- * attach actions to until the monitor exists. `load` holds the two
- * requests back until the tab is first opened, since the box rate-limits
- * and most edits never touch actions.
+ * `monitorId` null (a new monitor) has no stored rows; its device list is
+ * asked of `targetsFrom`, any monitor that exists, since the route needs an
+ * id but answers the same for all. `targetsPending` says that id is still
+ * being looked up. `load` holds the requests back until the tab is first
+ * opened, since the box rate-limits and most edits never touch actions.
  */
-export function useMonitorActions(monitorId: number | null, load = true) {
+export function useMonitorActions(
+  monitorId: number | null,
+  { load = true, targetsFrom = monitorId, targetsPending = false }: {
+    load?: boolean; targetsFrom?: number | null; targetsPending?: boolean;
+  } = {},
+) {
   const qc = useQueryClient();
-  const enabled = monitorId != null && load;
   const actionsQ = useQuery({
     queryKey: ['monitor-actions', monitorId],
     queryFn: () => listMonitorActions(monitorId!),
-    enabled,
+    enabled: load && monitorId != null,
   });
   const targetsQ = useQuery({
-    queryKey: ['monitor-action-targets', monitorId],
-    queryFn: () => listMonitorActionTargets(monitorId!),
-    enabled,
+    queryKey: ['monitor-action-targets', targetsFrom],
+    queryFn: () => listMonitorActionTargets(targetsFrom!),
+    enabled: load && targetsFrom != null,
     staleTime: 60_000,
   });
   const targets = useMemo(() => targetsQ.data ?? [], [targetsQ.data]);
@@ -65,7 +70,7 @@ export function useMonitorActions(monitorId: number | null, load = true) {
   return {
     rows,
     targets,
-    loading: enabled && (actionsQ.isLoading || targetsQ.isLoading),
+    loading: load && (targetsPending || actionsQ.isLoading || targetsQ.isLoading),
     error: actionsQ.error ?? targetsQ.error,
     /** Rows a save would create, change or delete. */
     changeCount: planSize(plan),

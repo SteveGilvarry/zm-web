@@ -12,18 +12,21 @@ import { useManufacturerLookup, useModelLookup, type CreatableLookup } from '@/f
 import { Modal } from '@/components/common/Modal';
 import { usePerms } from '@/features/auth/usePerms';
 import { useClassicMonitorTabs } from '@/features/monitors/editor/classicFields';
-import { editLinkId, isFieldLocked, visibleFields, type FieldDef, type FieldValue } from '@/features/monitors/editor/fields';
+import { cautionFor, editLinkId, isFieldLocked, visibleFields, type FieldDef, type FieldValue } from '@/features/monitors/editor/fields';
+import { aspectOf, useAspectLock } from '@/features/monitors/editor/aspectLock';
 import { FieldInput } from '@/features/monitors/editor/FieldInput';
 import { storedOnly } from '@/features/monitors/editor/editorState';
 import { useMonitorEditor, type MonitorEditorSeed, type MonitorEditorState } from '@/features/monitors/editor/useMonitorEditor';
-import { PresetDialog } from '@/features/monitors/presets/PresetDialog';
-import { DiscoveryDialog } from '@/features/monitors/discovery/DiscoveryDialog';
 import type { Monitor } from '@/types';
 import { ClassicButton, ClassicIconButton } from '../Button';
 import { ClassicHeader, ClassicPage } from '../Page';
 import { ClassicChosen } from '../Chosen';
 import { classicButtonClass, classicIconSquareClass } from '../buttonClass';
 import { ClassicMonitorActions } from './ClassicMonitorActions';
+import { ClassicOptionHelp } from './ClassicOptionHelp';
+import { ClassicLinkedMonitors } from './ClassicLinkedMonitors';
+import { ClassicMonitorPreset } from './ClassicMonitorPreset';
+import { ClassicOnvifProbe } from './ClassicOnvifProbe';
 
 interface ClassicMonitorEditorProps {
   /** The monitor to edit; omit with `seed` for Add / Clone. */
@@ -40,6 +43,10 @@ interface ClassicMonitorEditorProps {
   initialTab?: string;
   onTabChange?: (tab: string) => void;
 }
+
+/** Legacy `ul.form > li`: a 290px label column, its text against the inputs. */
+const classicRow = 'flex flex-wrap items-start gap-x-2.5 py-1';
+const classicRowLabel = 'w-[290px] shrink-0 pt-0.5 text-end';
 
 /** Legacy Bootstrap-flat field recipe. */
 const classicInput = (invalid: boolean) =>
@@ -85,10 +92,16 @@ function ClassicMonitorEditorBody({
   const navigate = useNavigate();
   const { can } = usePerms();
   const tabs = useClassicMonitorTabs();
-  const ed = useMonitorEditor({ tabs, monitor, seed, onClose, onCreated, initialTab });
+  const ed = useMonitorEditor({ tabs, monitor, seed, onClose, onCreated, initialTab,
+    // Legacy validateForm: alert(errors.join("\n")). The fields keep their messages, which a screen reader finds.
+    onRefused: (messages) => window.alert(messages.join('\n')) });
   const canEdit = can('monitors', 'Edit');
   const showEvents = !!monitor && can('events', 'View');
-  const [dialog, setDialog] = useState<'preset' | 'onvif' | 'leave' | null>(null);
+  const [dialog, setDialog] = useState<'leave' | null>(null);
+  // Legacy opens these as pages of their own (`?view=monitorpreset&mid=`,
+  // `?view=onvifprobe&mid=`). Here they take the editor's place, so the
+  // unsaved draft they write into is still there when they close.
+  const [subPage, setSubPage] = useState<'preset' | 'onvif' | null>(null);
 
   const selectTab = (id: string) => {
     ed.setActiveTab(id);
@@ -108,6 +121,11 @@ function ClassicMonitorEditorBody({
   const title = monitor
     ? t('Monitor - {{id}} - {{name}}', { id: monitor.id, name: monitor.name })
     : t('Monitor - {{name}}', { name: String(ed.draft.name ?? '') });
+
+  if (subPage) {
+    const Page = subPage === 'preset' ? ClassicMonitorPreset : ClassicOnvifProbe;
+    return <Page onApply={ed.applyValues} onClose={() => setSubPage(null)} />;
+  }
 
   return (
     <ClassicPage>
@@ -150,10 +168,10 @@ function ClassicMonitorEditorBody({
             onRefresh={onRefresh}
             end={canEdit ? (
               <>
-                <ClassicIconButton aria-label={t('ONVIF')} onClick={() => setDialog('onvif')}>
+                <ClassicIconButton aria-label={t('ONVIF')} onClick={() => setSubPage('onvif')}>
                   <Rss size={16} aria-hidden />
                 </ClassicIconButton>
-                <ClassicIconButton aria-label={t('Presets')} onClick={() => setDialog('preset')}>
+                <ClassicIconButton aria-label={t('Presets')} onClick={() => setSubPage('preset')}>
                   <ListOrdered size={16} aria-hidden />
                 </ClassicIconButton>
               </>
@@ -174,8 +192,14 @@ function ClassicMonitorEditorBody({
             )}
           >
             {canEdit && ed.clonedFrom && (
-              <div role="status" className="px-3 py-1.5 text-sm rounded-sm border border-[#bce8f1] bg-[#d9edf7] text-[#31708f]">
-                {t('Configuration cloned from Monitor: {{name}}', { name: ed.clonedFrom })}
+              <div className="px-3 py-1.5 text-sm rounded-sm border border-[#bce8f1] bg-[#d9edf7] text-[#31708f]">
+                <span role="status">{t('Configuration cloned from Monitor: {{name}}', { name: ed.clonedFrom })}</span>
+                {ed.cloneZones != null && (
+                  <label className="ms-2">
+                    <input type="checkbox" checked={ed.cloneZones} onChange={(e) => ed.setCloneZones(e.target.checked)} />
+                    {' '}{t('Also clone the zones')}
+                  </label>
+                )}
               </div>
             )}
           </ClassicHeader>
@@ -199,7 +223,7 @@ function ClassicMonitorEditorBody({
               <p className="text-sm">{t('Monitor data is saved')}</p>
             </div>
           ) : (
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 pe-3 flex items-center justify-end gap-2">
               {/* Legacy: Save is disabled on a new monitor; only Save and close creates it. */}
               <ClassicButton tone="primary" disabled={!canEdit || ed.isNew || ed.busy} onClick={() => ed.save(false)}>
                 {t('Save')}
@@ -213,8 +237,6 @@ function ClassicMonitorEditorBody({
         </div>
       </div>
 
-      {dialog === 'preset' && <PresetDialog onApply={ed.applyValues} onClose={() => setDialog(null)} />}
-      <DiscoveryDialog open={dialog === 'onvif'} onApply={ed.applyValues} onClose={() => setDialog(null)} />
       <Modal isOpen={dialog === 'leave'} onClose={() => setDialog(null)} title={t('Action Confirmation')}>
         <p className="text-sm mb-3">{t('You are leaving the page.')}<br />{t('Want to save data?')}</p>
         <div className="flex justify-end gap-2">
@@ -234,7 +256,7 @@ function ClassicMonitorEditorBody({
 function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorState }) {
   const { t } = useTranslation();
   const { can } = usePerms();
-  const [helpOpen, setHelpOpen] = useState(false);
+  const aspectLock = useAspectLock();
 
   if (f.kind === 'group') {
     return <li className="pt-3 pb-1 mb-1 font-semibold border-b border-zinc-300">{f.label}</li>;
@@ -269,6 +291,16 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
         onNewName={(n) => ed.setNewName('model_id', n)}
       />
     );
+  } else if (f.kind === 'linked-monitors') {
+    control = (
+      <ClassicLinkedMonitors
+        selfId={ed.monitorId}
+        label={f.label}
+        value={value}
+        onChange={(v) => ed.updateField(f.key, v)}
+        inputClass={classicInput(!!error)}
+      />
+    );
   } else {
     control = (
       <FieldInput
@@ -279,34 +311,31 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
         stored={stored}
         invalid={!!error}
         locked={isFieldLocked(f, can)}
+        passwordHint={ed.passwordHint}
         inputClass={classicInput}
         buttonClass={classicButtonClass('default', 'sm')}
         onChange={(v: FieldValue) => ed.updateField(f.key, v)}
         onUpdate={ed.updateField}
+        aspectLock={aspectLock}
       />
     );
   }
 
   const companion = f.companion;
   const diagnostic = f.diagnostic?.(ed.draft);
+  const caution = cautionFor(f, ed.draft);
   const linksAllowed = !f.linksRequire || can(f.linksRequire.feature, f.linksRequire.level);
   const editId = editLinkId(value);
   const linkButton = 'px-2 py-0.5 text-sm rounded-sm border border-zinc-400 bg-zinc-100 hover:bg-zinc-200';
+  const helpLink = f.helpLink && f.help
+    ? <ClassicOptionHelp optionKey={f.helpLink} field={f.label} help={f.help} />
+    : null;
   return (
-    <li className="flex flex-wrap items-start gap-x-3 py-1">
-      <span className="w-64 shrink-0 pt-0.5 font-semibold">
+    <>
+    <li className={classicRow}>
+      <span className={classicRowLabel}>
         {f.label}
-        {f.helpLink && f.help && (
-          <button
-            type="button"
-            onClick={() => setHelpOpen((o) => !o)}
-            aria-expanded={helpOpen}
-            aria-label={t('Help for {{field}}', { field: f.label })}
-            className="ms-1 font-normal text-[#337ab7] hover:underline"
-          >
-            (?)
-          </button>
-        )}
+        {!f.helpInNote && helpLink}
       </span>
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2 [&_textarea]:w-[32em] [&_textarea]:max-w-full">
@@ -328,10 +357,8 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
               {companion.label}
             </label>
           )}
-          {f.note && <small className="text-zinc-500">{f.note}</small>}
-          {f.cautionWhenSet && value != null && String(value) !== '' && !['Local', 'File'].includes(String(ed.draft.type)) && (
-            <span className="text-[#d9534f]">{f.cautionWhenSet}</span>
-          )}
+          {f.note && <small className="text-zinc-500">{f.note}{f.helpInNote && helpLink}</small>}
+          {caution && <span className="text-[#d9534f]">{caution}</span>}
           {f.editLink && linksAllowed && (editId == null ? (
             // Legacy #ControlEdit is disabled while Control Type is None.
             <button type="button" disabled className={clsx(linkButton, 'opacity-50 cursor-not-allowed')}>
@@ -353,9 +380,23 @@ function ClassicFieldRow({ field: f, ed }: { field: FieldDef; ed: MonitorEditorS
         )}
         {diagnostic && <p className="mt-1 text-[#8a6d3b]">{diagnostic}</p>}
         {error && <p role="alert" className="mt-1 text-[#a94442]">{error}</p>}
-        {f.help && (!f.helpLink || helpOpen) && <p className="mt-1 text-zinc-600">{f.help}</p>}
+        {f.help && !f.helpLink && <p className="mt-1 text-zinc-600">{f.help}</p>}
       </div>
     </li>
+    {/* Legacy gives the lock a row of its own under Capture Resolution (monitor.php:1066). */}
+    {f.kind === 'resolution' && (
+      <li className={classicRow}>
+        <span className={classicRowLabel}>{t('Preserve Aspect Ratio')}</span>
+        <input
+          type="checkbox"
+          aria-label={t('Preserve Aspect Ratio')}
+          checked={aspectLock.ratio != null}
+          onChange={(e) => aspectLock.setRatio(e.target.checked ? aspectOf(ed.draft.width, ed.draft.height) : null)}
+          className="h-4 w-4 accent-accent"
+        />
+      </li>
+    )}
+    </>
   );
 }
 

@@ -7,11 +7,12 @@ import {
   MonitorPlay, RefreshCw, PencilRuler, ExternalLink, ListOrdered, Rss, Plus,
 } from 'lucide-react';
 import { buttonClasses } from '@/components/common/styles';
+import { Checkbox } from '@/components/common/Checkbox';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { usePerms } from '@/features/auth/usePerms';
 import type { Monitor } from '@/types';
 import {
-  useMonitorTabs, visibleFields, isFieldLocked, editLinkId,
+  useMonitorTabs, visibleFields, isFieldLocked, editLinkId, cautionFor,
   type FieldDef, type TabDef, type FieldValue, type FieldErrors, type FieldContext,
 } from './fields';
 import { MonitorActionsPanel } from './MonitorActionsPanel';
@@ -167,6 +168,16 @@ function MonitorEditorBody({ monitor, seed, onCreated, onClose, onDeleted, initi
         </nav>
       </div>
 
+      {ed.cloneZones != null && (
+        <div className="px-5 py-2 border-b border-border-subtle bg-surface">
+          <Checkbox
+            label={t('Also clone the zones')}
+            checked={ed.cloneZones}
+            onChange={(e) => ed.setCloneZones(e.target.checked)}
+          />
+        </div>
+      )}
+
       {/* Body — two-pane: rail + form */}
       <div className="flex-1 flex min-h-0">
         {/* Left rail — tabs */}
@@ -235,6 +246,7 @@ function MonitorEditorBody({ monitor, seed, onCreated, onClose, onDeleted, initi
             baseline={ed.baseline}
             errors={ed.fieldErrors}
             ctx={ed.fieldContext}
+            passwordHint={ed.passwordHint}
             actions={ed.actions}
             onUpdate={ed.updateField}
             tools={activeTabDef.id === 'source' ? sourceTools : undefined}
@@ -341,13 +353,14 @@ interface FormPaneProps {
   baseline: Record<string, FieldValue>;
   errors: FieldErrors;
   ctx: FieldContext;
+  passwordHint: string;
   actions: MonitorActionsState;
   onUpdate: (key: string, value: FieldValue) => void;
   /** Tab-level actions shown beside the heading (Source: Presets, ONVIF probe). */
   tools?: ReactNode;
 }
 
-function FormPane({ tab, monitorId, draft, baseline, errors, ctx, actions, onUpdate, tools }: FormPaneProps) {
+function FormPane({ tab, monitorId, draft, baseline, errors, ctx, passwordHint, actions, onUpdate, tools }: FormPaneProps) {
   const fields = visibleFields(tab, draft, baseline, ctx);
   return (
     <div className="max-w-4xl mx-auto px-6 py-5">
@@ -384,6 +397,7 @@ function FormPane({ tab, monitorId, draft, baseline, errors, ctx, actions, onUpd
               stored={baseline[f.key]}
               isDirty={!isUnsetSecret(f.key, draft[f.key]) && !sameValue(draft[f.key], baseline[f.key])}
               error={errors[f.key]}
+              passwordHint={passwordHint}
               onChange={(v) => onUpdate(f.key, v)}
               onUpdate={onUpdate}
             />
@@ -404,16 +418,18 @@ interface FieldRowProps {
   stored: FieldValue;
   isDirty: boolean;
   error?: string;
+  passwordHint: string;
   onChange: (v: FieldValue) => void;
   onUpdate: (key: string, value: FieldValue) => void;
 }
 
-function FieldRow({ field, monitorId, draft, value, stored, isDirty, error, onChange, onUpdate }: FieldRowProps) {
+function FieldRow({ field, monitorId, draft, value, stored, isDirty, error, passwordHint, onChange, onUpdate }: FieldRowProps) {
   const { t } = useTranslation();
   const { can } = usePerms();
   const locked = isFieldLocked(field, can);
   const span = field.span === 2 ? 'col-span-2' : 'col-span-2 md:col-span-1';
   const diagnostic = field.diagnostic?.(draft);
+  const caution = cautionFor(field, draft);
   const editId = editLinkId(value);
 
   return (
@@ -466,10 +482,12 @@ function FieldRow({ field, monitorId, draft, value, stored, isDirty, error, onCh
         stored={stored}
         invalid={!!error}
         locked={locked}
+        passwordHint={passwordHint}
         onChange={onChange}
         onUpdate={onUpdate}
       />
 
+      {caution && <p className="text-xs text-danger mt-1">{caution}</p>}
       {diagnostic && <p className="text-xs text-warn mt-1 leading-relaxed">{diagnostic}</p>}
       {storedOnly(field, stored) && field.storedOnlyWarning && (
         <p className="text-xs text-warn mt-1 leading-relaxed">{field.storedOnlyWarning}</p>

@@ -10,8 +10,6 @@
  *
  *  - Probe (no endpoint)
  *  - Id on a new monitor (`CreateMonitorRequest` has no `id`)
- *  - the Actions tab on a new monitor (actions are rows on a monitor that
- *    must exist first; legacy saves them in the same POST)
  *
  * Analysis Image Opacity and the Object Detection columns are in the
  * request but in no legacy form and read by no 1.39.41 daemon, so neither
@@ -26,10 +24,7 @@ import {
   streamsThroughServer, encoderHasTemplates, monitorExists, encoderParamsDiagnostic,
   type FieldDef, type FieldValue, type FieldVisibility, type TabDef, type Translate,
 } from './fields';
-
-/** `fourcc('G','R','E','Y')` — the V4L2 palette ids `monitor.php` builds. */
-const fourcc = (code: string) =>
-  code.charCodeAt(0) | (code.charCodeAt(1) << 8) | (code.charCodeAt(2) << 16) | (code.charCodeAt(3) << 24);
+import { V4L2_CHANNEL_OPTIONS, V4L2_FORMAT_OPTIONS, v4l2PaletteOptions } from './v4l2';
 
 /** Encoder names `monitor.php` offers, in its order. */
 const ENCODERS = [
@@ -71,23 +66,6 @@ export function buildClassicTabs(t: Translate): TabDef[] {
   const STREAMING: FieldVisibility = { types: ['Ffmpeg'] };
   const SECONDS = t('seconds');
   const FRAMES = t('frames');
-
-  const V4L2_FORMATS: Array<[number, string]> = [
-    [0x000000ff, 'PAL'], [0x0000b000, 'NTSC'], [0x00000001, 'PAL B'], [0x00000002, 'PAL B1'], [0x00000004, 'PAL G'],
-    [0x00000008, 'PAL H'], [0x00000010, 'PAL I'], [0x00000020, 'PAL D'], [0x00000040, 'PAL D1'], [0x00000080, 'PAL K'],
-    [0x00000100, 'PAL M'], [0x00000200, 'PAL N'], [0x00000400, 'PAL Nc'], [0x00000800, 'PAL 60'], [0x00001000, 'NTSC M'],
-    [0x00002000, 'NTSC M JP'], [0x00004000, 'NTSC 443'], [0x00008000, 'NTSC M KR'], [0x00010000, 'SECAM B'],
-    [0x00020000, 'SECAM D'], [0x00040000, 'SECAM G'], [0x00080000, 'SECAM H'], [0x00100000, 'SECAM K'],
-    [0x00200000, 'SECAM K1'], [0x00400000, 'SECAM L'], [0x00800000, 'SECAM LC'], [0x01000000, 'ATSC 8 VSB'],
-    [0x02000000, 'ATSC 16 VSB'],
-  ];
-  const V4L2_PALETTES: Array<[number, string]> = [
-    [0, t('Auto')], [fourcc('GREY'), t('Grey')], [fourcc('BGR4'), 'BGR32'], [fourcc('RGB4'), 'RGB32'],
-    [fourcc('BGR3'), 'BGR24'], [fourcc('RGB3'), 'RGB24'], [fourcc('YUYV'), '*YUYV'], [fourcc('JPEG'), '*JPEG'],
-    [fourcc('MJPG'), '*MJPEG'], [fourcc('RGB1'), 'RGB332'], [fourcc('R444'), '*RGB444'], [fourcc('RGBO'), '*RGB555'],
-    [fourcc('RGBP'), '*RGB565'], [fourcc('UYVY'), '*UYVY'], [fourcc('422P'), '*YUV422P'], [fourcc('411P'), '*YUV411P'],
-    [fourcc('Y444'), '*YUV444'], [fourcc('NV12'), 'NV12'], [fourcc('YUV9'), '*YUV410'], [fourcc('YU12'), '*YUV420'],
-  ];
 
   const DEINTERLACE = [
     { value: 0x00000000, label: t('Disabled') },
@@ -156,7 +134,7 @@ export function buildClassicTabs(t: Translate): TabDef[] {
       id: 'source',
       label: t('Source'),
       fields: [
-        { kind: 'select', key: 'capturing', label: t('Capturing'), helpLink: true,
+        { kind: 'select', key: 'capturing', label: t('Capturing'), helpLink: 'OPTIONS_CAPTURING',
           help: t('None: no capture process. On Demand: the process waits for a viewer (live view, thumbnail or RTSP server client) before connecting to the camera. Always: it connects at once and stays connected.'),
           options: [
             { value: 'None', label: t('None') }, { value: 'Ondemand', label: t('On Demand') },
@@ -167,11 +145,11 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'text', key: 'device', label: t('Device Path'), show: { types: ['Local'] },
           pattern: /^(|\/dev\/[\w/.-]+)$/, patternHelp: t('Device must be set to a valid value') + ' (e.g. /dev/video0)' },
         { kind: 'select', key: 'channel', label: t('Device Channel'), show: { types: ['Local'] },
-          options: Array.from({ length: 32 }, (_, i) => ({ value: i, label: String(i) })) },
+          options: V4L2_CHANNEL_OPTIONS },
         { kind: 'select', key: 'format', label: t('Device Format'), show: { types: ['Local'] },
-          options: V4L2_FORMATS.map(([value, label]) => ({ value, label })) },
+          options: V4L2_FORMAT_OPTIONS },
         { kind: 'select', key: 'palette', label: t('Capture Palette'), show: { types: ['Local'] },
-          options: V4L2_PALETTES.map(([value, label]) => ({ value, label })) },
+          options: v4l2PaletteOptions(t) },
         { kind: 'radio', key: 'v4l_multi_buffer', label: t('Multi Buffering'), show: { types: ['Local'] },
           options: [{ value: 1, label: t('Yes') }, { value: 0, label: t('No') }], nullOption: t('Use Config Value') },
         { kind: 'number', key: 'v4l_captures_per_frame', label: t('Captures Per Frame'), show: { types: ['Local'] },
@@ -188,7 +166,7 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'text', key: 'user', label: t('Username'), show: { types: ['Remote'] } },
         { kind: 'password', key: 'pass', label: t('Password'), show: { types: ['Remote'] } },
         { kind: 'select', key: 'protocol', label: t('Protocol'), show: { types: ['Remote'] },
-          options: [{ value: 'http', label: 'HTTP' }],
+          options: [{ value: 'http', label: 'HTTP' }], unsetAs: 'http',
           storedOnlyOptions: [{ value: 'rtsp', label: 'RTSP (' + t('removed') + ')' }],
           storedOnlyWarning: t('ZoneMinder’s own RTSP support has been removed in favour of Ffmpeg. This monitor will not capture until you change it to Type Ffmpeg, putting the full rtsp:// URL in Source Path. The capture log names the exact URL to use.') },
         { kind: 'select', key: 'method', label: t('Method'), show: { types: ['Remote'], protocols: ['http', ''] },
@@ -219,18 +197,18 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'text', key: 'path', label: t('Source Path'), show: STREAMING },
         { kind: 'text', key: 'user', label: t('Username'), show: STREAMING },
         { kind: 'password', key: 'pass', label: t('Password'), show: STREAMING },
-        { kind: 'select', key: 'method', label: t('Method'), show: STREAMING, helpLink: true,
+        { kind: 'select', key: 'method', label: t('Method'), show: STREAMING, helpLink: 'OPTIONS_RTSPTrans',
           help: t('The RTSP transport FFmpeg uses. TCP interleaves within the RTSP control channel. Higher resolution cameras can smear over UDP; if so, try TCP. HTTP tunnelling passes proxies.'),
           options: [
             { value: 'rtpRtsp', label: 'TCP' }, { value: 'rtpUni', label: 'UDP' },
             { value: 'rtpMulti', label: 'UDP Multicast' }, { value: 'rtpRtspHttp', label: 'HTTP Tunnel' },
           ] },
-        { kind: 'textarea', key: 'options', label: t('Options'), show: STREAMING, helpLink: true,
+        { kind: 'textarea', key: 'options', label: t('Options'), show: STREAMING, helpLink: 'OPTIONS_FFMPEG',
           // monitor.php: one row per comma- or newline-separated entry, at least two.
           rows: (v) => Math.max(2, String(v ?? '').split(/[,\r\n]+/).length),
           help: t('Passed on to FFmpeg, separated by commas, e.g. allowed_media_types=video or reorder_queue_size=nnn.') },
 
-        { kind: 'select', key: 'decoding', label: t('Decoding'), helpLink: true,
+        { kind: 'select', key: 'decoding', label: t('Decoding'), helpLink: 'FUNCTION_DECODING',
           help: t('Always decodes every frame. On Demand decodes only while someone is watching. KeyFrames Only decodes keyframes, so the viewing frame rate is low. Not decoding saves a lot of CPU when there is no motion detection and recording is passthrough without JPEGs.'),
           options: [
             { value: 'None', label: t('None') }, { value: 'Ondemand', label: t('On Demand') },
@@ -241,9 +219,9 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'text', key: 'second_path', label: t('Source Second Path'), show: STREAMING },
         { kind: 'select', key: 'decoder', label: t('Decoder'), show: STREAMING,
           options: [{ value: 'auto', label: t('Auto') }, ...DECODERS.map(([value, label]) => ({ value, label }))] },
-        { kind: 'text', key: 'decoder_hw_accel_name', label: t('Decoder HW Accel Name'), show: STREAMING, helpLink: true,
+        { kind: 'text', key: 'decoder_hw_accel_name', label: t('Decoder HW Accel Name'), show: STREAMING, helpLink: 'OPTIONS_DECODERHWACCELNAME',
           help: t('The ffmpeg -hwaccel option: vaapi for Intel graphics, cuda for NVIDIA. Run ffmpeg -hwaccels to see what is supported.') },
-        { kind: 'text', key: 'decoder_hw_accel_device', label: t('Decoder HW Accel Device'), show: STREAMING, helpLink: true,
+        { kind: 'text', key: 'decoder_hw_accel_device', label: t('Decoder HW Accel Device'), show: STREAMING, helpLink: 'OPTIONS_DECODERHWACCELDEVICE',
           help: t('The ffmpeg -hwaccel_device option. Only needed with several GPUs; Intel VAAPI is typically /dev/dri/renderD128.') },
 
         { kind: 'select', key: 'colours', label: t('Target colorspace'), show: { notTypes: ['WebSite'] },
@@ -263,10 +241,10 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'select', key: 'deinterlacing', label: t('Deinterlacing'), show: { types: ['Local'] }, options: DEINTERLACE_V4L2 },
         { kind: 'select', key: 'deinterlacing', label: t('Deinterlacing'), show: { notTypes: ['Local', 'WebSite'] },
           options: DEINTERLACE },
-        { kind: 'number', key: 'max_fps', label: t('Maximum FPS'), min: 0, helpLink: true,
+        { kind: 'number', key: 'max_fps', label: t('Maximum FPS'), min: 0, helpLink: 'OPTIONS_MAXFPS',
           help: t('For streaming IP cameras, set the frame rate in the camera instead. Limiting it here delays live video, skips frames irregularly and misses events.'),
           cautionWhenSet: CAUTION },
-        { kind: 'number', key: 'alarm_max_fps', label: t('Alarm Maximum FPS'), min: 0, helpLink: true,
+        { kind: 'number', key: 'alarm_max_fps', label: t('Alarm Maximum FPS'), min: 0, helpLink: 'OPTIONS_ALARMMAXFPS',
           help: t('Overrides Maximum FPS while in alarm, with the same limitations. Blank means no limit.'),
           cautionWhenSet: CAUTION },
       ],
@@ -277,7 +255,8 @@ export function buildClassicTabs(t: Translate): TabDef[] {
       visibleIf: notWebSite,
       fields: [
         { kind: 'group', key: '_motion', label: t('Motion detection') },
-        { kind: 'select', key: 'analysing', label: t('Motion Detection'),
+        { kind: 'select', key: 'analysing', label: t('Motion Detection'), helpLink: 'FUNCTION_ANALYSIS_ENABLED',
+          help: t('When to perform motion detection on the captured video. This is the state when the process starts; external triggers, zmu or this interface can turn it on and off after that. When it is off, no motion detection or linked monitor checking happens and no events are created.'),
           options: [{ value: 'None', label: t('None') }, { value: 'Always', label: t('Always') }] },
         { kind: 'select', key: 'analysis_source', label: t('Analysis Source'), visibleIf: hasSecondPath,
           options: [{ value: 'Primary', label: t('Primary') }, { value: 'Secondary', label: t('Secondary') }] },
@@ -304,7 +283,7 @@ export function buildClassicTabs(t: Translate): TabDef[] {
           show: { types: ['Ffmpeg'] }, visibleIf: audioDetectionOn,
           help: t('Score contributed to a frame while the audio level is over the threshold.') },
         { kind: 'group', key: '_other', label: t('Other') },
-        { kind: 'linked-monitors', key: 'linked_monitors', label: t('Linked Monitors'), helpLink: true,
+        { kind: 'linked-monitors', key: 'linked_monitors', label: t('Linked Monitors'), helpLink: 'OPTIONS_LINKED_MONITORS',
           help: t('Other monitors that act as triggers for this one: while one of them detects motion, this monitor records too. Avoid circular links, which make alarms that never end.') },
         { kind: 'radio', key: 'use_amcrest_api', label: t('Use Amcrest API'), options: ENABLED_DISABLED },
       ],
@@ -324,7 +303,7 @@ export function buildClassicTabs(t: Translate): TabDef[] {
             { value: 'Primary', label: t('Primary') }, { value: 'Secondary', label: t('Secondary') },
             { value: 'Both', label: t('Both') },
           ] },
-        { kind: 'storage-select', key: 'storage_id', label: t('Storage Area'), zeroOption: t('Unspecified') },
+        { kind: 'storage-select', key: 'storage_id', label: t('Storage Area'), zeroOption: t('Unspecified'), namesOnly: true },
         { kind: 'select', key: 'save_jpe_gs', label: t('Save JPEGs'),
           options: [
             { value: 0, label: t('Disabled') }, { value: 1, label: t('Frames only') },
@@ -349,23 +328,28 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         // Legacy leaves this row to the template list, not to Video Writer: it shows whenever the encoder has templates.
         { kind: 'encoder-template', key: '_encoder_template', label: t('Encoder Template'), virtual: true,
           visibleIf: encoderHasTemplates },
-        { kind: 'textarea', key: 'encoder_parameters', label: t('Optional Encoder Parameters'), helpLink: true,
+        { kind: 'textarea', key: 'encoder_parameters', label: t('Optional Encoder Parameters'), helpLink: 'OPTIONS_ENCODER_PARAMETERS',
           rows: (v) => Math.max(1, String(v ?? '').split('\n').length),
           help: t('Passed to the encoder as name=value, separated by commas or newlines. For quality use crf: 1 is best, 51 worst, 23 the default.'),
           diagnostic: encoderParamsDiagnostic(t) },
-        { kind: 'text', key: 'encoder_hw_accel_name', label: t('Encoder HW Accel Name'), helpLink: true,
+        { kind: 'text', key: 'encoder_hw_accel_name', label: t('Encoder HW Accel Name'), helpLink: 'OPTIONS_ENCODERHWACCELNAME',
           help: t('The ffmpeg -hwaccel option: vaapi for Intel graphics, cuda for NVIDIA. Run ffmpeg -hwaccels to see what is supported.') },
-        { kind: 'text', key: 'encoder_hw_accel_device', label: t('Encoder HW Accel Device'), helpLink: true,
+        { kind: 'text', key: 'encoder_hw_accel_device', label: t('Encoder HW Accel Device'), helpLink: 'OPTIONS_ENCODERHWACCELDEVICE',
           help: t('The ffmpeg -hwaccel_device option. Only needed with several GPUs; Intel VAAPI is typically /dev/dri/renderD128.') },
-        { kind: 'select', key: 'output_container', label: t('Output Container'),
+        { kind: 'select', key: 'output_container', label: t('Output Container'), unsetAs: 'auto',
           options: [
             { value: 'auto', label: t('Auto') }, { value: 'mp4', label: 'mp4' },
             { value: 'mkv', label: 'mkv' }, { value: 'webm', label: 'webm' },
           ] },
         // monitor.js hides this while Video Writer is Encode.
-        { kind: 'checkbox', key: 'wall_clock_timestamps', label: t('Use Wallclock Timestamps'),
+        { kind: 'checkbox', key: 'wall_clock_timestamps', label: t('Use Wallclock Timestamps'), helpLink: 'OPTIONS_WALL_CLOCK_TIMESTAMPS',
+          help: t('Passthrough recording only; Encode always uses server time. Off (recommended for most cameras) keeps the timestamps the camera puts in its stream, which plays back smoothly. On stamps each frame with the server clock as its packet arrives. Turn it on when the camera sends broken, jumping or duplicate timestamps, which show in the log as "non increasing dts".'),
           visibleIf: (d) => !encodes(d) },
-        { kind: 'checkbox', key: 'record_audio', label: t('Record Audio'), show: { types: ['Ffmpeg'] } },
+        // en_gb's RecordAudio is the whole sentence.
+        { kind: 'checkbox', key: 'record_audio', label: t('Whether to store the audio stream when saving an event.'),
+          show: { types: ['Ffmpeg'] } },
+        { kind: 'notice', key: '_record_audio', label: t('Whether to store the audio stream when saving an event.'),
+          virtual: true, show: { notTypes: ['Ffmpeg'] }, note: t('Audio recording only available with FFMPEG') },
         { kind: 'text', key: 'event_start_command', label: t('Event Start Command'), requires: SYSTEM_EDIT },
         { kind: 'text', key: 'event_end_command', label: t('Event End Command'), requires: SYSTEM_EDIT },
       ],
@@ -377,16 +361,16 @@ export function buildClassicTabs(t: Translate): TabDef[] {
       fields: [
         // monitor.php:1432 renders the select only when audioMotion is installed, which
         // this interface never ships: the row is the notice alone, and the stored value stays.
-        { kind: 'notice', key: 'what_display', label: t('Show'), helpLink: true, virtual: true,
+        { kind: 'notice', key: 'what_display', label: t('Show'), helpLink: 'OPTIONS_WHATTODISPLAY', virtual: true,
           help: t('Show a video stream, an audio visualization, or both on the Watch, Montage and Event pages. The visualization is drawn by the audioMotion-analyzer library, which ZoneMinder does not ship.'),
           note: t('Requires installation of the file "skins/classic/assets/audioMotion-analyzer/src/audioMotion-analyzer.js"') },
-        { kind: 'checkbox', key: 'rtsp_server', label: t('RTSPServer'), helpLink: true,
+        { kind: 'checkbox', key: 'rtsp_server', label: t('RTSP Server'), helpLink: 'OPTIONS_RTSPSERVER',
           help: t('Re-stream this monitor from ZoneMinder’s own RTSP server, so clients do not each pull from the camera. Ports start at Options > Network > MIN_RTSP_PORT.') },
-        { kind: 'text', key: 'rtsp_stream_name', label: t('RTSP Stream Name'), helpLink: true,
+        { kind: 'text', key: 'rtsp_stream_name', label: t('RTSP Stream Name'), helpLink: 'OPTIONS_RTSPSTREAMNAME',
           help: t('The endpoint the RTSP server publishes this monitor at: monitor 6 with MIN_RTSP_PORT 20000 and the name my_camera is rtsp://ZM_HOST:20006/my_camera.') },
         { kind: 'checkbox', key: 'go2rtc_enabled', label: t('Go2RTC Live Stream') },
         { kind: 'checkbox', key: 'go2rtc_disable_back_channel', label: t('Disable Go2RTC audio backchannel'),
-          visibleIf: (d) => Number(d.go2rtc_enabled) === 1, helpLink: true,
+          visibleIf: (d) => Number(d.go2rtc_enabled) === 1, helpLink: 'FUNCTION_GO2RTC_DISABLE_BACKCHANNEL_FULL',
           // monitor.js manageGo2RTCDisableBackChannel: only a camera has a back channel.
           disabledIf: (d) => d.device_class !== 'Camera',
           help: t('Enabled by default to prevent compatibility issues with some cameras, particularly Dahua models. When live viewing through go2rtc is active, these issues may cause ONVIF events (such as motion or sound detection) to stop working and prevent ZoneMinder from recording events. Disable this option if your camera requires RTSP backchannel functionality, or if you need two-way audio (talkback) through go2rtc. If your camera works correctly with ONVIF events and recording while live viewing is active, you can also disable this option to retain the default backchannel behavior.'),
@@ -440,12 +424,12 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'text', key: 'onvif_username', label: t('Username') },
         { kind: 'password', key: 'onvif_password', label: t('Password') },
         { kind: 'text', key: 'onvif_options', label: t('ONVIF Options') },
-        { kind: 'text', key: 'onvif_alarm_text', label: t('ONVIF Alarm Text'), helpLink: true,
+        { kind: 'text', key: 'onvif_alarm_text', label: t('ONVIF Alarm Text'), helpLink: 'OPTIONS_ONVIF_Alarm_Text',
           help: t('Only ONVIF events whose text contains this string raise an alarm. Blank = any event.') },
-        { kind: 'checkbox', key: 'soap_wsa_compl', label: t('SOAP WSA Compliance'), helpLink: true,
+        { kind: 'checkbox', key: 'soap_wsa_compl', label: t('SOAP WSA Compliance'), helpLink: 'OPTIONS_SOAP_wsa',
           help: t('Some cameras need WS-Addressing headers on every SOAP call.') },
         { kind: 'radio', key: 'onvif_event_listener', label: t('ONVIF Event Listener'), options: ENABLED_DISABLED },
-        { kind: 'checkbox', key: 'onvif_event_tags', label: t('Tag Events From ONVIF'), helpLink: true,
+        { kind: 'checkbox', key: 'onvif_event_tags', label: t('Tag Events From ONVIF'), helpLink: 'OPTIONS_ONVIF_Event_Tags',
           help: t('Tag events raised by the ONVIF event listener with what the camera detected. Object detections from the camera become the same tags object detection uses: person, vehicle, animal, package, face, and doorbell for a doorbell press. What a camera calls each object is set in Options, AI Classes, as the class Aliases (PeopleDetect and Human are aliases of person). Add the words your camera uses there. Saving a class restarts the monitors that tag events. An alarm that names no object, such as plain motion or tampering, is tagged with the name of its topic, for example MotionAlarm. With this on, the event note just says ONVIF, as the tags say what was detected.') },
       ],
     },
@@ -471,9 +455,9 @@ export function buildClassicTabs(t: Translate): TabDef[] {
       visibleIf: notWebSite,
       fields: [
         { kind: 'number', key: 'image_buffer_count', label: t('Image Buffer Size (frames)'), min: 1, integer: true,
-          helpLink: true, help: t('Raw images kept in /dev/shm for live viewing. 3-5 is the usual range.') },
+          helpLink: 'ImageBufferCount', help: t('Raw images kept in /dev/shm for live viewing. 3-5 is the usual range.') },
         { kind: 'number', key: 'max_image_buffer_count', label: t('Maximum Image Buffer Size (frames)'), min: 0, integer: true,
-          helpLink: true, help: t('The most video packets held in the packet queue. A limit saves RAM, but events lose frames when the camera’s keyframe interval is longer than it. 0 = no limit.') },
+          helpLink: 'MaxImageBufferCount', help: t('The most video packets held in the packet queue. A limit saves RAM, but events lose frames when the camera’s keyframe interval is longer than it. 0 = no limit.') },
         { kind: 'number', key: 'warmup_count', label: t('Warmup Frames'), min: 0, integer: true },
         { kind: 'number', key: 'pre_event_count', label: t('Pre Event Image Count'), min: 0, integer: true },
         { kind: 'number', key: 'post_event_count', label: t('Post Event Image Count'), min: 0, integer: true },
@@ -488,7 +472,7 @@ export function buildClassicTabs(t: Translate): TabDef[] {
       visibleIf: (d, can) => notWebSite(d) && can('control', 'View'),
       fields: [
         { kind: 'checkbox', key: 'controllable', label: t('Controllable') },
-        { kind: 'control-select', key: 'control_id', label: t('Control Type'),
+        { kind: 'control-select', key: 'control_id', label: t('Control Type'), namesOnly: true,
           link: { to: '/settings/ptz-controls', label: t('List') },
           editLink: { to: '/settings/ptz-controls', label: t('Edit') },
           linksRequire: { feature: 'control', level: 'Edit' } },
@@ -498,7 +482,7 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'number', key: 'auto_stop_timeout', label: t('Auto Stop Timeout'), min: 0 },
         { kind: 'checkbox', key: 'track_motion', label: t('Track Motion') },
         { kind: 'number', key: 'track_delay', label: t('Track Delay'), min: 0, integer: true },
-        { kind: 'return-location-select', key: 'return_location', label: t('Return Location') },
+        { kind: 'return-location-select', key: 'return_location', label: t('Return Location'), namesOnly: true },
         { kind: 'number', key: 'return_delay', label: t('Return Delay'), min: 0, integer: true },
       ],
     },
@@ -520,7 +504,8 @@ export function buildClassicTabs(t: Translate): TabDef[] {
           suffix: SECONDS, companion: sectionWarn },
         { kind: 'number', key: 'min_section_length', label: t('Minimum section length'), min: 0, integer: true, suffix: SECONDS },
         { kind: 'radio', key: 'event_close_mode', label: t('Event Close Mode'),
-          note: t('When continuous events are closed.'),
+          note: t('When continuous events are closed.'), helpLink: 'ZM_EVENT_CLOSE_MODE', helpInNote: true,
+          help: t('What happens at the end of a section when Recording is Always. Time: the event closes when the clock reaches an even multiple of the section length, whatever the alarm is doing (600 seconds at 12:05 closes at 12:10). Duration: it closes once it is a section length long (started 12:03, ends 12:13). Idle: it closes at the end of the section, or once the alarm is over if there is one, so it may run longer. Alarm: an alarm closes the event and opens a new one, so events are either alarmed or continuous and may be shorter than the section length.'),
           options: [
             { value: 'system', label: t('System') }, { value: 'time', label: t('Time') },
             { value: 'duration', label: t('Duration') }, { value: 'idle', label: t('Idle') },
@@ -530,11 +515,12 @@ export function buildClassicTabs(t: Translate): TabDef[] {
         { kind: 'number', key: 'analysis_update_delay', label: t('Analysis Update Delay'), min: 0, integer: true, suffix: SECONDS },
         { kind: 'number', key: 'fps_report_interval', label: t('FPS Report Interval'), min: 0, integer: true, suffix: FRAMES },
         { kind: 'number', key: 'signal_check_points', label: t('Signal Check Points'), min: 0, integer: true },
-        { kind: 'color', key: 'signal_check_colour', label: t('Signal Check Colour') },
-        { kind: 'color', key: 'web_colour', label: t('Web Colour') },
-        { kind: 'checkbox', key: 'exif', label: t('Embed EXIF data into image'), helpLink: true,
+        { kind: 'color', key: 'signal_check_colour', label: t('Signal Check Colour'), swatch: true },
+        { kind: 'color', key: 'web_colour', label: t('Web Colour'), swatch: true },
+        { kind: 'checkbox', key: 'exif', label: t('Embed EXIF data into image'), helpLink: 'OPTIONS_EXIF',
           help: t('Embed EXIF data into each JPEG frame.') },
-        { kind: 'select', key: 'importance', label: t('Importance'),
+        { kind: 'select', key: 'importance', label: t('Importance'), helpLink: 'OPTIONS_IMPORTANCE',
+          help: t('How much you care about this monitor being available. Normal: problems such as failing to connect to the camera are logged at their usual severity. Less important and Not important: those messages are logged at a lower severity, so a camera that is often switched off or out of range does not fill the log with errors.'),
           options: [
             { value: 'Normal', label: t('Normal') }, { value: 'Less', label: t('Less important') },
             { value: 'Not', label: t('Not important') },

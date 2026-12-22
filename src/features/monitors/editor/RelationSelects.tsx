@@ -1,7 +1,7 @@
 /**
  * Lookup widgets for the monitor editor's relationship fields: values that
  * are foreign keys into other tables (manufacturer, model, storage area,
- * server, PTZ return preset, linked monitors, group membership). Each one
+ * server, PTZ control, PTZ return preset, linked monitors, group membership). Each one
  * owns its own query; the editor only sees a `FieldValue` in and out so
  * the diff / PATCH logic stays generic.
  */
@@ -12,6 +12,7 @@ import { clsx } from 'clsx';
 import { Loader2, Plus } from 'lucide-react';
 import { getStorageList } from '@/api/storage';
 import { listServers } from '@/api/servers';
+import { listControls } from '@/api/controls';
 import { listControlPresets } from '@/api/controlPresets';
 import { getMonitors } from '@/api/monitors';
 import { listGroups } from '@/api/groups';
@@ -23,12 +24,17 @@ import { useManufacturerLookup, useModelLookup } from './relationLookups';
 import { isPlainIdList, parseIdList, serializeIdList } from './editorState';
 
 interface LookupProps {
+  /** The field's label: the select's accessible name. */
+  label?: string;
   value: FieldValue;
   onChange: (v: FieldValue) => void;
   className: string;
 }
 
 const NEW_SENTINEL = '__new__';
+
+/** Legacy orders its selects by `lower(Name)`. */
+const byName = (a: { name: string }, b: { name: string }) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 
 /* ------------------------------------------------------------------------ */
 /*  Generic creatable select                                                */
@@ -52,7 +58,7 @@ interface CreatableSelectProps extends LookupProps {
  * swaps in a text box + Add button; the created row becomes the value.
  */
 export function CreatableSelect({
-  value, onChange, className, options, isLoading, isError, noneLabel, errorLabel, onCreate, createPlaceholder,
+  label, value, onChange, className, options, isLoading, isError, noneLabel, errorLabel, onCreate, createPlaceholder,
 }: CreatableSelectProps) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -77,6 +83,7 @@ export function CreatableSelect({
   return (
     <div>
       <select
+        aria-label={label}
         value={entering ? NEW_SENTINEL : value == null ? '' : String(value)}
         onChange={(e) => {
           const raw = e.target.value;
@@ -162,9 +169,11 @@ export function ModelSelect({ manufacturerId, ...props }: LookupProps & { manufa
   );
 }
 
-export function StorageSelect({ value, onChange, className, zeroOption }: LookupProps & {
+/** Enabled storage areas, plus the one in use (`monitor.php:1273`). */
+export function StorageSelect({ label, value, onChange, className, zeroOption, namesOnly }: LookupProps & {
   /** Label of an option that writes 0 (legacy "Unspecified"). */
   zeroOption?: string;
+  namesOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const q = useQuery({
@@ -172,10 +181,11 @@ export function StorageSelect({ value, onChange, className, zeroOption }: Lookup
     queryFn: () => getStorageList({ page: 1, page_size: 200 }),
     staleTime: 5 * 60_000,
   });
-  const items = q.data?.items ?? [];
+  const items = (q.data?.items ?? []).filter((s) => s.enabled !== 0 || s.id === Number(value)).sort(byName);
   return (
     <div>
       <select
+        aria-label={label}
         value={value == null ? '' : String(value)}
         onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
         disabled={q.isLoading}
@@ -184,7 +194,7 @@ export function StorageSelect({ value, onChange, className, zeroOption }: Lookup
         {zeroOption && <option value="0">{zeroOption}</option>}
         {items.length === 0 && !zeroOption && <option value="">{t('Default')}</option>}
         {items.map((s) => (
-          <option key={s.id} value={s.id}>{s.name}{s.path ? ` — ${s.path}` : ''}</option>
+          <option key={s.id} value={s.id}>{s.name}{s.path && !namesOnly ? ` — ${s.path}` : ''}</option>
         ))}
       </select>
       {q.isError && <p className="text-xs text-danger mt-1">{t('Could not load storage areas.')}</p>}
@@ -192,7 +202,7 @@ export function StorageSelect({ value, onChange, className, zeroOption }: Lookup
   );
 }
 
-export function ServerSelect({ value, onChange, className }: LookupProps) {
+export function ServerSelect({ label, value, onChange, className }: LookupProps) {
   const { t } = useTranslation();
   const q = useQuery({
     queryKey: ['servers', { page_size: 200 }],
@@ -202,6 +212,7 @@ export function ServerSelect({ value, onChange, className }: LookupProps) {
   return (
     <div>
       <select
+        aria-label={label}
         value={value == null ? '' : String(value)}
         onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
         disabled={q.isLoading}
@@ -217,35 +228,93 @@ export function ServerSelect({ value, onChange, className }: LookupProps) {
   );
 }
 
-/**
- * Return location: -1 none, 0 Home, or a saved PTZ preset slot for this
- * monitor (legacy lists `ControlPresets` rows after the two sentinels).
- */
-export function ReturnLocationSelect({ monitorId, value, onChange, className }: LookupProps & { monitorId: number }) {
-  const { t } = useTranslation();
-  const q = useQuery({
-    queryKey: ['control_presets', monitorId],
-    queryFn: () => listControlPresets({ monitor_id: monitorId, page: 1, page_size: 200 }),
-    staleTime: 60_000,
+function useControlList() {
+  return useQuery({
+    queryKey: ['controls', { page_size: 200 }],
+    queryFn: () => listControls({ page: 1, page_size: 200 }),
+    staleTime: 5 * 60_000,
   });
-  const presets = q.data?.items ?? [];
-  const current = value == null ? -1 : Number(value);
-  const known = current <= 0 || presets.some((p) => p.preset === current);
+}
+
+/**
+ * Control-type dropdown from /api/v3/controls. The label is the friendly
+ * name; the value is the numeric control_id so PATCH bodies carry the right
+ * FK type. A failed load says so under the field and leaves Save alone.
+ */
+export function ControlSelect({ label, value, onChange, className, namesOnly }: LookupProps & { namesOnly?: boolean }) {
+  const { t } = useTranslation();
+  const { data, isLoading, isError } = useControlList();
   return (
     <div>
       <select
+        aria-label={label}
+        value={value == null ? '0' : String(value)}
+        onChange={(e) => onChange(Number(e.target.value))}
+        disabled={isLoading}
+        className={clsx(className, 'cursor-pointer')}
+      >
+        <option value="0">{t('None')}</option>
+        {[...(data?.items ?? [])].sort(byName).map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}{c.protocol && !namesOnly ? ` (${c.protocol})` : ''}
+          </option>
+        ))}
+      </select>
+      {isError && (
+        <p className="text-xs text-danger mt-1">
+          {t('Could not load control list — save will still work if you don’t change this field.')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Return location: -1 none, 0 Home, or a preset slot. As legacy
+ * (`monitor.php:1722`): Home when the chosen control has a home preset, then
+ * Preset 1 to its preset count, and a stored slot the control lacks is kept.
+ * Slots saved with a label show it, unless `namesOnly` asks for legacy's bare
+ * "Preset n".
+ */
+export function ReturnLocationSelect({ label, monitorId, controlId, value, onChange, className, namesOnly }: LookupProps & {
+  monitorId: number;
+  controlId: FieldValue | undefined;
+  namesOnly?: boolean;
+}) {
+  const { t } = useTranslation();
+  const controls = useControlList();
+  const saved = useQuery({
+    queryKey: ['control_presets', monitorId],
+    queryFn: () => listControlPresets({ monitor_id: monitorId, page: 1, page_size: 200 }),
+    staleTime: 60_000,
+    enabled: !namesOnly && monitorId > 0,
+  });
+  const control = controls.data?.items.find((c) => c.id === Number(controlId));
+  const labels = new Map((saved.data?.items ?? []).map((p) => [p.preset, p.label]));
+  const current = value == null ? -1 : Number(value);
+  const slots = new Set([
+    ...(control?.has_home_preset ? [0] : []),
+    ...Array.from({ length: control?.num_presets ?? 0 }, (_, i) => i + 1),
+    ...labels.keys(),
+    ...(current >= 0 ? [current] : []),
+  ]);
+  const slotLabel = (n: number) => {
+    if (n === 0) return namesOnly ? t('Home') : t('Home preset');
+    const label = labels.get(n);
+    return label ? t('Preset {{n}}: {{label}}', { n, label }) : t('Preset {{n}}', { n });
+  };
+  return (
+    <div>
+      <select
+        aria-label={label}
         value={String(current)}
         onChange={(e) => onChange(Number(e.target.value))}
         className={clsx(className, 'cursor-pointer')}
       >
-        <option value="-1">{t('None (no return)')}</option>
-        <option value="0">{t('Home preset')}</option>
-        {presets.map((p) => (
-          <option key={p.preset} value={p.preset}>{t('Preset {{n}}: {{label}}', { n: p.preset, label: p.label })}</option>
-        ))}
-        {!known && <option value={String(current)}>{t('Preset {{n}}', { n: current })}</option>}
+        <option value="-1">{namesOnly ? t('None') : t('None (no return)')}</option>
+        {[...slots].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{slotLabel(n)}</option>)}
       </select>
-      {q.isError && <p className="text-xs text-danger mt-1">{t('Could not load PTZ presets.')}</p>}
+      {(saved.isError || controls.isError) && <p className="text-xs text-danger mt-1">{t('Could not load PTZ presets.')}</p>}
     </div>
   );
 }
@@ -370,7 +439,7 @@ export function GroupsMembership({ value, onChange }: { value: number[]; onChang
  * the user id. Legacy lists only the users who can view the monitor; the
  * API does not say who can, so every user is offered.
  */
-export function UserSelect({ value, onChange, className }: LookupProps) {
+export function UserSelect({ label, value, onChange, className }: LookupProps) {
   const { t } = useTranslation();
   const q = useQuery({
     queryKey: ['users', { page_size: 500 }],
@@ -382,6 +451,7 @@ export function UserSelect({ value, onChange, className }: LookupProps) {
   return (
     <div>
       <select
+        aria-label={label}
         value={current}
         onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
         disabled={q.isLoading}

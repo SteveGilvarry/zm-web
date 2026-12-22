@@ -24,6 +24,13 @@ describe('legacyErrors', () => {
     expect(legacyErrors({ ...ok, type: 'Local', device: 'video0' }, none, t).device).toMatch(/Device/);
   });
 
+  it('an Ffmpeg path needs a protocol or to be absolute (monitor.js validateForm)', () => {
+    const pathError = (path: string) => legacyErrors({ ...ok, path }, none, t).path;
+    expect(pathError('10.0.0.1/main')).toMatch(/must start with a protocol such as rtsp:/);
+    expect(pathError('/srv/clip.mp4')).toBeUndefined();
+    expect(pathError('v4l2:/dev/video0')).toBeUndefined();
+  });
+
   it('passthrough only for Ffmpeg; buffers and section length within legacy’s floors', () => {
     expect(legacyErrors({ ...ok, type: 'Remote', video_writer: 2 }, none, t).video_writer).toMatch(/Passthrough/);
     expect(legacyErrors({ ...ok, video_writer: 2 }, none, t)).toEqual({});
@@ -31,7 +38,7 @@ describe('legacyErrors', () => {
     expect(legacyErrors({ ...ok, section_length: 5 }, none, t).section_length).toMatch(/10 or more/);
     expect(legacyErrors({ ...ok, pre_event_count: 30, max_image_buffer_count: 20 }, none, t).pre_event_count).toMatch(/Max Image Buffer/);
     // A column the row does not carry is not judged.
-    expect(legacyErrors({ type: 'Ffmpeg', name: 'Gate', path: 'x' }, none, t)).toEqual({});
+    expect(legacyErrors({ type: 'Ffmpeg', name: 'Gate', path: '/srv/x.mp4' }, none, t)).toEqual({});
   });
 
   it('a taken RTSP stream name', () => {

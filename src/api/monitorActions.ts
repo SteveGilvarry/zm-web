@@ -4,12 +4,12 @@ import type { PtzCommandResponse } from './ptz';
 /**
  * Monitor actions (`MonitorActions`, ZoneMinder 1.39.30, zm-api#179): rows on
  * a monitor that drive another device's light or speaker when an event or
- * alarm starts or ends, or by hand. Legacy's monitor editor has an Actions
+ * alarm starts or ends, at a time of day, or by hand. Legacy's monitor editor has an Actions
  * tab for them and the watch page runs the `Manual` ones.
  */
 export type MonitorActionType =
   | 'LightOn' | 'LightOff' | 'IndicatorLightOn' | 'IndicatorLightOff' | 'AudioPlay' | 'AudioStop';
-export type MonitorActionTrigger = 'EventStart' | 'EventEnd' | 'Alarm' | 'AlarmEnd' | 'Manual';
+export type MonitorActionTrigger = 'EventStart' | 'EventEnd' | 'Alarm' | 'AlarmEnd' | 'Manual' | 'Schedule';
 
 export interface MonitorAction {
   id: number;
@@ -36,6 +36,8 @@ export interface MonitorActionInput {
   /** Defaults to true. */
   enabled?: boolean | null;
   sequence?: number | null;
+  /** Five-field cron spec; required when `trigger_on` is `Schedule`, ignored otherwise. */
+  schedule?: string | null;
 }
 
 /** A monitor an action can drive, with what its control can do. */

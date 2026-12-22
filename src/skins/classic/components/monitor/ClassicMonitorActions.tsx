@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ACTION_TRIGGERS, actionTriggerLabels, actionTypeLabels, blankRow, typesFor, type ActionRow,
 } from '@/features/monitors/editor/actionsDraft';
+import { ActionSchedule } from '@/features/monitors/editor/ActionSchedule';
 import type { MonitorActionsState } from '@/features/monitors/editor/useMonitorActions';
 import type { MonitorActionTrigger, MonitorActionType } from '@/api/monitorActions';
 
@@ -13,7 +14,7 @@ const input = 'px-1 py-0.5 text-sm bg-white border border-zinc-400 rounded-sm te
 /**
  * Legacy Actions tab (`monitor.php` `case 'actions'`): the warning when no
  * device can do anything, otherwise the help line, a table of Enabled /
- * When / Device / Does / Sound with one spare blank row at the bottom, and
+ * When / Schedule / Device / Does / Sound with one spare blank row at the bottom, and
  * the line saying how to remove one (set its device to None and save).
  * Saved with the rest of the form by the editor's Save.
  */
@@ -42,6 +43,7 @@ export function ClassicMonitorActions({ actions }: { actions: MonitorActionsStat
           <tr className="border-b-2 border-zinc-300 text-start">
             <th className={clsx(cell, 'text-start')}>{t('Enabled')}</th>
             <th className={clsx(cell, 'text-start')}>{t('When')}</th>
+            <th className={clsx(cell, 'text-start')}>{t('Schedule')}</th>
             <th className={clsx(cell, 'text-start')}>{t('Device')}</th>
             <th className={clsx(cell, 'text-start')}>{t('Does')}</th>
             <th className={clsx(cell, 'text-start')}>{t('Sound')}</th>
@@ -82,6 +84,9 @@ function ActionRowView({
           onChange={(e) => onChange({ trigger_on: e.target.value as MonitorActionTrigger })}>
           {ACTION_TRIGGERS.map((v) => <option key={v} value={v}>{triggerLabels[v]}</option>)}
         </select>
+      </td>
+      <td className={cell}>
+        <ActionSchedule row={row} name={name} inputClass={input} onChange={onChange} />
       </td>
       <td className={cell}>
         <select className={input} value={row.target_monitor_id ?? ''} aria-label={name(t('Device'))}
