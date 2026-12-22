@@ -23,6 +23,8 @@
   "{{count}} event deleted_other": "{{count}} events deleted",
   "{{count}} events_one": "{{count}} event",
   "{{count}} events_other": "{{count}} events",
+  "{{count}} events tagged {{name}}_one": "{{count}} event tagged {{name}}",
+  "{{count}} events tagged {{name}}_other": "{{count}} events tagged {{name}}",
   "{{count}} h_one": "{{count}} h",
   "{{count}} h_other": "{{count}} h",
   "{{count}} invalid field in {{tab}}_one": "{{count}} invalid field in {{tab}}",
