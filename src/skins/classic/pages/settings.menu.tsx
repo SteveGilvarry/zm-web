@@ -11,6 +11,7 @@ import { defaultMenuLabel, DEFAULT_MENU_ICONS, ICON_TYPES, menuItemLink } from '
 import { useMenuPage, type MenuRow } from '@/features/menu/useMenuPage';
 import { useOptionsTabs } from '@/features/settings/useOptionsTabs';
 import { useSiteTitle } from '@/features/settings/useSiteTitle';
+import { MenuIcon } from '../components/settings/MenuIcon';
 import { OptionsRail } from '../components/settings/OptionsRail';
 import { ClassicButton, ClassicTable, classicInput, classicTd, classicTh } from '../components/settings/primitives';
 
@@ -35,16 +36,8 @@ export default function ClassicMenuPage() {
 
   if (!m.isAuthenticated) return null;
 
-  const iconPreview = (row: MenuRow) => {
-    if (row.iconType === 'none') return null;
-    const name = row.icon || (row.iconType === 'material' ? DEFAULT_MENU_ICONS[row.menuKey] ?? 'menu' : '');
-    if (row.iconType === 'image') {
-      return name ? <img src={name} alt="" className="w-6 h-6 object-contain" /> : null;
-    }
-    // The dashboard ships no Material or Font Awesome font, so the preview
-    // is the icon's name rather than its glyph.
-    return <code className="text-xs text-zinc-600">{name}</code>;
-  };
+  const iconName = (row: MenuRow) =>
+    row.icon || (row.iconType === 'material' ? DEFAULT_MENU_ICONS[row.menuKey] ?? 'menu' : '');
 
   return (
     <AppShell title={t('Menu')}>
@@ -179,7 +172,7 @@ export default function ClassicMenuPage() {
                             </td>
                             <td className={classicTd}>
                               <div className="flex items-center gap-1.5">
-                                <span className="min-w-6">{iconPreview(row)}</span>
+                                <span className="min-w-6"><MenuIcon type={row.iconType} icon={iconName(row)} /></span>
                                 <select
                                   value={row.iconType}
                                   disabled={!m.canEdit}
