@@ -135,6 +135,7 @@ export function AiEditorFields({
       {text('className', t('Class Name'))}
       {number('classIndex', t('Class Index'))}
       {text('description', t('Description'))}
+      {text('aliases', t('Aliases'))}
     </>
   );
 }

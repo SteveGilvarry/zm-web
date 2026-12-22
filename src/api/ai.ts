@@ -81,6 +81,8 @@ export interface CreateAiObjectClassInput {
   class_name: string;
   class_index: number;
   description?: string | null;
+  /** Words cameras use for this class in ONVIF events, comma-separated. */
+  aliases?: string | null;
 }
 export type UpdateAiObjectClassInput = Partial<CreateAiObjectClassInput>;
 
