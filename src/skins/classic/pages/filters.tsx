@@ -319,7 +319,7 @@ export default function ClassicFiltersPage() {
           )}
 
           {/* New in 1.39.41: the saved filter's own log, under the form. */}
-          {selectedFilter && <ClassicFilterLogPanel filterId={selectedFilter.id} />}
+          {selectedFilter && <ClassicFilterLogPanel key={selectedFilter.id} filterId={selectedFilter.id} />}
         </QueryState>
       </main>
 
