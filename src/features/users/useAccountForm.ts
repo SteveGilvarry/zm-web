@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
 import { createUser, updateUser } from '@/api/users';
 import { useToast } from '@/components/common/toastStore';
-import { LANGUAGES } from '@/i18n/languages';
+import { zmLanguageOptions } from '@/i18n/zmLanguages';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import type { User } from '@/types';
 
@@ -26,12 +26,12 @@ export interface SelectOption {
 
 /**
  * The Language picker: ZoneMinder stores the `web/lang/<file>` name, so the
- * values are `zmFile`s from the app's own language list. '' is the site
+ * values are those file names. '' is the site
  * default (legacy's blank option). A stored value the list does not know
  * is kept as its own option rather than silently rewritten.
  */
 export function languageOptions(current: string | null | undefined, defaultLabel: string): SelectOption[] {
-  const known = LANGUAGES.filter((l) => l.zmFile).map((l) => ({ value: l.zmFile as string, label: l.nativeName }));
+  const known = zmLanguageOptions();
   const options = [{ value: '', label: defaultLabel }, ...known];
   if (current && !known.some((o) => o.value === current)) options.push({ value: current, label: current });
   return options;
