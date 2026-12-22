@@ -15,6 +15,7 @@ import {
   Download,
   FilterX,
   History,
+  Tags,
 } from 'lucide-react';
 import { ExportMenu } from '@/components/common/ExportMenu';
 import { EventsTermsBanner } from '@/features/events/EventsTermsBanner';
@@ -299,6 +300,10 @@ export default function EventsListPage() {
 
           <Link {...timelineLink(timelineSearch)} className={toolBtn} aria-label={t('Show Timeline')} title={t('Show Timeline')}>
             <History className="w-4 h-4" />
+          </Link>
+
+          <Link to="/events/tags" className={toolBtn} aria-label={t('Manage Tags')} title={t('Manage Tags')}>
+            <Tags className="w-4 h-4" aria-hidden />
           </Link>
 
           <button type="button" onClick={() => refetch()} className={toolBtn} aria-label={t('Refresh events')}>

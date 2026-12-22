@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, RefreshCw, RotateCcw, Filter, FilterX, Maximize2, List, History,
+  ArrowLeft, RefreshCw, RotateCcw, Filter, FilterX, Maximize2, List, History, Tags,
 } from 'lucide-react';
 import { ClassicExportMenu } from '@/skins/classic/components/ExportMenu';
 import { timelineLink } from '@/features/events/timelineLink';
@@ -80,8 +80,7 @@ export default function ClassicEventsListPage() {
         {/* Filter form row */}
         <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-2 border-b border-[#dee2e6]">
           {/* Legacy #leftButtons (events.php:115-120): Back, Refresh, Show
-              Timeline, Filter, Manage Tags, fbflip. Manage Tags needs the tags
-              page, which does not exist yet, so it has no slot. */}
+              Timeline, Filter, Manage Tags, fbflip. */}
           <div data-testid="events-left-buttons" className="flex flex-wrap items-center gap-1.5 pt-4">
             <ClassicButton
               onClick={() => window.history.back()}
@@ -111,6 +110,14 @@ export default function ClassicEventsListPage() {
               className="inline-flex items-center px-2.5 py-1.5 rounded-sm bg-[#337ab7] border border-[#2e6da4] text-white hover:bg-[#286090]"
             >
               <Filter size={14} />
+            </Link>
+            <Link
+              to="/events/tags"
+              title={t('Manage Tags')}
+              aria-label={t('Manage Tags')}
+              className="inline-flex items-center px-2.5 py-1.5 rounded-sm bg-[#337ab7] border border-[#2e6da4] text-white hover:bg-[#286090]"
+            >
+              <Tags size={14} />
             </Link>
             <ClassicButton
               onClick={toggleFilterBar}

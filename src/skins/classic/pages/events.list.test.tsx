@@ -732,8 +732,8 @@ describe('ClassicEventsListPage: legacy toolbar and export cells (EV-3)', () => 
     await mountAndSettle();
     const left = screen.getByTestId('events-left-buttons');
     const titles = Array.from(left.querySelectorAll('a, button')).map((el) => el.getAttribute('title'));
-    // Manage Tags (#tagsBtn) needs the tags page, which does not exist yet: no slot.
-    expect(titles).toEqual(['Back', 'Refresh', 'Show Timeline', 'Filter', 'Hide filter bar']);
+    expect(titles).toEqual(['Back', 'Refresh', 'Show Timeline', 'Filter', 'Manage Tags', 'Hide filter bar']);
+    expect(within(left).getByRole('link', { name: 'Manage Tags' })).toHaveAttribute('href', '/events/tags');
     // Reset filters is not a legacy button; it stays, at the end of the filter bar.
     expect(within(screen.getByTestId('events-filter-bar')).getByRole('button', { name: 'Reset filters' })).toBeInTheDocument();
   });
