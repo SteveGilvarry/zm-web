@@ -86,6 +86,15 @@ export default function TimelinePage() {
         </div>
 
         <div className="flex-1 min-h-0 overflow-auto p-3 space-y-3">
+          {/* Legacy's tips: there until a readout has something to show. */}
+          {s.showInstructions && !s.isLoading && !s.error && (
+            <ul className="list-disc ps-5 space-y-1 text-sm text-fg-dim" data-testid="timeline-tips">
+              <li>{t('Pass your mouse over the graph to view a snapshot image and event details.')}</li>
+              <li>{t('Click on the coloured sections of the graph, or the image, to view the event.')}</li>
+              <li>{t('Click on the background to zoom in to a smaller time period based around your click.')}</li>
+              <li>{t('Use the controls above to zoom out or navigate back and forward through the time range.')}</li>
+            </ul>
+          )}
           <QueryState
             isLoading={s.isLoading}
             isError={!!s.error}
