@@ -11,6 +11,34 @@ silently doing nothing.
 
 ## [Unreleased]
 
+### Added
+
+- **Edit several monitors at once**: tick them on the console and press Edit.
+- **All zones on one page**, with undo, arrow-key nudging and your own presets.
+- **Scheduled monitor actions**, and "Also clone the zones" when cloning.
+- **Export and Manage Tags pages** for events, a large preview when you hover
+  a thumbnail, and an "All" page size.
+- **Zoom in the event player** remembered per monitor, and a stills viewer.
+- **Column choosers and table exports** on Reports and Encoder Templates.
+- **Navbar styles** in classic (Normal, Collapsed, Left) and a menu that folds
+  on narrow screens.
+- Links to the PHP UI's zones, multi-monitor, export and frames pages open
+  the matching page here.
+
+### Changed
+
+- Monitor filters are kept between sessions. Pages that fold the filters away
+  say how many are on.
+- Zones are saved in the unit they were stored in, percent or pixels.
+
+### Fixed
+
+- Sign-in goes to your own Home View, then the site's.
+- A monitor's Server can be set back to none.
+- Safari: selects and the Columns menu respond to the keyboard after a click.
+- The playback clock uses the server's timezone.
+- Toolbars no longer run off the screen on laptops.
+
 ## [0.9.0] — 2026-08-23
 
 First tagged release: the beta milestone from

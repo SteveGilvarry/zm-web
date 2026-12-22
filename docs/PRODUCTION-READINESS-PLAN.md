@@ -296,18 +296,18 @@ Still open, with what each one blocks (re-checked against the tracker 2026-09-18
 | [145](https://github.com/SteveGilvarry/zm-api/issues/145) | per-storage used/total bytes | stat strip per-area %, Storage tab "NN% used of total" | P3 |
 | [146](https://github.com/SteveGilvarry/zm-api/issues/146) | PTZ gain/white/auto-scan advertised without commands | the Gain/White rockers | P3 |
 
-Filed 2026-12-05 and 2026-12-06 on `ZoneMinder/zm-api` during the browser measurement and the box upgrade, all open on 2026-12-06:
+Filed 2026-12-05 and 2026-12-06 on `ZoneMinder/zm-api` during the browser measurement and the box upgrade. #306, #311, #312, #313, #318 and #319 had closed by 2026-12-22; the box has not been checked for them:
 
 | # | Ticket | Blocks | Pri |
 |---|---|---|---|
 | [304](https://github.com/ZoneMinder/zm-api/issues/304) | media tokens | F-23: the session JWT still rides in `<img>`, download and WebSocket URLs (#34 closed with HLS and RTSP links only) | P2 |
 | [305](https://github.com/ZoneMinder/zm-api/issues/305) | a logged-in users route, replacing `/sessions` | Logout modal "Other logged in users" (console H8, options LG3) | P3 |
-| [306](https://github.com/ZoneMinder/zm-api/issues/306) | window filters drop the in-progress event | Montage Review and timeline windows; zm-web merges the open event client-side meanwhile (#78) | P2 |
-| [311](https://github.com/ZoneMinder/zm-api/issues/311) | static files go through the rate limiter | Option D (zm-api serving zm-web): one page load spends the request budget; the general limiter must be relaxed until it is fixed | P1 |
-| [312](https://github.com/ZoneMinder/zm-api/issues/312) | migration `zm_1_39_26` fails on MySQL 8 | running zm-api's migrations against a MySQL 8 database | P1 |
-| [313](https://github.com/ZoneMinder/zm-api/issues/313) | `config.js` cached for a year; CSP has no `worker-src` | Option D: a browser keeps a stale `config.js` after a runtime config change; without `worker-src` the CSP falls back to `script-src` for workers (effect on hls.js unverified) | P2 |
-| [318](https://github.com/ZoneMinder/zm-api/issues/318) | `DELETE /monitors/{id}` deletes the row instead of marking it deleted | classic's delete confirm says it only marks the monitor (console T7); the Status filter's "Deleted" has nothing to list | P2 |
-| [319](https://github.com/ZoneMinder/zm-api/issues/319) | `zmc` started for monitors with Capturing None | every monitor save (no parity row; a capture daemon runs that legacy would not start) | P2 |
+| [306](https://github.com/ZoneMinder/zm-api/issues/306), closed | window filters drop the in-progress event | Montage Review and timeline windows; zm-web merges the open event client-side meanwhile (#78) | P2 |
+| [311](https://github.com/ZoneMinder/zm-api/issues/311), closed | static files go through the rate limiter | Option D (zm-api serving zm-web): one page load spends the request budget; the general limiter must be relaxed until it is fixed | P1 |
+| [312](https://github.com/ZoneMinder/zm-api/issues/312), closed | migration `zm_1_39_26` fails on MySQL 8 | running zm-api's migrations against a MySQL 8 database | P1 |
+| [313](https://github.com/ZoneMinder/zm-api/issues/313), closed | `config.js` cached for a year; CSP has no `worker-src` | Option D: a browser keeps a stale `config.js` after a runtime config change; without `worker-src` the CSP falls back to `script-src` for workers (effect on hls.js unverified) | P2 |
+| [318](https://github.com/ZoneMinder/zm-api/issues/318), closed | `DELETE /monitors/{id}` deletes the row instead of marking it deleted | classic's delete confirm says it only marks the monitor (console T7); the Status filter's "Deleted" has nothing to list | P2 |
+| [319](https://github.com/ZoneMinder/zm-api/issues/319), closed | `zmc` started for monitors with Capturing None | every monitor save (no parity row; a capture daemon runs that legacy would not start) | P2 |
 
 **Declined upstream (#37):** host shutdown/reboot from the API — legacy's Options → Shutdown stays out.
 
@@ -867,6 +867,47 @@ Defects the measurers saw that no row covers and that are not in a fix yet:
 - Classic Montage Review reads a refresh rate just after load where legacy says "evaluating fps", and keeps `fit=0` from a legacy URL on the next visit.
 - A view-only session went back to the login page about 30 minutes after login. Cause not found.
 - Event 45085, used by the earlier passes, no longer exists on the box.
+
+### 2026-12-23: R4 parity gaps, built but not yet re-measured
+
+Six areas were built against the rows under 1 in the 2026-12-06 review: the monitor editor, zones and groups, playback (event view, montage, cycle, review), the console and shell, events and filters, and options and admin. **The scores above still stand until someone who built none of this re-measures it in a browser on the box.** Everything below was checked with unit tests and the seeded browser suite only.
+
+New pages in both skins: `/zones` (every monitor's zones), `/monitors/edit?ids=` (several monitors in one save), `/events/export`, `/events/tags`. Old `?view=zones`, `?view=monitors&mids[]=`, `?view=export&eids[]=` and `?view=frames` links reach them.
+
+Found while merging, and fixed:
+
+- Setting a monitor's Server to none reported success and changed nothing: zm-api skips a `null`. The editor sends 0.
+- Neither the user's Home View nor `ZM_WEB_HOMEVIEW` applied at sign-in, because the redirect left before either had loaded.
+- Safari does not focus a button that is clicked. Typing in a classic single select did nothing after a mouse click, and Escape left the Columns menu open.
+- The event playback clock used the browser's timezone and the event's times the server's.
+- Monitor filters now outlast the session, so classic montage, review and watch say "N filters on" while the filter row is folded.
+- The modern events, log, review, watch and console toolbars ran off the right edge on laptop widths. They wrap.
+- A token lasting more than 24.8 days overflowed the refresh timer, which then fired at once.
+
+Differences from legacy kept on purpose: deleting a zone asks first (159), zones sort by measured area (156), the modern title is `<Name> · ZoneMinder` (72), and `/events/export` opened with no selection lists nothing where legacy lists every event.
+
+Partly done:
+
+- E15: relative dates, "or", `!=` and Name terms keep the banner instead of filling the filter strip.
+- F36: the filter log panel has no Advanced search and does not remember its columns or page size.
+- L9: the timeline's "any tag" and "no tag" read the first 1,000 tagged events.
+- S4 in modern: the sidebar expands or collapses, with no top layout. S3: classic has one stylesheet, so there is no CSS select.
+- Console T2 and T7, montage M12, and monitor rows 14, 19, 147 and 165.
+
+Waiting on zm-api:
+
+| Row | What is missing |
+|---|---|
+| Monitor Manufacturer and Model | a set value cannot be cleared: `null` is skipped and `manufacturer_id: 0` answers 500 |
+| E1 | `UpdateUserRequest` has no `username`; create refuses spaces and `@` |
+| L23 | `GET /logs` has no PID, File or Line filter |
+| F24 | sounds can be fetched by name but not listed |
+| Export page | zip only: no tar and no compression setting |
+| `ZM_USER_SELF_EDIT` | saving your own language or Home View answers 403 |
+
+Not proven: a scheduled monitor action has not been accepted by a real zm-api. The seeded monitor has no control that can switch a light, and the API refused it for that reason.
+
+Older defects seen on the way and left alone: log Start and End, and the montage review dates, are read in the viewer's timezone where legacy uses the server's; `ZM_*_FORMAT_PATTERN` is read as strftime only, where legacy uses ICU patterns.
 
 ## 13. Release plan for 1.0 (2026-12-05)
 
