@@ -5,7 +5,7 @@ import { getAllMonitors } from '@/api/monitors';
 import { useAuthStore } from '@/stores/auth';
 import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { isDeleted, type Monitor } from '@/types';
-import { applyMonitorFilter, DELETED_TOKEN } from './filterMonitors';
+import { applyMonitorFilter, DELETED_TOKEN, livePicks } from './filterMonitors';
 import { useMonitorStatuses } from './useMonitorStatuses';
 
 export interface MonitorFilterResult {
@@ -15,6 +15,9 @@ export interface MonitorFilterResult {
   monitorOptions: Monitor[];
   /** How many chip selections are narrowing the list right now. */
   activeCount: number;
+  /** The Group and Monitor picks that still exist: what the chips show. */
+  groupIds: number[];
+  monitorIds: number[];
   /** Groups for the Group chip. */
   groups: Group[];
   /** gid → monitor ids, shared with the chip UI. */
@@ -24,7 +27,7 @@ export interface MonitorFilterResult {
 /**
  * The monitor filter, without a UI.
  *
- * The selections live in `useMonitorFilterStore` (sessionStorage), so any
+ * The selections live in `useMonitorFilterStore` (localStorage), so any
  * page can apply them whether or not the chip bar is on screen — the console
  * keeps its bar behind a disclosure and still has to render the right wall
  * on first paint. `MonitorFilterBar` renders from this same hook.
@@ -32,14 +35,14 @@ export interface MonitorFilterResult {
 export function useMonitorFilter(monitors: Monitor[]): MonitorFilterResult {
   const { isAuthenticated } = useAuthStore();
 
-  const groupIds   = useMonitorFilterStore((s) => s.groupIds);
+  const pickedGroupIds = useMonitorFilterStore((s) => s.groupIds);
   const name       = useMonitorFilterStore((s) => s.name);
   const capturing  = useMonitorFilterStore((s) => s.capturing);
   const analysing  = useMonitorFilterStore((s) => s.analysing);
   const recording  = useMonitorFilterStore((s) => s.recording);
   const status     = useMonitorFilterStore((s) => s.status);
   const source     = useMonitorFilterStore((s) => s.source);
-  const monitorIds = useMonitorFilterStore((s) => s.monitorIds);
+  const pickedMonitorIds = useMonitorFilterStore((s) => s.monitorIds);
 
   const groupsQ = useQuery({
     queryKey: ['groups'],
@@ -54,6 +57,11 @@ export function useMonitorFilter(monitors: Monitor[]): MonitorFilterResult {
 
   const groups = groupsQ.data?.items;
   const groupMonitors = groupMonitorsQ.data?.items;
+  const groupsFailed = (groupsQ.isError && !groupsQ.data) || (groupMonitorsQ.isError && !groupMonitorsQ.data);
+  const groupIds = useMemo(
+    () => (groupsFailed ? [] : livePicks(pickedGroupIds, groupsQ.data, false)),
+    [pickedGroupIds, groupsQ.data, groupsFailed],
+  );
   const groupMembership = useMemo(() => {
     const map = new Map<number, Set<number>>();
     for (const gm of groupMonitors ?? []) {
@@ -79,6 +87,13 @@ export function useMonitorFilter(monitors: Monitor[]): MonitorFilterResult {
     return [...monitors, ...deletedRows.filter((m) => isDeleted(m) && !live.has(m.id))];
   }, [monitors, deletedRows, wantDeleted]);
 
+  // A picked monitor that no longer exists is not a term. An empty pool is a
+  // list still loading, so the picks stand until it answers.
+  const monitorIds = useMemo(
+    () => livePicks(pickedMonitorIds, pool.length > 0 ? { items: pool, total: pool.length } : undefined, false),
+    [pickedMonitorIds, pool],
+  );
+
   // Runtime state is polled only while a runtime status is picked; pages
   // that already poll it share the same cached request.
   const wantRuntime = status.some((s) => s !== DELETED_TOKEN);
@@ -98,6 +113,8 @@ export function useMonitorFilter(monitors: Monitor[]): MonitorFilterResult {
     activeCount:
       groupIds.length + (name ? 1 : 0) + capturing.length + analysing.length +
       recording.length + status.length + (source ? 1 : 0) + monitorIds.length,
+    groupIds,
+    monitorIds,
     groups: groups ?? [],
     groupMembership,
   };

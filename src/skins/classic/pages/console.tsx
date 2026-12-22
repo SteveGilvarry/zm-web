@@ -207,6 +207,13 @@ export default function ClassicConsolePage() {
           >
             {showFilters ? <FilterX size={18} aria-hidden /> : <Filter size={18} aria-hidden />}
           </button>
+          {/* Filters outlast the session, so a table they narrow says so even
+              with the panel closed. */}
+          {!showFilters && page.filter.activeCount > 0 && (
+            <button type="button" onClick={() => setShowFilters(true)} className={clsx(classicLinkClass, 'text-sm')}>
+              {t('{{count}} filter on', { count: page.filter.activeCount })}
+            </button>
+          )}
         </ClassicToolbar>
 
         <QueryState

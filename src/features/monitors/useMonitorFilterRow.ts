@@ -9,7 +9,7 @@ import { useMonitorFilterStore } from '@/stores/monitorFilter';
 import { useMonitorFilterRowStore } from '@/stores/monitorFilterRow';
 import { getAllMonitors } from '@/api/monitors';
 import { isDeleted, type Monitor } from '@/types';
-import { filterMonitors, matchesText, monitorSource } from './filterMonitors';
+import { filterMonitors, livePicks, matchesText, monitorSource } from './filterMonitors';
 import { useMonitorStatuses, type MonitorRuntime } from './useMonitorStatuses';
 
 /**
@@ -183,7 +183,7 @@ export function useMonitorFilterRow(
   const { isAuthenticated } = useAuthStore();
   const store = useMonitorFilterStore();
   const row = useMonitorFilterRowStore();
-  const { name, source, status, serverId, storageId } = row;
+  const { name, source, status } = row;
 
   const groupsQ = useQuery({
     queryKey: ['groups'],
@@ -213,6 +213,20 @@ export function useMonitorFilterRow(
   const groupMonitors = groupMonitorsQ.data?.items;
   const groupOptions = useMemo(() => groupDropdownOptions(groups), [groups]);
 
+  // Stored picks that still mean something (see `livePicks`). Server and
+  // Storage count only while their select is on screen: legacy leaves it out
+  // on a box with one of them, and a term nobody can see or clear must not
+  // hide a monitor.
+  const groupsFailed = (groupsQ.isError && !groupsQ.data) || (groupMonitorsQ.isError && !groupMonitorsQ.data);
+  const groupIds = useMemo(
+    () => (groupsFailed ? [] : livePicks(store.groupIds, groupsQ.data, false)),
+    [store.groupIds, groupsQ.data, groupsFailed],
+  );
+  const lookupPick = (value: string, q: typeof serversQ | typeof storageQ) =>
+    (q.data && q.data.items.length <= 1 ? '' : livePicks(splitValues(value), q.data, q.isError).join(','));
+  const serverId = lookupPick(row.serverId, serversQ);
+  const storageId = lookupPick(row.storageId, storageQ);
+
   const statuses = splitValues(status);
   // Soft-deleted monitors are fetched only while the Status select holds
   // Deleted, so a page that never asks pays nothing. The page's own list
@@ -232,6 +246,13 @@ export function useMonitorFilterRow(
     return [...monitors, ...deletedRows.filter((m) => isDeleted(m) && !live.has(m.id))];
   }, [monitors, deletedRows]);
 
+  // A picked monitor that no longer exists is not a term. An empty pool is a
+  // list still loading, so the picks stand until it answers.
+  const monitorIds = useMemo(
+    () => livePicks(store.monitorIds, pool.length > 0 ? { items: pool, total: pool.length } : undefined, false),
+    [store.monitorIds, pool],
+  );
+
   const wantRuntime = statuses.some((s) => s !== DELETED_STATUS);
   const ownRuntime = useMonitorStatuses(runtimeById === undefined && wantRuntime).byId;
   const runtime = runtimeById ?? ownRuntime;
@@ -246,11 +267,11 @@ export function useMonitorFilterRow(
   }, [groupMonitors]);
 
   const values: FilterRowValues = {
-    groupId: store.groupIds.join(','),
+    groupId: groupIds.join(','),
     capturing: store.capturing.join(','),
     analysing: store.analysing.join(','),
     recording: store.recording.join(','),
-    monitorId: store.monitorIds.join(','),
+    monitorId: monitorIds.join(','),
     name, source, status, serverId, storageId,
   };
   const valuesMulti = Object.fromEntries(
@@ -259,7 +280,7 @@ export function useMonitorFilterRow(
 
   const monitorOptions = useMemo(() => {
     const viaStore = filterMonitors(pool, {
-      groupIds: store.groupIds,
+      groupIds,
       capturing: store.capturing,
       analysing: store.analysing,
       recording: store.recording,
@@ -268,17 +289,17 @@ export function useMonitorFilterRow(
     // `groups` makes a pick cover every group below it (`Group::get_group_sql`).
     }, { groupMembership: membership, groups });
     return applyLocalFilters(viaStore, { name, source, status, serverId, storageId }, runtime);
-  }, [pool, store.groupIds, groups, store.capturing, store.analysing, store.recording, membership,
+  }, [pool, groupIds, groups, store.capturing, store.analysing, store.recording, membership,
     name, source, status, serverId, storageId, runtime]);
 
   // Legacy drops the Monitor selection when none of it survives the other
   // filters (`$found_selected_monitor`), rather than showing an empty list.
   const filtered = useMemo(() => {
-    const picked = new Set(store.monitorIds);
+    const picked = new Set(monitorIds);
     if (picked.size === 0) return monitorOptions;
     const hit = monitorOptions.filter((m) => picked.has(m.id));
     return hit.length ? hit : monitorOptions;
-  }, [monitorOptions, store.monitorIds]);
+  }, [monitorOptions, monitorIds]);
 
   const set = (field: FilterRowField, value: string) => {
     const list = splitValues(value);

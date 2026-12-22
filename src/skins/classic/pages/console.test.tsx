@@ -570,6 +570,17 @@ describe('ClassicConsolePage — toolbar gating', () => {
     expect(add).toHaveAttribute('title', 'Your user is not allowed to add a new monitor');
   });
 
+  it('says a filter is on while the panel is hidden, and opens it from there', async () => {
+    useUiStore.setState({ classicFilterPanelOpen: false });
+    useMonitorFilterStore.getState().setCapturing(['None']);
+    const user = userEvent.setup();
+    stub();
+    await mountAndSettle();
+    await user.click(await screen.findByRole('button', { name: '1 filter on' }));
+    expect(screen.getByRole('group', { name: 'Monitor filter bar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '1 filter on' })).toBeNull();
+  });
+
   it('remembers the filter panel across mounts', async () => {
     const user = userEvent.setup();
     stub();

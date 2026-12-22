@@ -21,7 +21,7 @@ import { useMonitorFilterStore } from '@/stores/monitorFilter';
 setupMockServer();
 
 beforeEach(() => {
-  // The filter bar persists to sessionStorage, so selections would otherwise
+  // The filter bar persists to localStorage, so selections would otherwise
   // leak from one test into the next.
   useMonitorFilterStore.getState().reset();
   window.sessionStorage.clear();
@@ -317,7 +317,7 @@ describe('Console — monitor filter bar', () => {
 
   it('restores a selection persisted from an earlier page', async () => {
     // Console / Montage / Montage Review share the selection through
-    // sessionStorage, so arriving with one already set must be honoured.
+    // localStorage, so arriving with one already set must be honoured.
     useMonitorFilterStore.getState().setMonitorIds([2]);
     const user = userEvent.setup();
     await renderConsole();
