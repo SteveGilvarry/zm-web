@@ -1,5 +1,6 @@
 import { isEventSortField, type EventSortField, type SortDirection } from '@/api/events';
 import type { FilterTerm } from '@/api/filters';
+import { splitTagIds, toRfc3339 } from '@/features/filters/attrs';
 import { zonedParts } from '@/lib/timezone';
 import { tagPickFromOption, tagPicksToTermValue, type TagPick } from './tagFilter';
 
@@ -53,6 +54,7 @@ export interface EventsSearchParams {
   /** A saved filter whose terms the list shows (legacy `?view=events&filter_id=`). */
   filter_id?: number;
   page?: number;
+  /** Rows a page; 0 is legacy's "All". */
   page_size?: number;
   sort?: EventSortField;
   dir?: SortDirection;
@@ -178,7 +180,7 @@ export function parseEventsSearch(search: Record<string, unknown>): EventsSearch
     terms: termsParamToSearch(search.terms),
     filter_id: int(search.filter_id),
     page: int(search.page),
-    page_size: int(search.page_size),
+    page_size: String(search.page_size) === '0' ? 0 : int(search.page_size),
     sort: isEventSortField(search.sort) ? search.sort : undefined,
     dir: search.dir === 'asc' || search.dir === 'desc' ? search.dir : undefined,
   };
@@ -248,6 +250,81 @@ export function termsFromEventsSearch(s: EventsSearchParams, timeZone?: string):
   return terms;
 }
 
+/** What the list's filter strip can hold. */
+export type EventsStripValues = Pick<
+  EventsSearchParams, 'monitor_id' | 'group' | 'start' | 'end' | 'cause' | 'notes' | 'tag' | 'archived'
+>;
+
+/** A term value in the filter zone as the date boxes' value: the viewer's wall clock. */
+function fromFilterZoneDateTime(val: string, timeZone?: string): string | null {
+  const iso = toRfc3339(val, timeZone);
+  if (!iso) return null;
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const seconds = d.getSeconds() ? `:${pad(d.getSeconds())}` : '';
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}${seconds}`;
+}
+
+/**
+ * The inverse of `termsFromEventsSearch`: a filter's terms as strip values,
+ * so a list opened on them shows them in the strip to edit, as legacy's
+ * events page does. `null` when the strip cannot say the same thing: an
+ * attribute or operator it has no box for, the same box twice, an "or", or a
+ * relative date. A blank term is skipped, as legacy skips it. Name is left
+ * out because the search box is broader than `Name LIKE`.
+ */
+export function stripFromTerms(terms: FilterTerm[], timeZone?: string): EventsStripValues | null {
+  const out: EventsStripValues = {};
+  const put = <K extends keyof EventsStripValues>(key: K, value: EventsStripValues[K] | null): boolean => {
+    if (value === null || value === undefined || out[key] !== undefined) return false;
+    out[key] = value;
+    return true;
+  };
+  /** Every entry must be a usable id, or the strip would show less than the filter asks. */
+  const ids = (val: string): number | number[] | null => {
+    const parts = splitTagIds(val);
+    const parsed = intList(parts);
+    return parsed.length === parts.length ? monitorIdsToSearch(parsed) ?? null : null;
+  };
+  for (const [i, term] of terms.entries()) {
+    // With nothing but "and", brackets change nothing.
+    if (i > 0 && term.cnj === 'or') return null;
+    const val = term.val == null ? '' : String(term.val).trim();
+    const isSet = term.op === '=' || term.op === '=[]';
+    let fits = false;
+    switch (term.attr) {
+      case 'Monitor':
+      case 'MonitorId':
+        fits = isSet && (val === '' || put('monitor_id', ids(val)));
+        break;
+      case 'Group':
+        fits = isSet && (val === '' || put('group', ids(val)));
+        break;
+      case 'StartDateTime':
+        if (term.op === '>=') fits = val === '' || put('start', fromFilterZoneDateTime(val, timeZone));
+        else if (term.op === '<=') fits = val === '' || put('end', fromFilterZoneDateTime(val, timeZone));
+        break;
+      case 'Cause':
+        fits = term.op === 'LIKE' && (val === '' || put('cause', val));
+        break;
+      case 'Notes':
+        fits = term.op === 'LIKE' && (val === '' || put('notes', notesToSearch(strList(val)) ?? null));
+        break;
+      case 'Tags': {
+        const parts = splitTagIds(val);
+        const picks = tagsFromSearch({ tag: parts });
+        fits = isSet && (val === '' || (picks.length === parts.length && put('tag', tagsToSearch(picks) ?? null)));
+        break;
+      }
+      case 'Archived':
+        fits = (term.op === '=' || term.op === 'IS') && (val === '' || ((val === '0' || val === '1') && put('archived', val === '1')));
+        break;
+    }
+    if (!fits) return null;
+  }
+  return out;
+}
+
 /**
  * `/events/export`, legacy's `?view=export`: the ticked events (`eids`, or
  * one `eid`), or a filter (`terms` or `filter_id`, with its `limit`).
@@ -298,6 +375,8 @@ export function parseEventNavSearch(search: Record<string, unknown>): EventNavSe
   delete out.group;
   delete out.terms;
   delete out.filter_id;
+  // The detail page walks one API page, so "All" means nothing to it.
+  if (out.page_size === 0) delete out.page_size;
   const fid = int(search.fid);
   return fid != null ? { ...out, fid } : out;
 }

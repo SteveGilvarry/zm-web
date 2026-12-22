@@ -15,7 +15,7 @@ import type { PaginatedResponse, ZmEvent } from '@/types';
 
 import { renderRoute } from '@/test/renderRoute';
 import { setupMockServer, server, db } from '@/test/msw/server';
-import { makeEvent, makeGroupMonitor, makeTag, paginated } from '@/test/fixtures';
+import { makeEvent, makeFilter, makeGroupMonitor, makeTag, paginated } from '@/test/fixtures';
 import { useEventsStripStore } from '@/stores/eventsStrip';
 
 setupMockServer();
@@ -977,6 +977,67 @@ describe('EventsListPage — modern skin', () => {
     expect(router.state.location.search).toEqual({ monitor_id: 1 });
     expect(urls.map((u) => u.searchParams.get('monitor_id'))).toEqual(['1']);
     expect(useEventsStripStore.getState().terms).toEqual({ monitor_id: 2 });
+  });
+
+  it('fills the strip from a filter\'s terms and keeps the filter\'s name', async () => {
+    db.filters = [makeFilter({ id: 7, name: 'Back door', query_json: JSON.stringify({ terms: [{ attr: 'MonitorId', op: '=', val: '2' }] }) })];
+    const urls = recordEventQueries();
+    const { router } = renderRoute('/events?filter_id=7');
+    expect(await screen.findByText('Matches of filter Back door')).toBeVisible();
+    await waitFor(() => expect(monitorChip()).toHaveAccessibleName('Monitor 1 active'));
+    await waitFor(() => expect(urls.map((u) => u.searchParams.get('monitor_id'))).toEqual(['2']));
+    expect(screen.queryByRole('button', { name: 'Back to the filter bar' })).toBeNull();
+
+    // The first edit turns the terms into the strip's own values.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Archived' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ monitor_id: 2, archived: true }));
+    expect(screen.queryByText('Matches of filter Back door')).toBeNull();
+  });
+
+  it('keeps the banner for terms the strip has no control for', async () => {
+    const terms = JSON.stringify([{ attr: 'MonitorId', op: '!=', val: '2' }]);
+    renderRoute(`/events?terms=${encodeURIComponent(terms)}`);
+    expect(await screen.findByTestId('events-terms-banner')).toHaveTextContent('Monitor Id not equal to 2');
+    expect(screen.queryByRole('button', { name: /^Monitor / })).toBeNull();
+    await rows();
+  });
+
+  it('switches paging off and on, and offers All', async () => {
+    const urls = recordEventQueries();
+    const user = userEvent.setup();
+    const { router } = renderRoute('/events?page_size=50');
+    await rows();
+    const perPage = screen.getByRole('combobox', { name: 'Events per page' });
+    expect(within(perPage).getAllByRole('option').at(-1)).toHaveTextContent('All');
+
+    const toggle = screen.getByRole('button', { name: 'Show all rows' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle);
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ page_size: 0 }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get('page_size')).toBe('1000'));
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await user.click(toggle);
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ page_size: 50 }));
+  });
+
+  it('puts the list in fullscreen', async () => {
+    const request = vi.fn(() => Promise.resolve());
+    HTMLElement.prototype.requestFullscreen = request;
+    renderRoute('/events');
+    await rows();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Fullscreen' }));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect((request.mock.contexts[0] as HTMLElement).contains(screen.getByRole('table'))).toBe(true);
+  });
+
+  it('opens the event preview from the thumbnail on hover', async () => {
+    renderRoute('/events');
+    await rows();
+    await userEvent.setup().hover(await screen.findByTestId('event-thumb-101'));
+    expect(await screen.findByTestId('event-thumb-video-101')).toHaveAttribute(
+      'src', expect.stringContaining('/events/101/stream/video.mp4'),
+    );
   });
 
   it('opens the column chooser from the toolbar', async () => {

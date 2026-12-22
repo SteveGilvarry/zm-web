@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +14,7 @@ import { BulkActionBar } from '@/features/events/BulkActionBar';
 import { ClassicEventsTable } from '@/features/events/ClassicEventsTable';
 import { ColumnChooser } from '@/features/events/ColumnChooser';
 import {
-  useEventsListPage, EVENTS_PAGE_SIZE_MAX, type ArchivedFilter,
+  useEventsListPage, EVENTS_ALL_PAGE_SIZE, type ArchivedFilter,
 } from '@/features/events/useEventsListPage';
 import { useNoteTypeOptions } from '@/features/events/noteTypes';
 import { tagPickFromOption } from '@/features/events/tagFilter';
@@ -45,18 +45,9 @@ export default function ClassicEventsListPage() {
   const toggleFilterBar = useUiStore((st) => st.toggleClassicEventsFilterBar);
   // bootstrap-table's fullscreen and pagination-switch toolbar buttons.
   const tableRef = useRef<HTMLDivElement>(null);
-  const [paginated, setPaginated] = useState(true);
-  const pagedSize = useRef(s.pageSize);
-  const togglePagination = () => {
-    if (paginated) {
-      pagedSize.current = s.pageSize;
-      s.setPageSize(EVENTS_PAGE_SIZE_MAX);
-      setPaginated(false);
-    } else {
-      s.setPageSize(pagedSize.current);
-      setPaginated(true);
-    }
-  };
+  const { paginated } = s;
+  /** Terms the strip has no boxes for: the banner takes its place. */
+  const termsBanner = s.termsMode && !s.termsMode.inStrip ? s.termsMode : null;
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen?.();
     else void tableRef.current?.requestFullscreen?.();
@@ -129,14 +120,14 @@ export default function ClassicEventsListPage() {
             </ClassicButton>
           </div>
 
-          {s.termsMode && (
+          {termsBanner && (
             <div className={clsx('flex-1 pt-4', !filterBarOpen && 'hidden')}>
-              <EventsTermsBanner variant="classic" mode={s.termsMode} editSearch={s.filterLinkSearch} onClear={s.clearTerms} />
+              <EventsTermsBanner variant="classic" mode={termsBanner} editSearch={s.filterLinkSearch} onClear={s.clearTerms} />
             </div>
           )}
           <div
             data-testid="events-filter-bar"
-            className={clsx('flex-wrap items-end justify-center gap-3 flex-1', filterBarOpen && !s.termsMode ? 'flex' : 'hidden')}
+            className={clsx('flex-wrap items-end justify-center gap-3 flex-1', filterBarOpen && !termsBanner ? 'flex' : 'hidden')}
           >
             {s.groups.length > 0 && (
               <ClassicFilterField label={<>{t('Group')} <span className="text-zinc-500">=</span></>} htmlFor="ev-group">
@@ -260,10 +251,10 @@ export default function ClassicEventsListPage() {
           {/* Legacy exports what the table shows: wall time and sizes like 568.40MB. */}
           <ClassicExportMenu onExport={(format) => s.exportTable(format, exportCells)} disabled={s.events.length === 0} />
           {/* bootstrap-table's pagination switch: off shows the whole
-              result in one go (capped at the API's page-size ceiling). */}
+              result in one go. */}
           <ClassicButton
             tone="primary"
-            onClick={togglePagination}
+            onClick={s.togglePagination}
             aria-pressed={!paginated}
             aria-label={paginated ? t('Hide pagination') : t('Show pagination')}
             title={paginated ? t('Hide pagination') : t('Show pagination')}
@@ -291,7 +282,6 @@ export default function ClassicEventsListPage() {
               showThumbs={s.showThumbs}
               thumbWidth={s.thumbWidth}
               detailSearch={s.detailSearch}
-              totals={s.totals}
               onOpenEvent={s.openEvent}
             />
             {paginated && (
@@ -304,7 +294,13 @@ export default function ClassicEventsListPage() {
               onPage={s.setPage}
               onPageSize={s.setPageSize}
               shown={s.pageRowCount}
+              pageSizeLabel={(n) => (n === EVENTS_ALL_PAGE_SIZE ? t('All') : String(n))}
             />
+            )}
+            {s.allTruncated && (
+              <p role="status" className="py-1 text-sm text-[#856404]">
+                {t('Only the first {{shown}} of {{total}} events are listed. Narrow the filter to see the rest.', { shown: s.pageRowCount, total: s.total })}
+              </p>
             )}
           </QueryState>
         </div>

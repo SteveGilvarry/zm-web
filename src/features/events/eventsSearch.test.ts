@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { FilterTerm } from '@/api/filters';
 import {
   monitorIdsFromSearch,
   monitorIdsToSearch,
@@ -7,6 +8,7 @@ import {
   toApiTimestamp,
   toZmDateTime,
   parseEventNavSearch,
+  stripFromTerms,
 } from './eventsSearch';
 
 describe('parseEventsSearch', () => {
@@ -136,5 +138,44 @@ describe('parseEventNavSearch — fid', () => {
     expect(parseEventNavSearch({ fid: 7, monitor_id: '3' })).toMatchObject({ fid: 7 });
     expect(parseEventNavSearch({ fid: '0' })).toEqual({});
     expect(parseEventNavSearch({ fid: 'x' })).toEqual({});
+  });
+});
+
+describe('stripFromTerms', () => {
+  const and = (attr: string, op: FilterTerm['op'], val: string): FilterTerm => ({ cnj: 'and', attr, op, val });
+
+  it('is the inverse of termsFromEventsSearch for what the strip can hold', () => {
+    const search = {
+      monitor_id: [1, 2], group: 3, start: '2026-08-21T06:37', end: '2026-08-21T07:00:05',
+      cause: 'Motion', notes: ['Motion', 'Signal'], tag: 'any' as const, archived: false,
+    };
+    expect(stripFromTerms(termsFromEventsSearch(search))).toEqual(search);
+    expect(stripFromTerms(termsFromEventsSearch({ tag: [4, 7], archived: true }))).toEqual({ tag: [4, 7], archived: true });
+  });
+
+  it('skips a blank term and ignores brackets around "and"', () => {
+    expect(stripFromTerms([
+      { obr: '1', attr: 'MonitorId', op: '=', val: '2' }, { ...and('Cause', 'LIKE', ''), cbr: '1' },
+    ])).toEqual({ monitor_id: 2 });
+  });
+
+  it.each<[string, FilterTerm[]]>([
+    ['an "or"', [{ attr: 'MonitorId', op: '=', val: '2' }, { cnj: 'or', attr: 'Archived', op: '=', val: '1' }]],
+    ['the same box twice', [and('Cause', 'LIKE', 'a'), and('Cause', 'LIKE', 'b')]],
+    ['an operator the box does not mean', [and('MonitorId', '!=', '2')]],
+    ['a strict date bound', [and('StartDateTime', '>', '2026-08-21 06:37:00')]],
+    ['a relative date', [and('StartDateTime', '>=', '-7 days')]],
+    ['an attribute with no box', [and('Name', 'LIKE', 'door')]],
+    ['a list with something that is not an id', [and('MonitorId', '=[]', '1,Front')]],
+  ])('leaves %s to the banner', (_what, terms) => {
+    expect(stripFromTerms(terms)).toBeNull();
+  });
+});
+
+describe('page_size=0', () => {
+  it('is "All" on the list and nothing on the detail page', () => {
+    expect(parseEventsSearch({ page_size: '0' }).page_size).toBe(0);
+    expect(parseEventsSearch({ page_size: '-5' }).page_size).toBeUndefined();
+    expect(parseEventNavSearch({ page_size: 0 }).page_size).toBeUndefined();
   });
 });

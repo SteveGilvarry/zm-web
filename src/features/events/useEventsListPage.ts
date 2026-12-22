@@ -36,11 +36,13 @@ import {
   notesFromSearch,
   notesToSearch,
   parseTermsParam,
+  stripFromTerms,
   tagsFromSearch,
   tagsToSearch,
   termsFromEventsSearch,
   type EventNavSearch,
   type EventsSearchParams,
+  type EventsStripValues,
 } from './eventsSearch';
 import { pickTags, resolveTagRule, tagPicksToApi, type TagPick } from './tagFilter';
 import { previewReasons, termsToPreviewQuery } from './termsPreview';
@@ -88,13 +90,35 @@ export function startTimeToDateInput(iso: string): string {
 
 export type ArchivedFilter = 'all' | 'archived' | 'unarchived';
 
+/** The "All" entry of the page-size list, `page_size=0` in the URL. */
+export const EVENTS_ALL_PAGE_SIZE = 0;
+
 /**
- * Page sizes offered in the selector — legacy's bootstrap-table list
+ * Page sizes offered in the selector: legacy's bootstrap-table list
  * (`data-page-list="[5, 10, 25, 50, 100, 200, 500, 1000, All]"` in
- * `events.php`) minus `All`: zm-api rejects `page_size > 1000` with a 400,
- * so 1000 is the ceiling and there is nothing to offer past it.
+ * `events.php`).
  */
-export const EVENTS_PAGE_SIZE_OPTIONS: readonly number[] = [5, 10, 25, 50, 100, 200, 500, 1000];
+export const EVENTS_PAGE_SIZE_OPTIONS: readonly number[] = [5, 10, 25, 50, 100, 200, 500, 1000, EVENTS_ALL_PAGE_SIZE];
+
+/**
+ * "All" is read in pages of 1000, at most this many. Past that the page
+ * would hold more rows than a browser draws; the list says it stopped.
+ */
+export const EVENTS_ALL_MAX_PAGES = 10;
+
+/** Every page of a listing as one, up to `EVENTS_ALL_MAX_PAGES`; `signal` stops it between pages. */
+export async function fetchAllEventPages(
+  fetchPage: (page: number, pageSize: number) => Promise<EventsPage>,
+  signal?: AbortSignal,
+): Promise<EventsPage> {
+  const first = await fetchPage(1, EVENTS_PAGE_SIZE_MAX);
+  const items = [...first.items];
+  for (let page = 2; page <= Math.min(first.last_page, EVENTS_ALL_MAX_PAGES); page++) {
+    signal?.throwIfAborted();
+    items.push(...(await fetchPage(page, EVENTS_PAGE_SIZE_MAX)).items);
+  }
+  return { ...first, items, per_page: items.length, current_page: 1, last_page: 1 };
+}
 
 /** zm-api's hard cap on `page_size`; anything larger comes back as a 400. */
 export const EVENTS_PAGE_SIZE_MAX = 1000;
@@ -190,7 +214,7 @@ export interface EventsListPageState {
 
   page: number;
   pageSize: number;
-  /** Selector options — the standard list plus whatever the config says. */
+  /** Selector options: the standard list plus whatever the config says. `EVENTS_ALL_PAGE_SIZE` is "All". */
   pageSizeOptions: number[];
   setPageSize: (n: number) => void;
   totalPages: number;
@@ -228,6 +252,11 @@ export interface EventsListPageState {
    * does not apply then; the page shows these terms instead.
    */
   termsMode: EventsTermsMode | null;
+  /** False while the pager is switched off and the list shows every row (bootstrap-table's switch). */
+  paginated: boolean;
+  togglePagination: () => void;
+  /** "All" stopped at `EVENTS_ALL_MAX_PAGES` with events left over. */
+  allTruncated: boolean;
   /** Leave the term list and go back to the strip. */
   clearTerms: () => void;
   /**
@@ -239,6 +268,11 @@ export interface EventsListPageState {
 }
 
 export interface EventsTermsMode {
+  /**
+   * The filter strip holds exactly these terms and the list runs on it. The
+   * first edit replaces them with the strip's own values.
+   */
+  inStrip: boolean;
   terms: FilterTerm[];
   /** The saved filter the terms came from, if any. */
   filterId?: number;
@@ -345,10 +379,48 @@ export function useEventsListPage(): EventsListPageState {
   });
   // Until the restored terms reach the URL, the first render already lists
   // with them, so the load sends one request and not a bare one first.
-  const search = useMemo(
+  const askedSearch = useMemo(
     () => (restored ? { ...restored, ...urlSearch } : urlSearch),
     [restored, urlSearch],
   );
+
+  // List Matches (`terms`) or a saved filter (`filter_id`, legacy's
+  // `?view=events&filter_id=`). Terms the strip can hold are shown in it and
+  // listed through it; the rest replace it (see `termsMode`).
+  const urlTerms = useMemo(() => parseTermsParam(askedSearch.terms), [askedSearch.terms]);
+  const filterId = askedSearch.filter_id;
+  const { data: savedFilter, isLoading: savedFilterLoading } = useQuery({
+    queryKey: ['filters', filterId],
+    queryFn: () => getFilter(filterId as number),
+    enabled: isAuthenticated && filterId !== undefined,
+  });
+  const { termsMode, strip } = useMemo((): { termsMode: EventsTermsMode | null; strip: EventsStripValues | null } => {
+    const of = (terms: FilterTerm[], filter?: Pick<EventsTermsMode, 'filterId' | 'filterName'>) => {
+      // No conditions is not a strip state: the banner says "every event".
+      const fit = terms.length > 0 ? stripFromTerms(terms, filterTimeZone) : null;
+      return {
+        termsMode: { ...filter, terms, reasons: fit ? [] : previewReasons(terms), loading: false, inStrip: fit !== null },
+        strip: fit,
+      };
+    };
+    if (urlTerms) return of(urlTerms);
+    if (filterId === undefined) return { termsMode: null, strip: null };
+    const base = { terms: [], filterId, inStrip: false };
+    if (!savedFilter) return { termsMode: { ...base, reasons: [], loading: savedFilterLoading }, strip: null };
+    const parsed = parseFilterQuery(savedFilter.query_json);
+    return parsed.ok
+      ? of(parsed.query.terms, { filterId, filterName: savedFilter.name })
+      : { termsMode: { ...base, filterName: savedFilter.name, reasons: [parsed.reason], loading: false }, strip: null };
+  }, [urlTerms, filterId, savedFilter, savedFilterLoading, filterTimeZone]);
+  /** The terms the list has to run as they are, because the strip cannot hold them. */
+  const rawTerms = termsMode && !termsMode.inStrip ? termsMode : null;
+  const search = useMemo((): EventsSearchParams => {
+    if (!strip) return askedSearch;
+    const out: EventsSearchParams = { ...askedSearch, ...strip };
+    delete out.terms;
+    delete out.filter_id;
+    return out;
+  }, [askedSearch, strip]);
   const urlHasTerms = FILTER_KEYS.some((k) => urlSearch[k] !== undefined);
   // The URL caught up; from here on it alone says what is listed.
   if (restored && urlHasTerms) setRestored(null);
@@ -371,7 +443,11 @@ export function useEventsListPage(): EventsListPageState {
   const setSearch = (patch: Partial<EventsSearchParams>) => {
     navigate({
       search: (prev: EventsSearchParams) => {
-        const next: Partial<EventsSearchParams> = { ...prev, ...patch };
+        // Editing a strip that shows a filter's terms makes them the strip's own.
+        const edited = strip && !('terms' in patch) && FILTER_KEYS.some((k) => k in patch);
+        const next: Partial<EventsSearchParams> = edited
+          ? { ...prev, ...strip, terms: undefined, filter_id: undefined, ...patch }
+          : { ...prev, ...patch };
         (Object.keys(next) as (keyof EventsSearchParams)[]).forEach((k) => {
           if (next[k] === undefined || next[k] === '' || next[k] === null) delete next[k];
         });
@@ -427,9 +503,6 @@ export function useEventsListPage(): EventsListPageState {
   const causeFilter = search.cause ?? '';
   const rawTag = search.tag;
   const tagFilter = useMemo(() => tagsFromSearch({ tag: rawTag }), [rawTag]);
-  // List Matches / a saved filter: the term list replaces the strip.
-  const urlTerms = useMemo(() => parseTermsParam(search.terms), [search.terms]);
-  const filterId = search.filter_id;
   const archivedFilter: ArchivedFilter =
     search.archived === true ? 'archived' : search.archived === false ? 'unarchived' : 'all';
 
@@ -452,7 +525,7 @@ export function useEventsListPage(): EventsListPageState {
   const endFilter = search.end ? dateInputToStartTime(search.end) : '';
 
   const page = search.page ?? 1;
-  const pageSize = clampPageSize(search.page_size ?? (configPageSize > 0 ? configPageSize : 25));
+  const pageSize = search.page_size === EVENTS_ALL_PAGE_SIZE ? EVENTS_ALL_PAGE_SIZE : clampPageSize(search.page_size ?? (configPageSize > 0 ? configPageSize : 25));
   const sortField = search.sort ?? legacySortFieldToApi(configSortField);
   const sortDir = search.dir ?? (configSortOrder.toLowerCase() === 'desc' ? 'desc' : 'asc');
 
@@ -463,22 +536,7 @@ export function useEventsListPage(): EventsListPageState {
     enabled: isAuthenticated,
   });
 
-  // A saved filter opened by id (legacy `?view=events&filter_id=`).
-  const { data: savedFilter, isLoading: savedFilterLoading } = useQuery({
-    queryKey: ['filters', filterId],
-    queryFn: () => getFilter(filterId as number),
-    enabled: isAuthenticated && filterId !== undefined,
-  });
-  const termsMode = useMemo((): EventsTermsMode | null => {
-    if (urlTerms) return { terms: urlTerms, reasons: previewReasons(urlTerms), loading: false };
-    if (filterId === undefined) return null;
-    if (!savedFilter) return { terms: [], filterId, reasons: [], loading: savedFilterLoading };
-    const parsed = parseFilterQuery(savedFilter.query_json);
-    return parsed.ok
-      ? { terms: parsed.query.terms, filterId, filterName: savedFilter.name, reasons: previewReasons(parsed.query.terms), loading: false }
-      : { terms: [], filterId, filterName: savedFilter.name, reasons: [parsed.reason], loading: false };
-  }, [urlTerms, filterId, savedFilter, savedFilterLoading]);
-  const termsHaveGroup = termsMode?.terms.some((term) => term.attr === 'Group') ?? false;
+  const termsHaveGroup = rawTerms?.terms.some((term) => term.attr === 'Group') ?? false;
 
   // Groups (legacy "Group" filter) — resolved to monitor ids client-side.
   const { data: groupsData } = useQuery({
@@ -487,7 +545,7 @@ export function useEventsListPage(): EventsListPageState {
     enabled: isAuthenticated,
     staleTime: 60_000,
   });
-  const needGroupMonitors = termsMode ? termsHaveGroup : groupFilter.length > 0;
+  const needGroupMonitors = rawTerms ? termsHaveGroup : groupFilter.length > 0;
   const { data: groupMonitorsData } = useQuery({
     queryKey: ['groups-monitors'],
     queryFn: () => listGroupMonitors({ page: 1, page_size: 1000 }),
@@ -551,8 +609,8 @@ export function useEventsListPage(): EventsListPageState {
   // through preview, which can say `start_time <=`.
   const usePreviewPath = monitorNeedsPreview || notesFilter.length > 1 || endFilter !== '';
   const groupReady = !needGroupMonitors || groupMonitorsData !== undefined;
-  const termsReady = !termsMode || (!termsMode.loading && termsMode.reasons.length === 0);
-  const termsKey = termsMode ? `${filterTimeZone ?? ''}|${JSON.stringify(termsMode.terms)}` : '';
+  const termsReady = !rawTerms || (!rawTerms.loading && rawTerms.reasons.length === 0);
+  const termsKey = rawTerms ? `${filterTimeZone ?? ''}|${JSON.stringify(rawTerms.terms)}` : '';
 
   const { data: eventsData, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [
@@ -561,15 +619,17 @@ export function useEventsListPage(): EventsListPageState {
       searchQuery, causeQuery, notesFilter, tagFilter,
       storageFilter ?? null, termsKey,
     ],
-    queryFn: async (): Promise<EventsPage> => {
+    queryFn: async (ctx): Promise<EventsPage> => {
       const empty: EventsPage = { items: [], total: 0, current_page: 1, per_page: pageSize, last_page: 1 };
-      if (termsMode) {
-        const res = await termsToPreviewQuery(termsMode.terms, {
+      const paged = (fetchPage: (page: number, pageSize: number) => Promise<EventsPage>) => (
+        pageSize === EVENTS_ALL_PAGE_SIZE ? fetchAllEventPages(fetchPage, ctx.signal) : fetchPage(page, pageSize));
+      if (rawTerms) {
+        const res = await termsToPreviewQuery(rawTerms.terms, {
           groupMonitors, sort: sortField, dir: sortDir, timeZone: filterTimeZone,
         });
-        // `termsMode.reasons` already caught what cannot be previewed.
+        // `rawTerms.reasons` already caught what cannot be previewed.
         if (!res.ok) return empty;
-        return previewFilter(res.ast, { page, page_size: pageSize });
+        return paged((p, size) => previewFilter(res.ast, { page: p, page_size: size }));
       }
       const archived = archivedFilter === 'all' ? undefined : archivedFilter === 'archived';
       if (usePreviewPath) {
@@ -589,11 +649,11 @@ export function useEventsListPage(): EventsListPageState {
           storageId: storageFilter,
           sort: sortField, dir: sortDir,
         });
-        return previewFilter(ast, { page, page_size: pageSize });
+        return paged((p, size) => previewFilter(ast, { page: p, page_size: size }));
       }
-      return getEvents({
-        page,
-        page_size: pageSize,
+      return paged((p, size) => getEvents({
+        page: p,
+        page_size: size,
         monitor_id: monitorScope?.[0],
         archived,
         storage_id: storageFilter,
@@ -607,7 +667,7 @@ export function useEventsListPage(): EventsListPageState {
         direction: sortDir,
         // Footer sums over the whole result, as legacy's `footerData` does.
         totals: true,
-      });
+      }));
     },
     // A term list's dates resolve in the zone, so it waits for it rather
     // than asking once in the viewer's zone and again in the server's.
@@ -708,8 +768,16 @@ export function useEventsListPage(): EventsListPageState {
     setSearch({ terms: undefined, filter_id: undefined, page: undefined });
   };
   const setPageSize = (n: number) => {
-    if (!Number.isFinite(n) || n <= 0) return;
-    setSearch({ page_size: clampPageSize(n), page: undefined });
+    if (!Number.isFinite(n) || n < 0) return;
+    setSearch({ page_size: n === EVENTS_ALL_PAGE_SIZE ? n : clampPageSize(n), page: undefined });
+  };
+  // bootstrap-table's pagination switch: off shows every row, on goes back
+  // to the page size it was switched off from.
+  const [pagedSize, setPagedSize] = useState<number | null>(null);
+  const paginated = pagedSize === null;
+  const togglePagination = () => {
+    setPagedSize(paginated ? pageSize : null);
+    setPageSize(pagedSize ?? EVENTS_ALL_PAGE_SIZE);
   };
   const toggleSort = (field: EventSortField) => {
     setSearch(
@@ -725,7 +793,8 @@ export function useEventsListPage(): EventsListPageState {
   };
 
   const pageSizeOptions = useMemo(
-    () => Array.from(new Set([...EVENTS_PAGE_SIZE_OPTIONS, pageSize])).sort((a, b) => a - b),
+    () => Array.from(new Set([...EVENTS_PAGE_SIZE_OPTIONS, pageSize]))
+      .sort((a, b) => (a || Infinity) - (b || Infinity)),
     [pageSize],
   );
 
@@ -751,10 +820,10 @@ export function useEventsListPage(): EventsListPageState {
   // page size included — so the detail page can re-fetch this exact page.
   // Several monitors (or a group) can only be listed through
   // `/filters/preview`, which the detail page cannot page, so the monitor
-  // filter only travels when it is a single id. A term list cannot travel at
-  // all, so in terms mode Prev / Next fall back to time order.
+  // filter only travels when it is a single id. A term list the strip cannot
+  // hold does not travel at all, so there Prev / Next fall back to time order.
   const detailSearch = useMemo<EventNavSearch>(() => {
-    if (termsMode) return {};
+    if (rawTerms) return {};
     const out: EventNavSearch = {
       monitor_id: monitorFilter.length === 1 ? monitorFilter[0] : undefined,
       cause: causeFilter || undefined,
@@ -765,7 +834,7 @@ export function useEventsListPage(): EventsListPageState {
       tag: tagsToSearch(tagFilter),
       q: search.q || undefined,
       page,
-      page_size: pageSize,
+      page_size: pageSize || EVENTS_PAGE_SIZE_MAX,
       sort: sortField,
       dir: sortDir,
     };
@@ -774,7 +843,7 @@ export function useEventsListPage(): EventsListPageState {
     }
     return out;
   }, [
-    termsMode, monitorFilter, causeFilter, archivedFilter, dateFilter, endFilter,
+    rawTerms, monitorFilter, causeFilter, archivedFilter, dateFilter, endFilter,
     notesFilter, tagFilter, search.q, page, pageSize, sortField, sortDir,
   ]);
 
@@ -875,6 +944,9 @@ export function useEventsListPage(): EventsListPageState {
     openEvent,
     exportTable,
 
+    paginated,
+    togglePagination,
+    allTruncated: pageSize === EVENTS_ALL_PAGE_SIZE && events.length < (eventsData?.total ?? 0),
     termsMode,
     clearTerms,
     timelineSearch,
