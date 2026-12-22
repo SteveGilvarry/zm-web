@@ -1,13 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { Eye, EyeOff, Shuffle } from 'lucide-react';
-import { listControls } from '@/api/controls';
+import { Eye, EyeOff, RefreshCw, Shuffle } from 'lucide-react';
 import { fieldClasses } from '@/components/common/styles';
+import { aspectOf, useAspectLock, type AspectLock } from './aspectLock';
 import { RESOLUTION_PRESETS, type FieldDef, type FieldValue } from './fields';
 import {
-  ManufacturerSelect, ModelSelect, StorageSelect, ServerSelect, ReturnLocationSelect, LinkedMonitorsSelect, UserSelect,
+  ManufacturerSelect, ModelSelect, StorageSelect, ServerSelect, ControlSelect, ReturnLocationSelect, LinkedMonitorsSelect, UserSelect,
 } from './RelationSelects';
 import { randomHexColour, HEX_COLOUR, storedOnly } from './editorState';
 import { estimatedRamUse } from './classicFields';
@@ -32,6 +31,7 @@ export function FieldInput({
   buttonClass,
   onChange,
   onUpdate,
+  aspectLock,
 }: {
   field: FieldDef;
   monitorId: number;
@@ -49,6 +49,8 @@ export function FieldInput({
   buttonClass?: string;
   onChange: (v: FieldValue) => void;
   onUpdate: (key: string, value: FieldValue) => void;
+  /** For 'resolution': the aspect lock's state, when the caller draws its checkbox (classic's own row). */
+  aspectLock?: AspectLock;
 }) {
   const { t } = useTranslation();
   const recipe = inputClass ?? ((bad: boolean) => fieldClasses('sm', bad));
@@ -219,7 +221,7 @@ export function FieldInput({
     // Coerce back to number when the option values are numeric — keeps the
     // PATCH body's types matching the backend schema (e.g. label_size:int,
     // return_location:int) instead of stringifying them.
-    const current = value == null ? '' : String(value);
+    const current = value == null || value === '' ? String(field.unsetAs ?? '') : String(value);
     const options = [...field.options, ...(storedOnly(field, stored) ? field.storedOnlyOptions! : [])]
       .filter((o) => !field.optionShown || field.optionShown(o.value, draft) || String(o.value) === current);
     const optionsAreNumeric = options.every((o) => typeof o.value === 'number');
@@ -255,7 +257,8 @@ export function FieldInput({
   }
 
   if (field.kind === 'color') {
-    return <ColorInput value={value} onChange={onChange} className={baseInput} randomizable={field.key === 'web_colour'} />;
+    return <ColorInput value={value} onChange={onChange} className={baseInput} randomizable={field.key === 'web_colour'}
+      swatchLabel={field.swatch ? field.label : undefined} />;
   }
 
   if (field.kind === 'resolution') {
@@ -265,32 +268,35 @@ export function FieldInput({
         height={draft.height}
         invalid={invalid}
         onChange={(w, h) => { onUpdate('width', w); onUpdate('height', h); }}
+        lock={aspectLock}
         className={baseInput}
       />
     );
   }
 
   if (field.kind === 'control-select') {
-    return <ControlSelect value={value} onChange={onChange} className={baseInput} />;
+    return <ControlSelect label={field.label} value={value} onChange={onChange} className={baseInput} namesOnly={field.namesOnly} />;
   }
   if (field.kind === 'storage-select') {
-    return <StorageSelect value={value} onChange={onChange} className={baseInput} zeroOption={field.zeroOption} />;
+    return <StorageSelect label={field.label} value={value} onChange={onChange} className={baseInput} zeroOption={field.zeroOption}
+      namesOnly={field.namesOnly} />;
   }
   if (field.kind === 'server-select') {
-    return <ServerSelect value={value} onChange={onChange} className={baseInput} />;
+    return <ServerSelect label={field.label} value={value} onChange={onChange} className={baseInput} />;
   }
   if (field.kind === 'manufacturer-select') {
-    return <ManufacturerSelect value={value} onChange={onChange} className={baseInput} />;
+    return <ManufacturerSelect label={field.label} value={value} onChange={onChange} className={baseInput} />;
   }
   if (field.kind === 'model-select') {
     const mid = draft.manufacturer_id == null ? null : Number(draft.manufacturer_id);
-    return <ModelSelect manufacturerId={mid} value={value} onChange={onChange} className={baseInput} />;
+    return <ModelSelect label={field.label} manufacturerId={mid} value={value} onChange={onChange} className={baseInput} />;
   }
   if (field.kind === 'return-location-select') {
-    return <ReturnLocationSelect monitorId={monitorId} value={value} onChange={onChange} className={baseInput} />;
+    return <ReturnLocationSelect label={field.label} monitorId={monitorId} controlId={draft.control_id} value={value} onChange={onChange}
+      className={baseInput} namesOnly={field.namesOnly} />;
   }
   if (field.kind === 'user-select') {
-    return <UserSelect value={value} onChange={onChange} className={baseInput} />;
+    return <UserSelect label={field.label} value={value} onChange={onChange} className={baseInput} />;
   }
   if (field.kind === 'linked-monitors') {
     return <LinkedMonitorsSelect selfId={monitorId} value={value} onChange={onChange} className={baseInput} />;
@@ -369,17 +375,23 @@ function PasswordInput({
  * Colour picker + editable text. ZoneMinder stores CSS colour strings, so
  * legacy rows can hold names (`red`); the picker only understands hex, so a
  * non-hex value shows as black in the swatch until the operator picks one.
+ *
+ * With `swatchLabel` it is legacy's version: the picker carries the field's
+ * name, a swatch shows the stored colour (names included) and there is no
+ * text box.
  */
 function ColorInput({
   value,
   onChange,
   className,
   randomizable,
+  swatchLabel,
 }: {
   value: FieldValue;
   onChange: (v: FieldValue) => void;
   className: string;
   randomizable?: boolean;
+  swatchLabel?: string;
 }) {
   const { t } = useTranslation();
   const text = value == null ? '' : String(value);
@@ -390,16 +402,20 @@ function ColorInput({
         type="color"
         value={hex}
         onChange={(e) => onChange(e.target.value)}
-        aria-label={t('Pick colour')}
+        aria-label={swatchLabel ?? t('Pick colour')}
         className="h-8 w-10 rounded border border-border-subtle bg-surface cursor-pointer p-0.5"
       />
-      <input
-        type="text"
-        value={text}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="#00d4ff"
-        className={clsx(className, 'font-mono flex-1')}
-      />
+      {swatchLabel ? (
+        <span aria-hidden data-testid="colour-swatch" className="inline-block h-5 w-6 border border-black" style={{ backgroundColor: text }} />
+      ) : (
+        <input
+          type="text"
+          value={text}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="#00d4ff"
+          className={clsx(className, 'font-mono flex-1')}
+        />
+      )}
       {randomizable && (
         <button
           type="button"
@@ -408,7 +424,7 @@ function ColorInput({
           title={t('Random colour')}
           className="p-1.5 rounded border border-border-subtle text-fg-dim hover:text-fg"
         >
-          <Shuffle size={12} />
+          {swatchLabel ? <RefreshCw size={14} aria-hidden /> : <Shuffle size={12} aria-hidden />}
         </button>
       )}
     </div>
@@ -418,23 +434,27 @@ function ColorInput({
 /**
  * Width × height with the legacy resolution preset list and a "preserve
  * aspect" lock: with the lock on, editing one side recomputes the other
- * from the ratio the pair had when the lock was switched on.
+ * from the ratio the pair had when the lock was switched on. The lock's
+ * checkbox is drawn here unless the caller holds `lock` and draws its own.
  */
 function ResolutionInput({
   width,
   height,
   invalid,
   onChange,
+  lock,
   className,
 }: {
   width: FieldValue;
   height: FieldValue;
   invalid: boolean;
   onChange: (w: FieldValue, h: FieldValue) => void;
+  lock?: AspectLock;
   className: string;
 }) {
   const { t } = useTranslation();
-  const [ratio, setRatio] = useState<number | null>(null);
+  const ownLock = useAspectLock();
+  const { ratio, setRatio } = lock ?? ownLock;
   const w = width == null ? '' : String(width);
   const h = height == null ? '' : String(height);
   const presetValue = w && h ? `${w}x${h}` : '';
@@ -449,10 +469,6 @@ function ResolutionInput({
     const nh = raw === '' ? null : Number(raw);
     if (ratio && nh) onChange(Math.max(1, Math.round(nh * ratio)), nh);
     else onChange(width, nh);
-  };
-  const toggleLock = () => {
-    const nw = Number(width), nh = Number(height);
-    setRatio(ratio ? null : nw > 0 && nh > 0 ? nw / nh : null);
   };
 
   return (
@@ -492,64 +508,12 @@ function ResolutionInput({
           <option key={p.label} value={`${p.width}x${p.height}`}>{p.label}</option>
         ))}
       </select>
-      <label className="inline-flex items-center gap-1.5 text-xs text-fg-muted cursor-pointer select-none">
-        <input type="checkbox" className="accent-accent" checked={ratio != null} onChange={toggleLock} />
-        {t('Preserve aspect ratio')}
-      </label>
-    </div>
-  );
-}
-
-/**
- * Control-type dropdown — sources options from /api/v3/controls. We
- * surface the friendly name in the option label, but the value is the
- * numeric control_id so PATCH bodies carry the right FK type.
- *
- * While the list is loading we still render the select but mark it as
- * disabled so the operator sees something rather than a blank gap. If the
- * fetch fails we surface a tiny error line under the field — the editor's
- * own save button stays enabled (the user might be backing out of an edit).
- */
-function ControlSelect({
-  value,
-  onChange,
-  className,
-}: {
-  value: FieldValue;
-  onChange: (v: FieldValue) => void;
-  className: string;
-}) {
-  const { t } = useTranslation();
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ['controls', { page_size: 200 }],
-    queryFn: () => listControls({ page: 1, page_size: 200 }),
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const controls = data?.items ?? [];
-
-  return (
-    <div>
-      <select
-        value={value == null ? '0' : String(value)}
-        onChange={(e) => {
-          const raw = e.target.value;
-          onChange(raw === '' || raw === '0' ? 0 : Number(raw));
-        }}
-        disabled={isLoading}
-        className={clsx(className, 'cursor-pointer')}
-      >
-        <option value="0">{t('None')}</option>
-        {controls.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}{c.protocol ? ` (${c.protocol})` : ''}
-          </option>
-        ))}
-      </select>
-      {isError && (
-        <p className="text-xs text-danger mt-1">
-          {t('Could not load control list — save will still work if you don’t change this field.')}
-        </p>
+      {!lock && (
+        <label className="inline-flex items-center gap-1.5 text-xs text-fg-muted cursor-pointer select-none">
+          <input type="checkbox" className="accent-accent" checked={ratio != null}
+            onChange={(e) => setRatio(e.target.checked ? aspectOf(width, height) : null)} />
+          {t('Preserve aspect ratio')}
+        </label>
       )}
     </div>
   );

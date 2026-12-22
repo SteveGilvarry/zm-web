@@ -9,7 +9,7 @@ import { useToast } from '@/components/common/toastStore';
 import { usePerms } from '@/features/auth/usePerms';
 import type { Monitor } from '@/types';
 import {
-  validateDraft, fieldErrorsFromDetails, tabForField, lockedKeys, visibleTabs, columnFields, playerOffered,
+  validateDraft, fieldErrorsFromDetails, tabForField, lockedKeys, visibleTabs, columnFields, isFieldVisible, visibleFields, playerOffered,
   PLAYER_SERVER_KEYS, disabledSaveValues,
   type TabDef, type FieldValue, type FieldErrors, type FieldContext,
 } from './fields';
@@ -18,7 +18,7 @@ import { useMonitorActions } from './useMonitorActions';
 import { useEncoderTemplates } from './useEncoderTemplates';
 import { copyZones } from './copyZones';
 import { extractEditableFields, sameValue, sameIdSet, isUnsetSecret } from './editorState';
-import { legacyErrors, legacyWarnings, splitPathCredentials, type OtherMonitors } from './legacyValidation';
+import { badNameCharacters, legacyErrors, legacyWarnings, splitPathCredentials, type OtherMonitors } from './legacyValidation';
 import { resolveManufacturer, resolveModel } from './relationLookups';
 
 /** The relation fields whose "enter new" box legacy reads on Save. */
@@ -62,6 +62,11 @@ export interface UseMonitorEditorOptions {
   onDeleted?: () => void;
   /** After a create, with the new row. The editor closes first. */
   onCreated?: (monitor: Monitor) => void;
+  /**
+   * Save was refused by the form's own checks: every problem, for a skin that
+   * announces them (legacy's `alert()`). The fields are marked either way.
+   */
+  onRefused?: (messages: string[]) => void;
   /** Tab to open on (legacy `?tab=`); unknown ids fall back to the first tab. */
   initialTab?: string;
 }
@@ -80,7 +85,7 @@ export interface UseMonitorEditorOptions {
  * edit in progress alone.
  */
 export function useMonitorEditor({
-  tabs, monitor, seed, onClose, onDeleted, onCreated, initialTab,
+  tabs, monitor, seed, onClose, onDeleted, onCreated, onRefused, initialTab,
 }: UseMonitorEditorOptions) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -228,6 +233,19 @@ export function useMonitorEditor({
     }
   }
 
+  /**
+   * What legacy alerts: a bad name on its own, since that check runs first;
+   * otherwise one line per problem. The bounds messages do not say which
+   * field they mean, so those get its label.
+   */
+  const refusals = (errors: FieldErrors): string[] => {
+    if (badNameCharacters(draft.name).length > 0 && errors.name) return [errors.name];
+    const bounds = validateDraft(tabs, draft, t);
+    const labels = new Map(tabs.flatMap((tab) => visibleFields(tab, draft)).map((f) => [f.key, f.label]));
+    return Object.entries(errors).map(([key, message]) =>
+      (key in bounds && labels.has(key) ? `${labels.get(key)}: ${message}` : message));
+  };
+
   const jumpToFirstError = (errors: FieldErrors) => {
     const withErrors = new Set(Object.keys(errors).map((k) => tabForField(tabs, k)));
     const id = tabs.find((tab) => withErrors.has(tab.id))?.id;
@@ -342,8 +360,9 @@ export function useMonitorEditor({
     const errors = validate(draft);
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      setSaveError(t('Fix the highlighted fields first.'));
       jumpToFirstError(errors);
+      if (onRefused) onRefused(refusals(errors));
+      else setSaveError(t('Fix the highlighted fields first.'));
       return;
     }
     // Legacy asks before saving something that will not work as expected.
@@ -387,6 +406,13 @@ export function useMonitorEditor({
           next.path = split.path;
           next.user = split.user;
           next.pass = split.pass;
+        }
+      }
+      // A setting the new Type brings into view is stored as it is shown (`unsetAs`), not as null.
+      if (key === 'type') {
+        for (const f of columnFields(tabs)) {
+          if (f.unsetAs == null || (next[f.key] ?? '') !== '') continue;
+          if (isFieldVisible(f, next) && !isFieldVisible(f, d)) next[f.key] = f.unsetAs;
         }
       }
       // Legacy `update_players`: turning a streaming server off drops its players back to Auto.

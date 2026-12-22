@@ -32,10 +32,10 @@ const LEGACY_FFMPEG: Record<string, string[]> = {
   recording: [
     'Recording', 'Storage Area', 'Save JPEGs', 'Video Writer', 'Optional Encoder Parameters',
     'Encoder HW Accel Name', 'Encoder HW Accel Device', 'Output Container', 'Use Wallclock Timestamps',
-    'Record Audio', 'Event Start Command', 'Event End Command',
+    'Whether to store the audio stream when saving an event.', 'Event Start Command', 'Event End Command',
   ],
   viewing: [
-    'Show', 'RTSPServer', 'RTSP Stream Name', 'Go2RTC Live Stream', 'RTSP2Web Live Stream', 'Janus Live Stream',
+    'Show', 'RTSP Server', 'RTSP Stream Name', 'Go2RTC Live Stream', 'RTSP2Web Live Stream', 'Janus Live Stream',
     'Default Player', 'Default Rate', 'Default Scale', 'Default Method For Event View',
   ],
   onvif: [

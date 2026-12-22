@@ -12,7 +12,7 @@ import { RequirePerm } from '@/features/auth/RequirePerm';
 import { usePerms } from '@/features/auth/usePerms';
 import type { Monitor } from '@/types';
 import {
-  useMonitorTabs, visibleFields, isFieldLocked, editLinkId,
+  useMonitorTabs, visibleFields, isFieldLocked, editLinkId, cautionFor,
   type FieldDef, type TabDef, type FieldValue, type FieldErrors, type FieldContext,
 } from './fields';
 import { MonitorActionsPanel } from './MonitorActionsPanel';
@@ -429,6 +429,7 @@ function FieldRow({ field, monitorId, draft, value, stored, isDirty, error, pass
   const locked = isFieldLocked(field, can);
   const span = field.span === 2 ? 'col-span-2' : 'col-span-2 md:col-span-1';
   const diagnostic = field.diagnostic?.(draft);
+  const caution = cautionFor(field, draft);
   const editId = editLinkId(value);
 
   return (
@@ -486,6 +487,7 @@ function FieldRow({ field, monitorId, draft, value, stored, isDirty, error, pass
         onUpdate={onUpdate}
       />
 
+      {caution && <p className="text-xs text-danger mt-1">{caution}</p>}
       {diagnostic && <p className="text-xs text-warn mt-1 leading-relaxed">{diagnostic}</p>}
       {storedOnly(field, stored) && field.storedOnlyWarning && (
         <p className="text-xs text-warn mt-1 leading-relaxed">{field.storedOnlyWarning}</p>
