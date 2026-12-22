@@ -2,7 +2,7 @@
  * Per-tile zoom and pan, after legacy's panzoom gestures on montage and
  * cycle tiles.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { PointerEvent } from 'react';
 import { TILE_VIEW_RESET, TILE_ZOOM_MAX, clampPan, useTileZoom, zoomAbout } from './tileZoom';
@@ -35,13 +35,16 @@ describe('zoomAbout', () => {
 });
 
 function pointer(over: Partial<{ shiftKey: boolean; ctrlKey: boolean; clientX: number; clientY: number; target: Element }> = {}) {
-  const el = document.createElement('div');
+  // Attached: a pointer can only be captured by an element in the document.
+  const el = document.body.appendChild(document.createElement('div'));
   el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
   return {
     shiftKey: false, ctrlKey: false, clientX: 100, clientY: 50, pointerId: 1,
     target: el, currentTarget: el, ...over,
   } as unknown as PointerEvent<HTMLElement>;
 }
+
+afterEach(() => document.body.replaceChildren());
 
 describe('useTileZoom gestures', () => {
   it('Shift+click zooms in, Ctrl+click zooms out, Ctrl+Shift+click resets', () => {

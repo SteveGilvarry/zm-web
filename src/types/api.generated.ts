@@ -6304,6 +6304,77 @@ export interface components {
             type: string;
             units: string;
         };
+        /** @description One box, as fractions of the analysed frame. */
+        LiveBox: {
+            /**
+             * Format: float
+             * @description 0 to 1. Absent for a motion region.
+             */
+            confidence?: number | null;
+            /**
+             * Format: float
+             * @description Height, as a fraction of the frame's height.
+             */
+            h: number;
+            /** @description The object's class. Absent for a motion region. */
+            label?: string | null;
+            /**
+             * Format: int64
+             * @description The tracker's id for this object, when the pipeline has a tracker.
+             */
+            track_id?: number | null;
+            /**
+             * Format: float
+             * @description Width, as a fraction of the frame's width.
+             */
+            w: number;
+            /**
+             * Format: float
+             * @description Left edge, 0 (left of the frame) to 1 (right).
+             */
+            x: number;
+            /**
+             * Format: float
+             * @description Top edge, 0 (top of the frame) to 1 (bottom).
+             */
+            y: number;
+            /** @description Names of the zones the box falls in. */
+            zones?: string[];
+        };
+        /** @description The boxes found in one analysed frame. */
+        LiveDetections: {
+            boxes: components["schemas"]["LiveBox"][];
+            /**
+             * Format: int32
+             * @description Height of the analysed frame in pixels.
+             */
+            frame_h: number;
+            /**
+             * Format: int32
+             * @description Width of the analysed frame in pixels, should a client want them back.
+             */
+            frame_w: number;
+            /** @description `detection` (objects) or `motion` (regions that moved). */
+            kind: string;
+            /** Format: int32 */
+            monitor_id: number;
+            /**
+             * Format: int64
+             * @description The analysed frame's own timestamp, in microseconds on that stream's
+             *     clock. Two streams of one camera do not share a clock.
+             */
+            pts_us?: number | null;
+            /**
+             * Format: int32
+             * @description Which of the camera's streams was analysed.
+             */
+            stream_id?: number | null;
+            /**
+             * Format: int64
+             * @description When the worker reported it, in microseconds since the Unix epoch.
+             */
+            time_us?: number | null;
+        };
     };
     responses: never;
     parameters: never;
