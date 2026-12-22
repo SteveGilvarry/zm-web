@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { listMonitorPresets, type MonitorPreset } from '@/api/monitorPresets';
+import { useMemo } from 'react';
 import { useAuthStore } from '@/stores/auth';
 
-/** Every monitor preset, for the Add dialog's picker. Cached; the table is seed data. */
+/** Every monitor preset by name, as legacy orders them, for the preset pickers. Cached; the table is seed data. */
 export function usePresets(enabled = true): { presets: MonitorPreset[]; isLoading: boolean; isError: boolean } {
   const { isAuthenticated } = useAuthStore();
   const q = useQuery({
@@ -11,5 +12,6 @@ export function usePresets(enabled = true): { presets: MonitorPreset[]; isLoadin
     enabled: enabled && isAuthenticated,
     staleTime: 10 * 60_000,
   });
-  return { presets: q.data?.items ?? [], isLoading: q.isLoading, isError: q.isError };
+  const presets = useMemo(() => [...(q.data?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [q.data]);
+  return { presets, isLoading: q.isLoading, isError: q.isError };
 }
