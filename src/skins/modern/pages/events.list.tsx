@@ -113,7 +113,8 @@ export default function EventsListPage() {
       <main className="flex-1 min-h-0 flex flex-col">
         {/* The query line: everything you change often, in one row. */}
         <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-11 shrink-0 border-b border-border-subtle bg-surface">
-          <div className="relative">
+          {/* Gives up width first, so the icons stay on one line at 1280 px. */}
+          <div className="relative flex-1 min-w-28 max-w-44">
             <Search className="absolute start-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-fg-faint" aria-hidden />
             <input
               type="search"
@@ -122,7 +123,7 @@ export default function EventsListPage() {
               title={t('Matches id, monitor, name, cause, notes, times, scores and more')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={clsx(field, 'ps-7 pe-2 py-1 w-44 text-sm')}
+              className={clsx(field, 'ps-7 pe-2 py-1 w-full text-sm')}
             />
           </div>
 

@@ -445,3 +445,15 @@ test.describe('Manage Tags and the Export page', () => {
     });
   }
 });
+
+test('modern: the toolbar keeps to one line on a 1280 px laptop @skin:modern @route:events.list', async ({
+  loggedInPage: page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await gotoSkin(page, '/events', 'modern');
+  const search = page.getByRole('searchbox', { name: 'Search events' });
+  const refresh = page.getByRole('button', { name: 'Refresh events' });
+  await expect(refresh).toBeVisible();
+  const top = async (l: typeof search) => { const b = (await l.boundingBox())!; return b.y + b.height / 2; };
+  expect(Math.abs((await top(refresh)) - (await top(search)))).toBeLessThan(8);
+});
