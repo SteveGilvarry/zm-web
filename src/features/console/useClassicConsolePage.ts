@@ -111,7 +111,7 @@ export interface ClassicConsolePageState {
   /** What the editor starts from; null while it is closed. */
   editorSeed: MonitorEditorSeed | null;
   openAdd: () => void;
-  /** Add, starting from a prefill (an ONVIF profile from Scan Network's "Edit first"). */
+  /** Add, starting from a prefill (a stream from Scan Network). */
   openAddWith: (prefill: Partial<MonitorCreatePayload>) => void;
   closeAdd: () => void;
   cloneSelected: () => void;

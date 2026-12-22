@@ -12,7 +12,7 @@ import { QueryState } from '@/components/common/QueryState';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { MonitorPreview } from '@/components/monitors/MonitorPreview';
 import { ClassicMonitorEditor } from '@/skins/classic/components/monitor/ClassicMonitorEditor';
-import { ScanNetworkButton } from '@/features/console/ScanNetworkButton';
+import { ClassicAddMonitors } from '@/skins/classic/components/AddMonitors';
 import { useRestartMonitors } from '@/features/console/restartMonitors';
 import { useClassicConsolePage, type ClassicConsolePageState, type EventsScope } from '@/features/console/useClassicConsolePage';
 import { CONSOLE_COLUMNS, consoleColumnLabel, type ConsoleColumnKey } from '@/features/console/consoleColumns';
@@ -60,6 +60,7 @@ export default function ClassicConsolePage() {
   const groupPathsFor = useMonitorGroupPaths(can('groups', 'View'));
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const restart = useRestartMonitors();
+  const [scanOpen, setScanOpen] = useState(false);
 
   if (!page.isAuthenticated) return null;
 
@@ -106,8 +107,9 @@ export default function ClassicConsolePage() {
 
   return (
     <AppShell title={t('Console')}>
-      {/* Add / Clone is legacy's own monitor page; the console stays mounted, hidden, underneath. */}
-      <ClassicPage hidden={!!page.editorSeed}>
+      {/* Add / Clone and Scan Network are pages of their own in legacy; the
+          console stays mounted, hidden, underneath. */}
+      <ClassicPage hidden={!!page.editorSeed || scanOpen}>
         {showFilters && (
           <ClassicFilterRow state={page.filter} className="mb-2" />
         )}
@@ -159,14 +161,9 @@ export default function ClassicConsolePage() {
             </span>
           )}
           <RequirePerm feature="monitors" level="Edit">
-            <ScanNetworkButton
-              onEditFirst={page.openAddWith}
-              trigger={(open) => (
-                <ClassicButton tone="primary" icon={<Wifi size={14} />} onClick={open} title={t('Network Scan')}>
-                  {t('Scan Network')}
-                </ClassicButton>
-              )}
-            />
+            <ClassicButton tone="primary" icon={<Wifi size={14} />} onClick={() => setScanOpen(true)} title={t('Network Scan')}>
+              {t('Scan Network')}
+            </ClassicButton>
           </RequirePerm>
           {/* console.php:184-215: the verb group renders for everyone. Add is
               disabled without Monitors Create; the others are disabled until
@@ -334,6 +331,14 @@ export default function ClassicConsolePage() {
         />
       </ClassicPage>
 
+      {scanOpen && (
+        <ClassicAddMonitors
+          monitors={page.data.monitors}
+          hidden={!!page.editorSeed}
+          onAdd={(prefill) => (prefill ? page.openAddWith(prefill) : page.openAdd())}
+          onBack={() => setScanOpen(false)}
+        />
+      )}
       {page.editorSeed && <ClassicMonitorEditor seed={page.editorSeed} onClose={page.closeAdd} />}
     </AppShell>
   );

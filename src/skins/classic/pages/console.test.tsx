@@ -163,6 +163,7 @@ function stub(options: StubOptions = {}) {
     http.get('/api/v3/manufacturers', () => HttpResponse.json(paged([{ id: 7, name: 'Hikvision' }], { per_page: 500 }))),
     http.get('/api/v3/models', () => HttpResponse.json(paged([{ id: 9, name: 'DS-2CD' }], { per_page: 500 }))),
     configListHandler(cfg),
+    http.post('/api/v3/discovery/probe', () => HttpResponse.json([])),
     // EXPORT
     http.get('/api/v3/host/getVersion', () => HttpResponse.json({ version: '1.39.41', api_version: '3', db_version: '1.39.41' })),
     http.get('/api/v3/monitors/:id/zones', () => HttpResponse.json(paged([], { per_page: 1000 }))),
@@ -575,8 +576,10 @@ describe('ClassicConsolePage — toolbar gating', () => {
     useMonitorFilterStore.getState().setCapturing(['None']);
     const user = userEvent.setup();
     stub();
-    await mountAndSettle();
-    await user.click(await screen.findByRole('button', { name: '1 filter on' }));
+    await mount();
+    expect(await screen.findByTestId('console-row-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('console-row-1')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '1 filter on' }));
     expect(screen.getByRole('group', { name: 'Monitor filter bar' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '1 filter on' })).toBeNull();
   });
@@ -744,9 +747,25 @@ describe('ClassicConsolePage — verbs', () => {
     stub();
     await mountAndSettle();
     await user.click(screen.getByRole('button', { name: 'Scan Network' }));
-    expect(await screen.findByRole('dialog', { name: 'Scan network for cameras' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Legacy's add_monitors page takes the console's place, and Back returns.
+    expect(await screen.findByRole('toolbar', { name: 'Add Monitors' })).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Console actions' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('toolbar', { name: 'Console actions' })).toBeInTheDocument();
+  });
+
+  it('Add on the scan page opens the editor, and Cancel comes back to the scan', async () => {
+    const user = userEvent.setup();
+    stub();
+    signIn({ ...ALL_EDIT, perms: { ...ALL_EDIT.perms, monitors: 'Create' } });
+    await mountAndSettle();
+    await user.click(screen.getByRole('button', { name: 'Scan Network' }));
+    const scan = await screen.findByRole('toolbar', { name: 'Add Monitors' });
+    await user.click(within(scan).getByRole('button', { name: 'Add' }));
+    const editor = await screen.findByTestId('monitor-editor');
+    expect(screen.queryByRole('toolbar', { name: 'Add Monitors' })).toBeNull();
+    await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('toolbar', { name: 'Add Monitors' })).toBeInTheDocument();
   });
 
   it('does not delete when the confirm is dismissed', async () => {

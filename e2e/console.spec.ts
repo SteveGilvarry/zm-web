@@ -297,6 +297,31 @@ test.describe('Monitors table', () => {
     });
   }
 
+  // Console T2: Scan Network is legacy's add_monitors page. The scan is
+  // answered here, so no packet leaves the stack; nothing is saved.
+  test('classic Scan Network lists the cameras found and Add opens the editor filled in @flow:monitors.scan-network @skin:classic @route:monitors.list', async ({
+    loggedInPage: page,
+  }) => {
+    const xaddr = 'http://192.0.2.77/onvif/device_service';
+    await page.route((url) => url.pathname === '/api/v3/discovery/probe', (route) => route.fulfill({
+      json: [{ endpoint_reference: 'urn:e2e', xaddrs: [xaddr], types: [], name: 'zz-r4-Porch', hardware: null, location: null, monitor_id: null }],
+    }));
+    await page.route((url) => url.pathname === '/api/v3/discovery/inspect', (route) => route.fulfill({
+      json: {
+        device_service: xaddr, manufacturer: 'Acme', model: 'A1',
+        profiles: [{ token: 'main', name: 'main', encoding: 'H264', width: 1280, height: 720, stream_uri: 'rtsp://192.0.2.77:554/main' }],
+      },
+    }));
+    await gotoSkin(page, '/monitors', 'classic');
+    await page.getByRole('button', { name: 'Scan Network' }).click();
+
+    const table = page.getByRole('table', { name: 'Add Monitors' });
+    await expect(table.getByRole('cell', { name: 'rtsp://192.0.2.77:554/main' })).toBeVisible();
+    await table.getByRole('button', { name: 'Add zz-r4-Porch' }).click();
+    const editor = page.getByTestId('monitor-editor');
+    await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('zz-r4-Porch');
+  });
+
   // Console T4 and monitor row 144 in classic (#79, #102): Clone needs
   // exactly one ticked row and opens the editor filled from it; nothing is
   // created until Save.
