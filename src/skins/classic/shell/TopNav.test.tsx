@@ -374,3 +374,41 @@ describe('ClassicTopNav — brand, flip and log state', () => {
     expect(log).not.toHaveClass('text-classic-nav-fg');
   });
 });
+
+describe('ClassicTopNav — narrow screens', () => {
+  // jsdom applies no stylesheet, so the breakpoint is read from the classes:
+  // `max-md:hidden` is what folds the menu below 768 px.
+  const nav = () => document.getElementById('classic-main-nav')!;
+
+  it('folds the menu behind Toggle navigation', async () => {
+    signIn();
+    renderWithProviders(<ClassicTopNav />);
+    const toggle = screen.getByRole('button', { name: 'Toggle navigation' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(nav()).toHaveClass('max-md:hidden');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(nav()).not.toHaveClass('max-md:hidden');
+    await userEvent.click(toggle);
+    expect(nav()).toHaveClass('max-md:hidden');
+  });
+
+  it('folds it again on the next page', async () => {
+    signIn();
+    const { rerender } = renderWithProviders(<ClassicTopNav />);
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle navigation' }));
+    pathname = '/events';
+    rerender(<ClassicTopNav />);
+    expect(nav()).toHaveClass('max-md:hidden');
+  });
+
+  it('Toggle gauges flips the stat strip', async () => {
+    signIn();
+    renderWithProviders(<ClassicTopNav />);
+    const gauges = screen.getByRole('button', { name: 'Toggle gauges' });
+    expect(gauges).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(gauges);
+    expect(useUiStore.getState().classicStatBarOpen).toBe(false);
+    expect(gauges).toHaveAttribute('aria-expanded', 'false');
+  });
+});

@@ -115,6 +115,30 @@ describe('Sidebar — account sheet', () => {
   });
 });
 
+describe('Sidebar — Change password', () => {
+  const openSheet = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Account admin' }));
+    return screen.findByRole('dialog');
+  };
+
+  it('is offered in the sidebar and the account sheet with ZM_USER_SELF_EDIT on', async () => {
+    configRows = [{ name: 'ZM_USER_SELF_EDIT', value: '1' }];
+    renderWithProviders(<Sidebar />);
+    expect(await screen.findByRole('button', { name: 'Change password' })).toBeInTheDocument();
+    const sheet = await openSheet();
+    expect(within(sheet).getByRole('button', { name: 'Change password' })).toBeInTheDocument();
+  });
+
+  it('is left out of both with it off, as legacy refuses the edit', async () => {
+    configRows = [{ name: 'ZM_USER_SELF_EDIT', value: '0' }];
+    renderWithProviders(<Sidebar />);
+    await new Promise((r) => setTimeout(r, 50));
+    const sheet = await openSheet();
+    expect(within(sheet).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change password', hidden: true })).toBeNull();
+  });
+});
+
 describe('Sidebar — follows the operator menu (MenuItems)', () => {
   const ALL = { stream: 'View', events: 'View', control: 'View', monitors: 'View', groups: 'View', system: 'Edit' };
   beforeAll(() => {
@@ -155,7 +179,7 @@ describe('Sidebar — follows the operator menu (MenuItems)', () => {
     expect(within(nav).getByRole('link', { name: 'Monitors' })).toBeInTheDocument();
   });
 
-  it('reorders entries within their group by sort order', async () => {
+  it('reorders entries by sort order', async () => {
     menu = [
       makeMenuItem({ id: 1, menu_key: 'Console', sort_order: 1 }),
       makeMenuItem({ id: 2, menu_key: 'MontageReview', sort_order: 2 }),
@@ -166,6 +190,22 @@ describe('Sidebar — follows the operator menu (MenuItems)', () => {
     renderWithProviders(<Sidebar />);
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Log' })).toBeNull());
     expect(linkNames().slice(0, 6)).toEqual(['Console', 'Monitors', 'Review', 'Cycle', 'Montage', 'Events']);
+  });
+
+  it('follows the menu order across the groups, with an added link where the menu has it', async () => {
+    menu = [
+      makeMenuItem({ id: 1, menu_key: 'Log', sort_order: 1 }),
+      makeMenuItem({ id: 2, menu_key: 'Events', sort_order: 2 }),
+      makeMenuItem({ id: 3, menu_key: 'Wiki', sort_order: 3, link: 'https://wiki.example.com' }),
+      makeMenuItem({ id: 4, menu_key: 'Console', sort_order: 4 }),
+      makeMenuItem({ id: 5, menu_key: 'Montage', sort_order: 5 }),
+    ];
+    renderWithProviders(<Sidebar />);
+    await screen.findByRole('link', { name: 'Wiki' });
+    expect(linkNames().slice(0, 6)).toEqual(['Log', 'Events', 'Wiki', 'Console', 'Monitors', 'Montage']);
+    // The pages with no menu row stay reachable below, once each.
+    expect(linkNames()).toContain('Menu');
+    expect(new Set(linkNames()).size).toBe(linkNames().length);
   });
 
   it('keeps the fixed list while the menu request fails', async () => {
