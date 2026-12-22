@@ -15,6 +15,9 @@ import {
   Download,
   FilterX,
   History,
+  Tags,
+  Maximize2,
+  Rows3,
 } from 'lucide-react';
 import { ExportMenu } from '@/components/common/ExportMenu';
 import { EventsTermsBanner } from '@/features/events/EventsTermsBanner';
@@ -29,7 +32,8 @@ import { EventsSortBar } from '@/features/events/EventsSortBar';
 import { formatBytes } from '@/lib/format';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { formatDuration } from '@/features/events/duration';
-import { useEventsListPage } from '@/features/events/useEventsListPage';
+import { useIsFullscreen } from '@/hooks/useIsFullscreen';
+import { useEventsListPage, EVENTS_ALL_PAGE_SIZE } from '@/features/events/useEventsListPage';
 import { useNoteTypeOptions } from '@/features/events/noteTypes';
 import { Chip } from '@/features/monitors/MonitorFilterBar';
 import { EventCard } from '../components/EventCard';
@@ -70,6 +74,7 @@ export default function EventsListPage() {
     page, pageSize, pageSizeOptions, setPageSize, totalPages, setPage, prevPage, nextPage,
     selectedIds, toggleSelected, clearSelection, showThumbs, monitorLookup,
     filterLinkSearch, exportTable, detailSearch, openEvent, termsMode, clearTerms, timelineSearch,
+    paginated, togglePagination, allTruncated,
   } = state;
   // The export writes each cell as the table shows it: server-zone times,
   // sizes in units, the table's duration.
@@ -84,6 +89,15 @@ export default function EventsListPage() {
     unarchived: t('Unarchived'),
     archived: t('Archived'),
   } as const;
+
+  const regionRef = useRef<HTMLDivElement>(null);
+  const isFullscreen = useIsFullscreen(regionRef);
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void regionRef.current?.requestFullscreen?.();
+  };
+  /** The strip shows what the list runs on, a filter's terms included. */
+  const stripShown = !termsMode || termsMode.inStrip;
 
   if (!isAuthenticated) return null;
 
@@ -112,9 +126,9 @@ export default function EventsListPage() {
             />
           </div>
 
-          {/* A term list from the filter editor replaces the strip (see the
-              banner below), as on legacy's events page. */}
-          {!termsMode && (
+          {/* A filter's terms fill these controls. Terms they cannot hold
+              replace them (see the banner below). */}
+          {stripShown && (
           <>
           {/* Legacy's Monitor box is a multi-select, so this one is too: a
               checkbox chip, empty meaning every monitor. */}
@@ -287,10 +301,32 @@ export default function EventsListPage() {
               className={clsx(field, 'px-1 py-0.5 text-xs cursor-pointer')}
             >
               {pageSizeOptions.map((n) => (
-                <option key={n} value={n}>{n}</option>
+                <option key={n} value={n}>{n === EVENTS_ALL_PAGE_SIZE ? t('All') : n}</option>
               ))}
             </select>
           </label>
+
+          <button
+            type="button"
+            onClick={togglePagination}
+            aria-pressed={!paginated}
+            aria-label={t('Show all rows')}
+            title={t('Show all rows')}
+            className={clsx(toolBtn, !paginated && 'bg-accent/15 text-accent')}
+          >
+            <Rows3 className="w-4 h-4" aria-hidden />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-pressed={isFullscreen}
+            aria-label={t('Fullscreen')}
+            title={t('Fullscreen')}
+            className={toolBtn}
+          >
+            <Maximize2 className="w-4 h-4" aria-hidden />
+          </button>
 
           <ExportMenu label={t('Export data')} onExport={(format) => exportTable(format, exportCells)} disabled={events.length === 0} triggerClassName={clsx(toolBtn, 'inline-flex items-center gap-0.5')}>
             <Download className="w-4 h-4" aria-hidden />
@@ -301,12 +337,16 @@ export default function EventsListPage() {
             <History className="w-4 h-4" />
           </Link>
 
+          <Link to="/events/tags" className={toolBtn} aria-label={t('Manage Tags')} title={t('Manage Tags')}>
+            <Tags className="w-4 h-4" aria-hidden />
+          </Link>
+
           <button type="button" onClick={() => refetch()} className={toolBtn} aria-label={t('Refresh events')}>
             <RefreshCw className="w-4 h-4" />
           </button>
         </div>
 
-        {termsMode && (
+        {termsMode && (!termsMode.inStrip || termsMode.filterName) && (
           <EventsTermsBanner mode={termsMode} editSearch={filterLinkSearch} onClear={clearTerms} />
         )}
 
@@ -333,7 +373,7 @@ export default function EventsListPage() {
 
         {/* The list is the page: it owns the remaining height and scrolls
             inside itself, so the query line and the pager stay put. */}
-        <div className="flex-1 min-h-0 overflow-auto p-3">
+        <div ref={regionRef} className="flex-1 min-h-0 overflow-auto p-3 bg-bg">
           {view === 'cards' && (
             <div className="mb-3">
               <EventsSortBar sortField={sortField} sortDir={sortDir} onToggle={toggleSort} />
@@ -392,6 +432,11 @@ export default function EventsListPage() {
         {/* Status bar: what this page is showing, and how to leave it. */}
         <div className="flex items-center gap-3 px-3 py-2 shrink-0 border-t border-border-subtle bg-surface text-xs text-fg-dim">
           <span>{t('Showing {{shown}} of {{total}} events', { shown: events.length, total })}</span>
+          {allTruncated && (
+            <span role="status" className="text-warn">
+              {t('Only the first {{shown}} of {{total}} events are listed. Narrow the filter to see the rest.', { shown: events.length, total })}
+            </span>
+          )}
           {events.length > 0 && (
             <>
               {/* Over the whole result when the API summed it, else the page. */}

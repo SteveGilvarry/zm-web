@@ -1073,14 +1073,10 @@ describe('ClassicEventDetailPage — files, export and video', () => {
     expect(screen.queryByTestId('event-missing-files')).toBeNull();
   });
 
-  it('Export opens the export dialog on this event', async () => {
-    const user = userEvent.setup();
+  it('Export links to the export page on this event', async () => {
     stub();
     await mountAndSettle();
-    await user.click(screen.getByRole('button', { name: 'Export' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Export Options' });
-    expect(dialog).toHaveTextContent('Export the following 1 event:');
-    expect(within(dialog).getByText('Front Door')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Export' })).toHaveAttribute('href', expect.stringMatching(/^\/events\/export/));
   });
 
   it("Generate Video opens the video dialog with the event's files", async () => {

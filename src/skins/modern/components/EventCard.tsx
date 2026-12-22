@@ -12,10 +12,12 @@ import {
   Mail,
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
-import { getEventThumbnailUrl, getEventVideoUrl } from '@/api/events';
+import { getEventVideoUrl } from '@/api/events';
 import type { ZmEvent } from '@/types';
 import { eventDurationSeconds } from '@/features/events/duration';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
+import { useZmConfig } from '@/features/config/useZmConfig';
+import { EventThumbnail } from '@/features/events/EventThumbnail';
 import type { EventNavSearch } from '@/features/events/eventsSearch';
 
 // Rotation transform for events-list thumbnails (square layout footprint,
@@ -60,6 +62,8 @@ export function EventCard({
   detailSearch?: EventNavSearch;
 }) {
   const { t } = useTranslation();
+  // `ZM_WEB_ANIMATE_THUMBS`: hovering a thumbnail opens a popup that plays the event.
+  const animateThumbs = useZmConfig('ZM_WEB_ANIMATE_THUMBS', true);
   // ZoneMinder's configured patterns and server zone, not the raw locale.
   const { formatDate, formatTime } = useDateTimeFormat();
   const startTime = event.start_date_time ? new Date(event.start_date_time) : null;
@@ -95,14 +99,14 @@ export function EventCard({
       >
       {showThumbnail && (
       <div className="w-32 aspect-square relative shrink-0">
-        <img
-          src={getEventThumbnailUrl(event.id, token || undefined)}
-          alt={event.name}
+        <EventThumbnail
+          eventId={event.id}
+          token={token}
+          animate={animateThumbs}
+          startTime={event.start_date_time}
+          decorative
           className="w-full h-full object-contain rounded-lg"
           style={thumbnailRotationStyle(event.orientation)}
-          onError={(e) => {
-            e.currentTarget.style.display = 'none';
-          }}
         />
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <Play size={32} className="text-white/80 drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]" />

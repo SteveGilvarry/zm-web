@@ -10,6 +10,7 @@ import { useZmConfig } from '@/features/config/useZmConfig';
 import { useServerTimeZone } from '@/features/config/useDateTimeFormat';
 import { getAllMonitors } from '@/api/monitors';
 import { getStorageList } from '@/api/storage';
+import { listTags, type Tag } from '@/api/tags';
 import { getUsers } from '@/api/users';
 import {
   listFilters, createFilter, updateFilter, deleteFilter,
@@ -40,6 +41,13 @@ export interface FiltersPageState {
   filters: FilterModel[];
   monitors: Monitor[];
   storage: ZmStorage[];
+  /** Every tag by name, for "Tag all matches"; empty hides that action, as legacy does. */
+  tags: Tag[];
+  /**
+   * The tag "Tag all matches" applies: the draft's, or the first tag when the
+   * draft names none that exists, which is what legacy's select falls back to.
+   */
+  autoTagId: number | null;
   /** For "User to run filter as" (empty when the caller may not list users). */
   users: User[];
 
@@ -134,12 +142,12 @@ export interface PendingConfirm {
 
 export type FlagKey =
   | 'auto_archive' | 'auto_unarchive' | 'auto_video' | 'auto_upload' | 'auto_email'
-  | 'auto_message' | 'auto_execute' | 'auto_delete' | 'auto_copy' | 'auto_move'
+  | 'auto_message' | 'auto_execute' | 'auto_delete' | 'auto_copy' | 'auto_tag' | 'auto_move'
   | 'update_disk_space' | 'background' | 'concurrent' | 'lock_rows';
 
 export const ACTION_FLAGS: FlagKey[] = [
   'auto_archive', 'auto_unarchive', 'update_disk_space', 'auto_video', 'auto_upload',
-  'auto_email', 'auto_message', 'auto_execute', 'auto_delete', 'auto_copy', 'auto_move',
+  'auto_email', 'auto_message', 'auto_execute', 'auto_delete', 'auto_copy', 'auto_tag', 'auto_move',
 ];
 
 export const EMPTY_QUERY: FilterQuery = {
@@ -232,6 +240,12 @@ export function useFiltersPage(): FiltersPageState {
     enabled: isAuthenticated && canListUsers,
     staleTime: 5 * 60_000,
   });
+  const tagsQ = useQuery({
+    queryKey: ['filters', 'lookup', 'tags'],
+    queryFn: () => listTags({ page_size: 500 }),
+    enabled: isAuthenticated,
+    staleTime: 60_000,
+  });
   const me = useMe();
   const claimedUid = useAuthStore((st) => st.user?.uid ?? null);
   const currentUserId = me.data?.id ?? claimedUid ?? null;
@@ -256,6 +270,11 @@ export function useFiltersPage(): FiltersPageState {
   const monitors = monitorsQ.data ?? [];
   const storage = storageQ.data?.items ?? [];
   const users = usersQ.data?.items ?? [];
+  const tags = useMemo(
+    () => [...(tagsQ.data?.items ?? [])]
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())),
+    [tagsQ.data],
+  );
 
   const configSortField = useZmConfig('ZM_WEB_EVENT_SORT_FIELD', 'StartDateTime');
   const configSortOrder = useZmConfig('ZM_WEB_EVENT_SORT_ORDER', 'asc');
@@ -336,6 +355,12 @@ export function useFiltersPage(): FiltersPageState {
 
   const composeQueryJson = () => (draftQuery ? serializeFilterQuery(draftQuery) : '');
 
+  const autoTagId = (tags.find((tag) => tag.id === draftColumns.auto_tag_id) ?? tags[0])?.id ?? null;
+  // zm-api refuses `auto_tag` without an existing tag, so send the one shown.
+  const columnsToSend = (): FilterColumns => (draftColumns.auto_tag === 1 && autoTagId != null
+    ? { ...draftColumns, auto_tag_id: autoTagId }
+    : draftColumns);
+
   const invalidate = () => qc.invalidateQueries({ queryKey: ['filters'] });
 
   const createMutation = useMutation({
@@ -343,7 +368,7 @@ export function useFiltersPage(): FiltersPageState {
       createFilter({
         name: name.trim(),
         query_json: composeQueryJson(),
-        ...draftColumns,
+        ...columnsToSend(),
         user_id: draftUserId,
       }),
     onSuccess: (f) => {
@@ -363,7 +388,7 @@ export function useFiltersPage(): FiltersPageState {
       return updateFilter(selectedId, {
         name: draftName.trim(),
         query_json: serializeFilterQuery(draftQuery),
-        ...draftColumns,
+        ...columnsToSend(),
         user_id: draftUserId,
       });
     },
@@ -447,6 +472,8 @@ export function useFiltersPage(): FiltersPageState {
     filters,
     monitors,
     storage,
+    tags,
+    autoTagId,
     users,
 
     selectedId,

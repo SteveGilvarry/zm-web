@@ -15,8 +15,8 @@ import type { FilterQuery } from '@/api/filters';
 import type { Monitor } from '@/types';
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, to, ...rest }: { children: React.ReactNode; to?: string }) => (
-    <a href={to ?? '#'} {...rest}>{children}</a>
+  Link: ({ children, to, search, ...rest }: { children: React.ReactNode; to?: string; search?: unknown }) => (
+    <a href={to ?? '#'} data-search={JSON.stringify(search)} {...rest}>{children}</a>
   ),
 }));
 const { MatchesPreview } = await import('./MatchesPreview');
@@ -145,17 +145,21 @@ describe('MatchesPreview — export', () => {
 
   // The 2026-12-06 browser review saw modern offer every event ("500 events:
   // 562 events match") for `Tags = test AND StartDateTime >= -7 days`, which
-  // matches nothing. A server-only term must keep the whole filter on the
-  // client path: no unfiltered preview request, and the empty set offered.
+  // matches nothing. The export resolves the tag to its event ids first, so
+  // the request must carry that condition and the date beside it.
   it('keeps every term when one is server-side only, after the preview was listed', async () => {
     const user = userEvent.setup();
     const previewBodies: unknown[] = [];
+    const tagLookups: string[] = [];
     server.use(
-      http.get('/api/v3/events', () =>
-        HttpResponse.json({ items: events, total: 2, per_page: 500, current_page: 1, last_page: 1 })),
+      http.get('/api/v3/events', ({ request }) => {
+        const tag = new URL(request.url).searchParams.get('tag_id');
+        if (tag) tagLookups.push(tag);
+        return HttpResponse.json({ items: events, total: 2, per_page: 500, current_page: 1, last_page: 1 });
+      }),
       http.post('/api/v3/filters/preview', async ({ request }) => {
         previewBodies.push(await request.json());
-        return HttpResponse.json({ items: events, total: 562, per_page: 500, current_page: 1, last_page: 2 });
+        return HttpResponse.json({ items: [], total: 0, per_page: 500, current_page: 1, last_page: 1 });
       }),
     );
     const tagged: FilterQuery = {
@@ -175,7 +179,27 @@ describe('MatchesPreview — export', () => {
     await user.click(screen.getByRole('button', { name: /export matches/i }));
     expect(await screen.findByText('Export the following 0 events:')).toBeInTheDocument();
     expect(screen.queryByTestId('export-cap-notice')).toBeNull();
-    expect(previewBodies).toEqual([]);
+    expect(tagLookups).toEqual(['3']);
+    expect(previewBodies).toEqual([expect.objectContaining({
+      where: {
+        match: 'all',
+        rules: [
+          { field: 'id', op: 'in', value: [11, 12] },
+          { field: 'start_time', op: 'gte', value: expect.any(String) },
+        ],
+      },
+    })]);
+  });
+
+  it('classic links to the export page with the terms, sort and limit', () => {
+    renderWithProviders(
+      <MatchesPreview variant="classic" query={{ ...query, sort_field: 'Id', sort_asc: '1', limit: '20' }} monitors={monitors} actions={noActions} />,
+    );
+    const link = screen.getByRole('link', { name: /export matches/i });
+    expect(link).toHaveAttribute('href', '/events/export');
+    expect(JSON.parse(link.getAttribute('data-search') ?? '{}')).toEqual({
+      terms: JSON.stringify(query.terms), sort: 'id', dir: 'asc', limit: 20,
+    });
   });
 });
 

@@ -124,8 +124,9 @@ export function mapLegacyUrl(pathname: string, searchString: string): LegacyTarg
       const open = zid == null ? null : zid === '0' ? 'new' : toInt(zid);
       return { to: `/monitors/${mid}/zones`, search: open != null ? { zid: open } : {} };
     }
-    case 'event':
     case 'frames':
+      return eid != null ? { to: `/events/${eid}/frames`, search: {} } : { to: '/events', search: {} };
+    case 'event':
     case 'frame':
       return eid != null ? { to: `/events/${eid}`, search: {} } : { to: '/events', search: {} };
     case 'events':

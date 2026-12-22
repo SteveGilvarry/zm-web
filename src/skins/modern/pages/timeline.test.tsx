@@ -72,6 +72,7 @@ describe('modern timeline', () => {
       'href', '/events?notes=Motion&start=2026-08-21T14%3A00%3A00&end=2026-08-21T15%3A59%3A59',
     );
 
+    expect(screen.queryByTestId('timeline-tips')).toBeNull();
     const readout = screen.getByTestId('timeline-readout');
     expect(within(readout).getByText('Front')).toBeInTheDocument();
     expect(within(readout).getByText('2026-08-21 14:10:00')).toBeInTheDocument();
@@ -120,5 +121,7 @@ describe('modern timeline', () => {
     mockSearch = { min_time: '2026-08-21 14:00:00', max_time: '2026-08-21 15:59:59' };
     await mount();
     expect(await screen.findByText('No events in this range.')).toBeInTheDocument();
+    // Legacy's four tips stand in until there is a readout.
+    expect(within(screen.getByTestId('timeline-tips')).getAllByRole('listitem')).toHaveLength(4);
   });
 });

@@ -15,6 +15,8 @@ import { Route as AuditIndexRouteImport } from './routes/audit/index'
 import { Route as CycleIndexRouteImport } from './routes/cycle/index'
 import { Route as EventsIndexRouteImport } from './routes/events/index'
 import { Route as EventsEventIdRouteImport } from './routes/events/$eventId'
+import { Route as EventsExportRouteImport } from './routes/events/export'
+import { Route as EventsTagsRouteImport } from './routes/events/tags'
 import { Route as FiltersIndexRouteImport } from './routes/filters/index'
 import { Route as GroupsIndexRouteImport } from './routes/groups/index'
 import { Route as LogsIndexRouteImport } from './routes/logs/index'
@@ -76,6 +78,16 @@ const EventsIndexRoute = EventsIndexRouteImport.update({
 const EventsEventIdRoute = EventsEventIdRouteImport.update({
   id: '/events/$eventId',
   path: '/events/$eventId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsExportRoute = EventsExportRouteImport.update({
+  id: '/events/export',
+  path: '/events/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsTagsRoute = EventsTagsRouteImport.update({
+  id: '/events/tags',
+  path: '/events/tags',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FiltersIndexRoute = FiltersIndexRouteImport.update({
@@ -245,6 +257,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/events/$eventId': typeof EventsEventIdRoute
+  '/events/export': typeof EventsExportRoute
+  '/events/tags': typeof EventsTagsRoute
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
   '/monitors/edit': typeof MonitorsEditRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
@@ -285,6 +299,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/events/$eventId': typeof EventsEventIdRoute
+  '/events/export': typeof EventsExportRoute
+  '/events/tags': typeof EventsTagsRoute
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
   '/monitors/edit': typeof MonitorsEditRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
@@ -326,6 +342,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/events/$eventId': typeof EventsEventIdRoute
+  '/events/export': typeof EventsExportRoute
+  '/events/tags': typeof EventsTagsRoute
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
   '/monitors/edit': typeof MonitorsEditRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
@@ -368,6 +386,8 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/events/$eventId'
+    | '/events/export'
+    | '/events/tags'
     | '/monitors/$monitorId'
     | '/monitors/edit'
     | '/reports/$reportId'
@@ -408,6 +428,8 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/events/$eventId'
+    | '/events/export'
+    | '/events/tags'
     | '/monitors/$monitorId'
     | '/monitors/edit'
     | '/reports/$reportId'
@@ -448,6 +470,8 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/events/$eventId'
+    | '/events/export'
+    | '/events/tags'
     | '/monitors/$monitorId'
     | '/monitors/edit'
     | '/reports/$reportId'
@@ -489,6 +513,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
   EventsEventIdRoute: typeof EventsEventIdRoute
+  EventsExportRoute: typeof EventsExportRoute
+  EventsTagsRoute: typeof EventsTagsRoute
   MonitorsMonitorIdRoute: typeof MonitorsMonitorIdRoute
   MonitorsEditRoute: typeof MonitorsEditRoute
   ReportsReportIdRoute: typeof ReportsReportIdRoute
@@ -568,6 +594,20 @@ declare module '@tanstack/react-router' {
       path: '/events/$eventId'
       fullPath: '/events/$eventId'
       preLoaderRoute: typeof EventsEventIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events/export': {
+      id: '/events/export'
+      path: '/events/export'
+      fullPath: '/events/export'
+      preLoaderRoute: typeof EventsExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events/tags': {
+      id: '/events/tags'
+      path: '/events/tags'
+      fullPath: '/events/tags'
+      preLoaderRoute: typeof EventsTagsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/filters/': {
@@ -801,6 +841,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
   EventsEventIdRoute: EventsEventIdRoute,
+  EventsExportRoute: EventsExportRoute,
+  EventsTagsRoute: EventsTagsRoute,
   MonitorsMonitorIdRoute: MonitorsMonitorIdRoute,
   MonitorsEditRoute: MonitorsEditRoute,
   ReportsReportIdRoute: ReportsReportIdRoute,

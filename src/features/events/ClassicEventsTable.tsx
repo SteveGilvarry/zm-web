@@ -102,7 +102,7 @@ export function ClassicEventsTable({
   const { formatDateTime } = useLegacyDateTimeFormat();
   const fmtTime = (iso: string | null | undefined) => (iso ? formatDateTime(iso) || '—' : '—');
   const hidden = useEventsColumnsStore((s) => s.hidden);
-  // `ZM_WEB_ANIMATE_THUMBS` — hover plays the event, as in 1.39.
+  // `ZM_WEB_ANIMATE_THUMBS` — hovering opens a popup that plays the event, as in 1.39.
   const animateThumbs = useZmConfig('ZM_WEB_ANIMATE_THUMBS', true);
   const visible: EventsColumnKey[] = columns ?? EVENTS_COLUMNS.map((c) => c.key).filter((k) => !hidden.includes(k));
   const thumbsFirst = showThumbs && !thumbsAtEnd;
@@ -192,7 +192,7 @@ export function ClassicEventsTable({
         // Named here: the picture inside can be missing, which left the link empty.
         aria-label={t('Event {{id}}', { id: e.id })}
       >
-        <EventThumbnail eventId={e.id} token={token} width={thumbWidth} animate={animateThumbs} />
+        <EventThumbnail eventId={e.id} token={token} width={thumbWidth} animate={animateThumbs} startTime={e.start_date_time} />
       </Link>
     </ClassicTd>
   );

@@ -189,6 +189,39 @@ describe('useTimelinePage', () => {
     ]));
   });
 
+  it.each([
+    ['any', 'in'],
+    ['none', 'not_in'],
+  ])('tag=%s keeps to the events that do or do not carry a tag', async (tag, op) => {
+    const asked: Array<string | null> = [];
+    server.use(http.get('/api/v3/events', ({ request }) => {
+      asked.push(new URL(request.url).searchParams.get('tag_id'));
+      return HttpResponse.json(paged([first]));
+    }));
+    mockSearch = { tag, min_time: '2026-08-21 14:00:00', max_time: '2026-08-21 15:59:59' };
+    const { result } = await mount();
+    await waitFor(() => expect(result.current.chart).not.toBeNull());
+    await waitFor(() => expect(previews.length).toBeGreaterThan(0));
+    expect(asked).toEqual(['any']);
+    expect(rulesOf(previews[0].ast)).toContainEqual({ field: 'id', op, value: [21] });
+  });
+
+  it('draws nothing for tag=any and everything for tag=none when no event is tagged', async () => {
+    server.use(http.get('/api/v3/events', () => HttpResponse.json(paged([]))));
+    mockSearch = { tag: 'any', min_time: '2026-08-21 14:00:00', max_time: '2026-08-21 15:59:59' };
+    const any = await mount();
+    await waitFor(() => expect(any.result.current.chart).not.toBeNull());
+    await waitFor(() => expect(any.result.current.isFetching).toBe(false));
+    expect(any.result.current.chart!.rows).toEqual([]);
+    expect(previews).toHaveLength(0);
+    any.unmount();
+
+    mockSearch = { ...mockSearch, tag: 'none' };
+    const none = await mount();
+    await waitFor(() => expect(none.result.current.chart?.rows).toHaveLength(2));
+    expect(rulesOf(previews[0].ast).filter((r) => (r as { field?: string }).field === 'id')).toEqual([{ field: 'id', op: 'gte', value: 1 }]);
+  });
+
   it('a group with no monitors draws an empty last day instead of querying', async () => {
     server.use(http.get('/api/v3/groups-monitors', () => HttpResponse.json(paged([]))));
     mockSearch = { group: 5 };

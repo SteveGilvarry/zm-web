@@ -24,3 +24,13 @@ export function newTerm(monitors: Monitor[]): FilterTerm {
     cbr: '0',
   };
 }
+
+/** The empty row legacy's form opens a new filter on: `Id equal to` nothing (filter.php:82). */
+export function blankTerm(): FilterTerm {
+  return { obr: '0', attr: 'Id', op: '=', val: '', cbr: '0' };
+}
+
+/** Still that empty row: legacy ignores it when it runs a filter (`FilterTerm::valid`). */
+export function isBlankTerm(term: FilterTerm): boolean {
+  return term.attr === 'Id' && term.op === '=' && String(term.val ?? '').trim() === '';
+}

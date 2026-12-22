@@ -5,7 +5,7 @@ import { getAllMonitors } from '@/api/monitors';
 import { listGroupMonitors } from '@/api/groups';
 import { getTagDetail } from '@/api/tags';
 import { previewFilter, type FilterAstExpr, type FilterAstQuery } from '@/api/filters';
-import type { EventSortField } from '@/api/events';
+import { getEvents, TAG_ANY, type EventSortField } from '@/api/events';
 import { getEventFrameImageUrl } from '@/api/frames';
 import { useAuthStore } from '@/stores/auth';
 import { groupEventsAst } from '@/features/events/useEventsListPage';
@@ -94,10 +94,19 @@ function isoOf(seconds: number): string {
   return new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
+/** What the filter's group and tag picks resolve to before the chart reads. */
+export interface TimelineScope {
+  monitorIds: number[] | null;
+  /** The tag condition: only these events. */
+  tagEventIds?: number[];
+  /** No Tag: every event but these. */
+  notEventIds?: number[];
+}
+
 /** The events filter as preview AST rules, shared by the range and the events query. */
 export function timelineAst(
   filter: EventsSearchParams,
-  scope: { monitorIds: number[] | null; tagEventIds?: number[] },
+  scope: TimelineScope,
   sort: { field: EventSortField; dir: 'asc' | 'desc' },
 ): FilterAstQuery & { where: { match: 'all'; rules: FilterAstExpr[] } } {
   const q = groupEventsAst({
@@ -110,6 +119,7 @@ export function timelineAst(
     notes: notesFromSearch(filter),
     eventIds: scope.tagEventIds,
     storageId: filter.storage,
+    extra: scope.notEventIds?.length ? [{ field: 'id', op: 'not_in', value: scope.notEventIds }] : undefined,
     sort: sort.field,
     dir: sort.dir,
   });
@@ -150,7 +160,7 @@ export async function fetchTimelineEvents(
 /** `$rangeSql`: the first start and last end among the filtered events. */
 export async function fetchDataRange(
   filter: EventsSearchParams,
-  scope: { monitorIds: number[] | null; tagEventIds?: number[] },
+  scope: TimelineScope,
 ): Promise<{ minT?: number; maxT?: number }> {
   const [first, last] = await Promise.all([
     previewFilter(timelineAst(filter, scope, { field: 'start_time', dir: 'asc' }), { page: 1, page_size: 1 }),
@@ -189,15 +199,19 @@ export function useTimelinePage(): TimelinePageState {
     enabled: isAuthenticated && filter.group != null,
     staleTime: 60_000,
   });
-  // Tag picks that are ids resolve to event ids through each tag's detail
-  // (legacy's filter joins Events_Tags). `none` / `any` have no such list;
-  // the strip then shows every event, which is the one thing it can do
-  // without a tag filter on `/events` by time window (zm-api#136 serves
-  // `tag_op`, but the chart reads events through `/filters/preview`).
-  const tagIds = useMemo(
-    () => tagsFromSearch(filter).filter((p): p is number => typeof p === 'number'),
-    [filter],
-  );
+  // The chart reads events through `/filters/preview`, which has no tag
+  // field, so tag picks become event ids first (legacy's filter joins
+  // Events_Tags): a tag's own through its detail, Any Tag and No Tag from
+  // the events that carry one.
+  const tagPicks = useMemo(() => tagsFromSearch(filter), [filter]);
+  const tagIds = useMemo(() => tagPicks.filter((p): p is number => typeof p === 'number'), [tagPicks]);
+  const tagSentinel = tagPicks.find((p) => p === 'any' || p === 'none');
+  const taggedQ = useQuery({
+    queryKey: ['tag-events', TAG_ANY],
+    queryFn: async () => (await getEvents({ tag_id: TAG_ANY, page: 1, page_size: 1000 })).items.map((e) => e.id),
+    enabled: isAuthenticated && tagSentinel !== undefined,
+    staleTime: 60_000,
+  });
   const tagQs = useQueries({
     queries: tagIds.map((id) => ({
       queryKey: ['tag-events', id],
@@ -206,17 +220,19 @@ export function useTimelinePage(): TimelinePageState {
       staleTime: 60_000,
     })),
   });
-  const tagsReady = tagQs.every((q) => q.data !== undefined);
+  const tagsReady = tagQs.every((q) => q.data !== undefined) && (tagSentinel === undefined || taggedQ.data !== undefined);
   // `useQueries` hands back a new array every render; key the memo on the
   // ids it carries so the scope only changes when they do.
   const tagEventKey = tagQs.map((q) => q.data?.events.map((e) => e.id).join('.') ?? '?').join('|');
   const tagEventIds = useMemo(() => {
+    if (tagSentinel === 'any') return taggedQ.data;
     if (tagIds.length === 0) return undefined;
     const ids = new Set<number>();
     for (const q of tagQs) for (const e of q.data?.events ?? []) ids.add(e.id);
     return [...ids];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tagQs is represented by tagEventKey
-  }, [tagIds, tagEventKey]);
+  }, [tagIds, tagEventKey, tagSentinel, taggedQ.data]);
+  const notEventIds = tagSentinel === 'none' ? taggedQ.data : undefined;
 
   const monitorIds = useMemo(() => monitorIdsFromSearch(filter), [filter]);
   // The events list sends one group bare and several as an array.
@@ -230,8 +246,8 @@ export function useTimelinePage(): TimelinePageState {
       const wanted = new Set(groupIds);
       ids = [...new Set((groupQ.data?.items ?? []).filter((gm) => wanted.has(gm.group_id)).map((gm) => gm.monitor_id))];
     }
-    return { monitorIds: ids, tagEventIds };
-  }, [monitorIds, groupIds, groupQ.data, tagEventIds]);
+    return { monitorIds: ids, tagEventIds, notEventIds };
+  }, [monitorIds, groupIds, groupQ.data, tagEventIds, notEventIds]);
   const scopeReady = (groupIds.length === 0 || monitorIds.length > 0 || groupQ.data !== undefined) && tagsReady;
   const scopeEmpty = (scope.monitorIds !== null && scope.monitorIds.length === 0)
     || (scope.tagEventIds !== undefined && scope.tagEventIds.length === 0);
@@ -335,7 +351,7 @@ export function useTimelinePage(): TimelinePageState {
     void eventsQ.refetch();
   }, [monitorsQ, rangeQ, eventsQ, needData]);
 
-  const error = (monitorsQ.error ?? rangeQ.error ?? eventsQ.error ?? null) as Error | null;
+  const error = (monitorsQ.error ?? taggedQ.error ?? rangeQ.error ?? eventsQ.error ?? null) as Error | null;
   const hasPreview = previews.some((p) => p.preview !== null);
   const imagePaddingTop = useMemo(() => {
     const onChart = new Set((chart?.rows ?? []).map((r) => r.monitorId));

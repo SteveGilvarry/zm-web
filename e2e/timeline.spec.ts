@@ -1,4 +1,4 @@
-import { test, expect, gotoSkin, SKINS, seededOnly } from './fixtures';
+import { test, expect, gotoSkin, SKINS, seededOnly, apiFetch } from './fixtures';
 import { SEED } from './seed/seed-data';
 import { expectPath } from './helpers/url';
 
@@ -49,6 +49,20 @@ test.describe('Timeline', () => {
       if (skin === 'modern') await expect(page.getByTestId('timeline-readout')).toBeVisible();
       await bar.dispatchEvent('click');
       await expectPath(page, `/events/${id}`);
+    });
+
+    // Events L9: Any Tag keeps the bars of tagged events only.
+    test(`${skin}: tag=any draws tagged events only @flow:timeline.any-tag @skin:${skin} @route:timeline`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, '/timeline?tag=any', skin);
+      const bars = page.locator('[data-testid^="timeline-event-"]');
+      await expect(bars.first()).toBeVisible({ timeout: 15_000 });
+      const listed = (await apiFetch(page, '/api/v3/events?tag_id=any&page=1&page_size=500')).body as { items: Array<{ id: number }> };
+      const tagged = new Set(listed.items.map((e) => `timeline-event-${e.id}`));
+      expect(tagged.size).toBeLessThan(SEED.events.count);
+      const drawn = await bars.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!));
+      for (const testId of drawn) expect(tagged).toContain(testId);
     });
   }
 });

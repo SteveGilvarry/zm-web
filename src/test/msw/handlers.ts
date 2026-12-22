@@ -548,6 +548,12 @@ const events: HttpHandler[] = [
       ...tag, events: [], total_events: 0, per_page: 20, current_page: 1, last_page: 1,
     });
   }),
+  http.patch(`${API}/tags/:id`, async ({ request, params }) => {
+    const i = db.tags.findIndex((t) => t.id === Number(params.id));
+    if (i < 0) return notFound();
+    db.tags[i] = { ...db.tags[i], ...((await request.json()) as Partial<Tag>) };
+    return HttpResponse.json(db.tags[i]);
+  }),
   http.delete(`${API}/tags/:id`, ({ params }) => {
     db.tags = db.tags.filter((t) => t.id !== Number(params.id));
     return HttpResponse.json({ message: 'deleted' });

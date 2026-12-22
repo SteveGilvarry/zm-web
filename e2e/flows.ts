@@ -120,9 +120,16 @@ export const FLOWS: Flow[] = [
   { id: 'events.archived-filter', page: 'events.list', skins: BOTH, rows: ['events:E12'] },
   { id: 'events.name-search', page: 'events.list', skins: BOTH, rows: ['events:T1'] },
   { id: 'events.view-only', page: 'events.list', skins: ['classic'], rows: ['events:B9'] },
+  { id: 'events.terms-in-strip', page: 'events.list', skins: BOTH, rows: ['events:E15'] },
+  { id: 'events.show-all-rows', page: 'events.list', skins: BOTH, rows: ['events:T4', 'events:T6'] },
+  { id: 'events.hover-preview', page: 'events.list', skins: BOTH, rows: ['events:C1'] },
+  { id: 'events.manage-tags', page: 'events.tags', skins: BOTH, rows: ['events:E19'] },
+  { id: 'events.export-page', page: 'events.export', skins: BOTH, rows: ['events:B6', 'event-view:T5'] },
 
   // Filters.
   { id: 'filters.export-matches', page: 'filters', skins: BOTH, rows: ['events:F27'] },
+  { id: 'filters.debug-count', page: 'filters', skins: BOTH, rows: ['events:F42'] },
+  { id: 'filters.tag-action', page: 'filters', skins: BOTH, rows: ['events:F43'] },
   { id: 'filters.crud', page: 'filters', skins: ['modern'], rows: ['events:F30', 'events:F31'] },
   { id: 'filters.preview', page: 'filters', skins: BOTH },
   { id: 'filters.saved-actions', page: 'filters', skins: BOTH, rows: ['events:F17', 'events:F24'] },
@@ -154,6 +161,7 @@ export const FLOWS: Flow[] = [
 
   // Timeline.
   { id: 'timeline.open-event', page: 'timeline', skins: BOTH, rows: ['events:L7'] },
+  { id: 'timeline.any-tag', page: 'timeline', skins: BOTH, rows: ['events:L9'] },
 
   // Groups and zones.
   { id: 'groups.create-delete', page: 'groups', skins: BOTH, rows: ['monitor:193', 'monitor:197'] },

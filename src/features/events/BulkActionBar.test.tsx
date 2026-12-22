@@ -342,7 +342,6 @@ describe('BulkActionBar — export and download video', () => {
     const dl = stubDownloads();
     renderWithProviders(
       <BulkActionBar
-        variant="classic"
         selectedIds={new Set([42, 7])}
         events={[{ ...event(7, 0), disk_space: 1024 }, { ...event(42, 1), disk_space: 2048 }]}
         onClear={() => {}}
@@ -354,7 +353,7 @@ describe('BulkActionBar — export and download video', () => {
     expect(dialog).toHaveTextContent('Export the following 2 events:');
     // Archived rows carry legacy's star; the footer sums the disk space.
     expect(within(dialog).getByText('42*')).toBeInTheDocument();
-    expect(within(dialog).getByText('3.00kB')).toBeInTheDocument();
+    expect(within(dialog).getByText('3.0 KB')).toBeInTheDocument();
     // Tar is not served.
     expect(within(dialog).getByRole('radio', { name: 'Tar' })).toBeDisabled();
     expect(within(dialog).getByRole('radio', { name: 'Zip' })).toBeChecked();
@@ -369,6 +368,17 @@ describe('BulkActionBar — export and download video', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Download' }));
     expect(dl.saved).toEqual(['zm-events-2.zip', 'zm-events-2.zip']);
     dl.restore();
+  });
+
+  it('classic Export opens the export page on the ticked rows, as legacy does', async () => {
+    const user = userEvent.setup();
+    mockNavigate.mockClear();
+    renderWithProviders(
+      <BulkActionBar variant="classic" selectedIds={new Set([42, 7])} events={[event(7, 0), event(42, 1)]} onClear={() => {}} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/events/export', search: { eids: [7, 42] } });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('Export stays disabled with every part unticked and reports a failure', async () => {
@@ -395,11 +405,18 @@ describe('BulkActionBar — export and download video', () => {
       body = await request.json();
       return zip('zm-events-3.zip');
     }));
+    server.use(http.get('/api/v3/storage', () => HttpResponse.json({
+      items: [{
+        id: 4, name: 'Default', path: '/var/events',
+        filesystem: { total_bytes: 10 * 1024 ** 2, used_bytes: 5 * 1024 ** 2, available_bytes: 5 * 1024 ** 2, usage_percent: 50 },
+      }],
+      total: 1, per_page: 100, current_page: 1, last_page: 1,
+    })));
     const dl = stubDownloads();
     renderWithProviders(
       <BulkActionBar
         selectedIds={new Set([1, 2])}
-        events={[{ ...event(1, 0), disk_space: 1024 * 1024 }, { ...event(2, 0), disk_space: 1024 * 1024 }]}
+        events={[{ ...event(1, 0), disk_space: 1024 * 1024, storage_id: 4 }, { ...event(2, 0), disk_space: 1024 * 1024, storage_id: 4 }]}
         onClear={() => {}}
       />,
     );
@@ -408,10 +425,21 @@ describe('BulkActionBar — export and download video', () => {
     expect(dialog).toHaveTextContent('Downloading 2 events. Resulting file should be approximately 2.0 MB');
     // One mp4 out of several events would need merging, which is not served.
     expect(within(dialog).getByRole('radio', { name: 'mp4' })).toBeDisabled();
+    // The disk under the events: 5 MB free, 2 MB of it wanted.
+    expect(await within(dialog).findByText("Free space on disk '/var/events': 5.0 MB")).toBeInTheDocument();
+    expect(within(dialog).getByText('Will remain free: 3.0 MB')).toBeInTheDocument();
+
+    const name = within(dialog).getByRole('textbox', { name: 'Download File Name' });
+    expect((name as HTMLInputElement).value).toMatch(/^zmDownload-\d+$/);
+    await user.clear(name);
+    await user.type(name, 'a/b');
+    expect(within(dialog).getByRole('button', { name: 'Generate Download' })).toBeDisabled();
+    await user.clear(name);
+    await user.type(name, 'Porch (May)');
     await user.click(within(dialog).getByRole('button', { name: 'Generate Download' }));
-    await waitFor(() => expect(dl.saved).toEqual(['zm-events-3.zip']));
+    await waitFor(() => expect(dl.saved).toEqual(['Porch (May).zip']));
     expect(body).toEqual({ ids: [1, 2], include: ['video'] });
-    expect(within(dialog).getByRole('button', { name: 'Download "zm-events-3.zip"' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Download "Porch (May).zip"' })).toBeInTheDocument();
     dl.restore();
   });
 
@@ -431,9 +459,9 @@ describe('BulkActionBar — export and download video', () => {
     await user.click(within(dialog).getByRole('radio', { name: 'mp4' }));
     await user.click(within(dialog).getByRole('button', { name: 'Generate Download' }));
     expect(dl.saved).toHaveLength(1);
-    expect(dl.saved[0]).toContain('/api/v3/events/5/video?token=test');
-    expect(within(dialog).getByRole('link', { name: 'Download "5-video.mp4"' })).toHaveAttribute(
-      'href', expect.stringContaining('/events/5/video'),
+    expect(dl.saved[0]).toMatch(/^zmDownload-\d+\.mp4$/);
+    expect(within(dialog).getByRole('link', { name: /^Download "zmDownload-\d+\.mp4"$/ })).toHaveAttribute(
+      'href', expect.stringContaining('/api/v3/events/5/video?token=test'),
     );
     dl.restore();
   });

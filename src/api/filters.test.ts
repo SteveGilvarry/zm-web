@@ -37,8 +37,8 @@ afterAll(() => {
 });
 
 describe('legacy vocabularies', () => {
-  it('has the 43 legacy attributes, 14 operators and 16 sort fields', () => {
-    expect(FILTER_ATTRS).toHaveLength(43);
+  it('has the 47 legacy attributes, 14 operators and 16 sort fields', () => {
+    expect(FILTER_ATTRS).toHaveLength(47);
     expect(FILTER_OPS).toHaveLength(14);
     expect(FILTER_SORT_FIELDS).toHaveLength(16);
     expect(FILTER_OPS).not.toContain('contains');

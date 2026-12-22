@@ -514,27 +514,128 @@ describe('useEventsListPage', () => {
     await waitFor(() => expect(result.current.termsMode).toBeNull());
   });
 
-  it('opens a saved filter by id and links back to it', async () => {
+  it('opens a saved filter by id in the strip and links back to it', async () => {
     mockSearch = { filter_id: 12 };
     stub();
-    let previewBody: Record<string, unknown> | null = null;
     server.use(
       http.get('/api/v3/filters/12', () => HttpResponse.json({
         id: 12, name: 'Night motion',
-        query_json: JSON.stringify({ terms: [{ attr: 'MonitorId', op: '=', val: '1' }] }),
+        query_json: JSON.stringify({ terms: [
+          { attr: 'MonitorId', op: '=', val: '1' }, { cnj: 'and', attr: 'Archived', op: '=', val: '0' },
+        ] }),
       })),
-      http.post('/api/v3/filters/preview', async ({ request }) => {
-        previewBody = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ items: [event(3)], total: 1, per_page: 25, current_page: 1, last_page: 1 });
-      }),
     );
     const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
-    await waitFor(() => expect(result.current.events.map((e) => e.id)).toEqual([3]));
-    expect(result.current.termsMode).toMatchObject({ filterId: 12, filterName: 'Night motion', reasons: [] });
+    await waitFor(() => expect(result.current.events).toHaveLength(2));
+    expect(result.current.termsMode).toMatchObject({ filterId: 12, filterName: 'Night motion', reasons: [], inStrip: true });
+    expect(result.current.monitorFilter).toEqual([1]);
+    expect(result.current.archivedFilter).toBe('unarchived');
     expect(result.current.filterLinkSearch).toEqual({ id: 12 });
-    expect((previewBody as unknown as { where: { rules: unknown[] } }).where.rules).toEqual([
-      { field: 'monitor_id', op: 'eq', value: 1 },
-    ]);
+    // One request, on the filter's terms and nothing else: no last hour.
+    expect(eventRequests).toHaveLength(1);
+    expect(eventRequests[0].get('monitor_id')).toBe('1');
+    expect(eventRequests[0].get('archived')).toBe('false');
+    expect(eventRequests[0].get('start_time')).toBeNull();
+    // Prev / Next can walk this list.
+    expect(result.current.detailSearch).toMatchObject({ monitor_id: 1, archived: false });
+
+    // Paging stays on the filter; an edit makes the terms the strip's own.
+    act(() => result.current.setPage(2));
+    await waitFor(() => expect(urlSearch).toEqual({ filter_id: 12, page: 2 }));
+    act(() => result.current.setArchivedFilter('archived'));
+    await waitFor(() => expect(urlSearch).toEqual({ monitor_id: 1, archived: true }));
+    expect(result.current.termsMode).toBeNull();
+  });
+
+  it('fills the strip from terms with the date read in ZM_TIMEZONE', async () => {
+    mockSearch = { terms: JSON.stringify([
+      { attr: 'StartDateTime', op: '>=', val: '2026-06-01 10:00:00' }, { cnj: 'and', attr: 'Cause', op: 'LIKE', val: 'Motion' },
+    ]) };
+    stub();
+    server.use(http.get('/api/v3/system/locale', () => HttpResponse.json({
+      timezone: 'Pacific/Kiritimati', utc_offset: '+14:00', utc_offset_seconds: 50400, date_format: '', datetime_format: '', time_format: '',
+    })));
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events).toHaveLength(2));
+    // 10:00 on 1 June at UTC+14 is 20:00 UTC the day before; the box holds
+    // that instant on the viewer's clock.
+    expect(eventRequests.map((q) => q.get('start_time'))).toEqual(['2026-05-31T20:00:00Z']);
+    expect(new Date(result.current.dateInputValue).toISOString()).toBe('2026-05-31T20:00:00.000Z');
+    expect(result.current.causeFilter).toBe('Motion');
+  });
+
+  it('empties the strip and leaves the terms behind on Reset filters', async () => {
+    mockSearch = { terms: JSON.stringify([{ attr: 'MonitorId', op: '=', val: '1' }]) };
+    stub();
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.monitorFilter).toEqual([1]));
+    act(() => result.current.resetFilters());
+    await waitFor(() => expect(urlSearch.terms).toBeUndefined());
+    expect(urlSearch.monitor_id).toBeUndefined();
+    expect(result.current.monitorFilter).toEqual([]);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+  });
+
+  it('reads every page for "All" and goes back to the last page size', async () => {
+    mockSearch = { monitor_id: 1, page_size: 50 };
+    stub();
+    server.use(http.get('/api/v3/events', ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      eventRequests.push(q);
+      const page = Number(q.get('page'));
+      return HttpResponse.json({ items: [event(page)], total: 3, per_page: 1000, current_page: page, last_page: 3 });
+    }));
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.paginated).toBe(true);
+    eventRequests = [];
+
+    act(() => result.current.togglePagination());
+    await waitFor(() => expect(result.current.events.map((e) => e.id)).toEqual([1, 2, 3]));
+    expect(eventRequests.map((q) => [q.get('page'), q.get('page_size')])).toEqual([['1', '1000'], ['2', '1000'], ['3', '1000']]);
+    expect(urlSearch.page_size).toBe(0);
+    expect(result.current.paginated).toBe(false);
+    expect(result.current.totalPages).toBe(1);
+    expect(result.current.allTruncated).toBe(false);
+    // The detail page walks one API page, so it gets the largest.
+    expect(result.current.detailSearch.page_size).toBe(1000);
+
+    act(() => result.current.togglePagination());
+    await waitFor(() => expect(result.current.pageSize).toBe(50));
+    expect(result.current.paginated).toBe(true);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+  });
+
+  it('stops reading pages for "All" once paging is switched back on', async () => {
+    mockSearch = { monitor_id: 1, page_size: 50 };
+    stub();
+    let release: () => void = () => {};
+    server.use(http.get('/api/v3/events', async ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      eventRequests.push(q);
+      if (q.get('page_size') === '1000') await new Promise<void>((resolve) => { release = resolve; });
+      return HttpResponse.json({ items: [event(1)], total: 9000, per_page: 1000, current_page: 1, last_page: 9 });
+    }));
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.togglePagination());
+    await waitFor(() => expect(eventRequests.at(-1)?.get('page_size')).toBe('1000'));
+    act(() => result.current.togglePagination());
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(eventRequests.filter((q) => q.get('page_size') === '1000')).toHaveLength(1);
+  });
+
+  it('stops "All" at ten pages and says so', async () => {
+    mockSearch = { monitor_id: 1, page_size: 0 };
+    stub();
+    server.use(http.get('/api/v3/events', ({ request }) => {
+      const page = Number(new URL(request.url).searchParams.get('page'));
+      return HttpResponse.json({ items: [event(page)], total: 40_000, per_page: 1000, current_page: page, last_page: 40 });
+    }));
+    const { result } = renderHook(() => useEventsListPage(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.events).toHaveLength(10));
+    expect(result.current.allTruncated).toBe(true);
   });
 
   it('lists a saved filter with a relative date, resolved when the list is fetched', async () => {
@@ -689,7 +790,7 @@ describe('useEventsListPage', () => {
     act(() => result.current.setPageSize(100));
     expect(result.current.pageSize).toBe(100);
     expect(result.current.page).toBe(1);
-    expect(result.current.pageSizeOptions).toEqual([5, 10, 25, 50, 100, 200, 500, 1000]);
+    expect(result.current.pageSizeOptions).toEqual([5, 10, 25, 50, 100, 200, 500, 1000, 0]);
   });
 
   it('clamps the page size to zm-api\'s 1000 ceiling', async () => {
@@ -699,7 +800,7 @@ describe('useEventsListPage', () => {
 
     act(() => result.current.setPageSize(5000));
     expect(result.current.pageSize).toBe(1000);
-    expect(result.current.pageSizeOptions).toEqual([5, 10, 25, 50, 100, 200, 500, 1000]);
+    expect(result.current.pageSizeOptions).toEqual([5, 10, 25, 50, 100, 200, 500, 1000, 0]);
   });
 
   it('publishes the monitor filter as the detail page\'s prev/next scope', async () => {
@@ -762,7 +863,8 @@ describe('useEventsListPage: one preview per load (waits for the server zone)', 
     timezone, utc_offset: '+14:00', utc_offset_seconds: 50400,
     date_format: '', datetime_format: '', time_format: '',
   });
-  const terms = JSON.stringify([{ attr: 'StartDateTime', op: '>=', val: '2026-06-01 10:00:00' }]);
+  // An end date has no box on the strip, so these terms run as they are.
+  const terms = JSON.stringify([{ attr: 'EndDateTime', op: '>=', val: '2026-06-01 10:00:00' }]);
 
   it('sends a term list once, with the date read in ZM_TIMEZONE, after the zone arrives', async () => {
     mockSearch = { terms };

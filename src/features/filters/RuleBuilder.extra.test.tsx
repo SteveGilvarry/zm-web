@@ -54,14 +54,23 @@ describe('RuleBuilder — the value cell writes back per attribute kind', () => 
     expect(firstTerm(onChange)).toMatchObject({ attr: 'Frames', val: '120' });
   });
 
-  it('an All / No / Yes select for a boolean attribute', async () => {
+  it('is / is not False or True for an action flag, as legacy does', async () => {
     const user = userEvent.setup();
-    const onChange = mount([{ attr: 'Emailed', op: '=', val: '' }]);
+    const onChange = mount([{ attr: 'Videoed', op: 'IS', val: '0' }]);
+    expect(within(screen.getByLabelText('Operator')).getAllByRole('option').map((o) => o.textContent)).toEqual(['is', 'is not']);
     const cell = valueCell();
-    expect(within(cell).getByRole('option', { name: 'All' })).toBeInTheDocument();
-    expect(within(cell).getByRole('option', { name: 'No' })).toBeInTheDocument();
+    expect(within(cell).getAllByRole('option').map((o) => o.textContent)).toEqual(['False', 'True']);
     await user.selectOptions(cell, '1');
-    expect(firstTerm(onChange)).toMatchObject({ attr: 'Emailed', val: '1' });
+    expect(firstTerm(onChange)).toMatchObject({ attr: 'Videoed', op: 'IS', val: '1' });
+  });
+
+  it('switching to a flag starts it at "is False", and a saved Emailed = 1 keeps its operator', async () => {
+    const user = userEvent.setup();
+    const onChange = mount([{ attr: 'Emailed', op: '=', val: '1' }]);
+    expect(screen.getByLabelText('Operator')).toHaveValue('=');
+    expect(valueCell()).toHaveValue('1');
+    await user.selectOptions(screen.getByLabelText('Attribute'), 'Executed');
+    expect(firstTerm(onChange)).toMatchObject({ attr: 'Executed', op: 'IS', val: '0' });
   });
 
   it('Archived reads "equal to" Unarchived Only / Archived Only, as legacy does', async () => {

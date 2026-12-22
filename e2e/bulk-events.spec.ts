@@ -110,7 +110,8 @@ test.describe('Bulk events', () => {
       const bar = page.getByRole('region', { name: 'Bulk event actions' });
       const dialogs: Array<{ open: RegExp; primary: RegExp; close: RegExp }> = [
         { open: /^edit$/i, primary: /^save$/i, close: /^cancel$/i },
-        { open: /^export$/i, primary: /^export$/i, close: /^close$/i },
+        // Classic's Export is a page of its own, as legacy's is.
+        ...(skin === 'modern' ? [{ open: /^export$/i, primary: /^export$/i, close: /^close$/i }] : []),
         { open: /^download( video)?$/i, primary: /^generate download$/i, close: /^close$/i },
         { open: /^delete$/i, primary: /^delete$/i, close: /^cancel$/i },
       ];

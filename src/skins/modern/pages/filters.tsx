@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   Plus, Trash2, Save, Archive, ArchiveRestore, Trash, Clock, Video, Terminal,
   Mail, MessageSquare, Copy, Move, Activity, Lock, Layers, HardDrive, Upload, AlertTriangle,
-  CopyPlus, RotateCcw, Bug,
+  CopyPlus, RotateCcw, Bug, Tag,
 } from 'lucide-react';
 
 import { AppShell } from '@/skins/AppShell';
@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { FILTER_SORT_FIELDS, type FilterColumns } from '@/api/filters';
 import { RuleBuilder } from '@/features/filters/RuleBuilder';
+import { DebugMatchCount } from '@/features/filters/DebugMatchCount';
 import { MatchesPreview } from '@/features/filters/MatchesPreview';
 import { ModernFilterLogPanel } from '../components/FilterLogPanel';
 import { useFilterSortFieldLabels } from '@/features/filters/labels';
@@ -290,6 +291,7 @@ export default function FiltersPage() {
                     {features.executeCmd && <ActionToggle icon={<Terminal size={11} />} label={t('Execute command on all matches')} active={flag('auto_execute')} onClick={() => toggleFlag('auto_execute')} />}
                     <ActionToggle icon={<Trash size={11} />} label={t('Delete all matches')} tone="danger" active={flag('auto_delete')} onClick={() => toggleFlag('auto_delete')} />
                     <ActionToggle icon={<Copy size={11} />} label={t('Copy all matches')} active={flag('auto_copy')} onClick={() => toggleFlag('auto_copy')} />
+                    {s.tags.length > 0 && <ActionToggle icon={<Tag size={11} />} label={t('Tag all matches')} active={flag('auto_tag')} onClick={() => toggleFlag('auto_tag')} />}
                     <ActionToggle icon={<Move size={11} />} label={t('Move all matches')} active={flag('auto_move')} onClick={() => toggleFlag('auto_move')} />
                   </div>
 
@@ -349,6 +351,19 @@ export default function FiltersPage() {
                   {flag('auto_copy') && (
                     <StorageField id="filter-copy-to" label={t('Copy to')} value={c.auto_copy_to} storage={storage} onChange={(v) => setColumn('auto_copy_to', v)} />
                   )}
+                  {flag('auto_tag') && s.tags.length > 0 && (
+                    <div className="mt-2 flex items-center gap-3">
+                      <label htmlFor="filter-tag-id" className="text-xs text-fg-dim w-20">{t('Tag to add')}</label>
+                      <select
+                        id="filter-tag-id"
+                        value={String(s.autoTagId ?? '')}
+                        onChange={(e) => setColumn('auto_tag_id', Number(e.target.value))}
+                        className={input}
+                      >
+                        {s.tags.map((tag) => <option key={tag.id} value={String(tag.id)}>{tag.name}</option>)}
+                      </select>
+                    </div>
+                  )}
                   {flag('auto_move') && (
                     <StorageField id="filter-move-to" label={t('Move to')} value={c.auto_move_to} storage={storage} onChange={(v) => setColumn('auto_move_to', v)} />
                   )}
@@ -406,6 +421,7 @@ export default function FiltersPage() {
                     <h3 className="mb-2 text-xs font-medium text-fg-muted">
                       {s.debug.source === 'backend' ? t('Debug — backend filter AST') : t('Debug — preview AST from the draft terms')}
                     </h3>
+                    {draftQuery && <DebugMatchCount query={draftQuery} className="mb-2 text-sm text-fg" />}
                     <pre className="p-2 rounded bg-bg-sunken border border-border-subtle text-fg-muted overflow-x-auto font-mono text-xs whitespace-pre-wrap break-all">
                       {JSON.stringify(s.debug.source === 'backend' ? s.debug.backendAst : s.debug.ast, null, 2)}
                     </pre>

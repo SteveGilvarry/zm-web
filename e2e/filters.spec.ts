@@ -148,8 +148,10 @@ test.describe('Filters — legacy format, actions and preview', () => {
       // legacy attr/op/val terms. They have to survive the round trip into
       // the rule builder, not be dropped as "unreadable".
       await expect(page.getByTestId('filter-term')).toHaveCount(3);
-      await expect(page.getByTestId('filter-term').nth(1).getByLabel('Attribute'))
-        .toHaveValue('DiskPercent');
+      const attribute = page.getByTestId('filter-term').nth(1).getByRole('combobox', { name: 'Attribute', exact: true });
+      // Classic's is a Chosen box, as legacy's: its text is the choice.
+      if (skin === 'classic') await expect(attribute).toContainText('Disk Percent');
+      else await expect(attribute).toHaveValue('DiskPercent');
       await expect(page.getByTestId('unreadable-query')).toHaveCount(0);
     });
 
@@ -217,6 +219,37 @@ test.describe('Filters — legacy format, actions and preview', () => {
   }
 });
 
+test.describe('Filters — Debug and the tag action', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  for (const skin of SKINS) {
+    test(`${skin}: Debug counts the draft's matches @flow:filters.debug-count @skin:${skin} @route:filters`, async ({
+      loggedInPage: page,
+    }) => {
+      const all = (await apiFetch(page, '/api/v3/events?page=1&page_size=500')).body as { items: Array<{ cause: string }> };
+      const motion = all.items.filter((e) => /motion/i.test(e.cause)).length;
+      await gotoSkin(page, '/filters', skin);
+      await openSeededFilter(page, skin, SEED.filters.recentMotion, 'e2e-Recent motion');
+      await page.getByRole('button', { name: /^debug$/i }).click();
+      await expect(page.getByText(new RegExp(`^Matching events: ${motion}\\b`))).toBeVisible({ timeout: 15_000 });
+    });
+
+    test(`${skin}: ticking Tag all matches offers the tag to add @flow:filters.tag-action @skin:${skin} @route:filters`, async ({
+      loggedInPage: page,
+    }) => {
+      // Nothing is saved: this reads the form and leaves.
+      await gotoSkin(page, '/filters', skin);
+      if (skin === 'modern') await page.getByRole('button', { name: /new filter/i }).click();
+      const tag = page.getByLabel('Tag to add', { exact: true });
+      await expect(tag).toHaveCount(0);
+      await page.getByRole(skin === 'classic' ? 'checkbox' : 'switch', { name: /^tag all matches/i }).click();
+      await expect(tag.locator('option')).toContainText(['e2e-false-alarm', 'e2e-person', 'e2e-vehicle']);
+      await tag.selectOption(String(SEED.tags.vehicle));
+      await expect(tag).toHaveValue(String(SEED.tags.vehicle));
+    });
+  }
+});
+
 test.describe('Filters — Export Matches', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
@@ -233,14 +266,16 @@ test.describe('Filters — Export Matches', () => {
 
       await gotoSkin(page, '/filters', skin);
       await openSeededFilter(page, skin, SEED.filters.recentMotion, 'e2e-Recent motion');
-      await page.getByRole('button', { name: /^export matches$/i }).click();
+      // Classic opens the Export page, as legacy does; modern a dialog.
+      await page.getByRole(skin === 'classic' ? 'link' : 'button', { name: /^export matches$/i }).click();
 
-      const modal = page.getByTestId('export-modal');
+      const modal = skin === 'classic' ? page.getByRole('main') : page.getByTestId('export-modal');
       await expect(modal).toContainText(`Export the following ${motion.length} events:`, { timeout: 20_000 });
       // An archived event carries legacy's `*` after its id.
       const listed = (await modal.locator('tbody tr td:first-child').allTextContents()).map((t) => Number(t.replace('*', '')));
       expect(listed.length).toBeGreaterThan(0);
       for (const id of listed) expect(motion, `event ${id} is not a Motion event`).toContain(id);
+      if (skin === 'classic') return;
       // The last column fits: the table does not scroll sideways to reach it.
       const fits = await modal.locator('table').evaluate((table) => {
         const box = table.parentElement!;
@@ -313,7 +348,8 @@ async function openSeededFilter(
   await expect(page.getByRole('textbox', { name: /^name$/i }).or(page.getByPlaceholder('Untitled filter')).first())
     .toHaveValue(name);
   if (opts.expectConditions !== false) {
-    await expect(page.getByRole('button', { name: /add condition/i })).toBeVisible();
+    // Classic has one per row, modern one for the list.
+    await expect(page.getByRole('button', { name: /add condition/i }).first()).toBeVisible();
   }
 }
 

@@ -18,7 +18,8 @@ interface EventsTermsBannerProps {
  * What the events list shows when it was opened with a term list or a
  * saved filter (the filter editor's List Matches). Legacy swaps the strip
  * for the filter's own terms; this reads them back as one line, with a way
- * to edit them in the filter editor and a way back to the strip.
+ * to edit them in the filter editor and a way back to the strip. When the
+ * strip itself holds the terms, only the filter's name and the link are left.
  */
 export function EventsTermsBanner({ mode, editSearch, onClear, variant = 'modern' }: EventsTermsBannerProps) {
   const { t } = useTranslation();
@@ -51,7 +52,7 @@ export function EventsTermsBanner({ mode, editSearch, onClear, variant = 'modern
       )}
     >
       <span className={classic ? 'font-semibold' : 'text-fg'}>{heading}</span>
-      {mode.loading ? (
+      {mode.inStrip ? null : mode.loading ? (
         <span>{t('loading…')}</span>
       ) : mode.terms.length === 0 && mode.reasons.length === 0 ? (
         <span>{t('No conditions: every event.')}</span>
@@ -75,14 +76,14 @@ export function EventsTermsBanner({ mode, editSearch, onClear, variant = 'modern
         >
           {t('Edit in filter editor')}
         </Link>
-        <button
+        {!mode.inStrip && <button
           type="button"
           onClick={onClear}
           className={clsx('inline-flex items-center gap-1', classic ? 'underline hover:text-[#062c33]' : 'hover:text-fg')}
         >
           <X size={12} aria-hidden />
           {t('Back to the filter bar')}
-        </button>
+        </button>}
       </span>
     </div>
   );

@@ -65,7 +65,7 @@ export function validateDraft(
   // oversight worth fixing here, the point is to match what ZM warns about.
   const anyAction = [
     'auto_archive', 'auto_unarchive', 'update_disk_space', 'auto_video', 'auto_email',
-    'auto_message', 'auto_execute', 'auto_delete', 'auto_copy', 'auto_move',
+    'auto_message', 'auto_execute', 'auto_delete', 'auto_copy', 'auto_tag', 'auto_move',
   ].some((key) => (columns as unknown as Record<string, unknown>)[key] === 1);
 
   if (columns.auto_delete === 1 && !has('Archived')) {

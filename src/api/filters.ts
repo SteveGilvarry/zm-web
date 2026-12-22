@@ -36,7 +36,7 @@ export interface FilterColumns {
   auto_move_to: number | null;
   auto_copy: number;
   auto_copy_to: number | null;
-  /** Tag matching events with `auto_tag_id` (ZoneMinder 1.39.55, run by `zmfilter.pl`). No editor yet; carried through on save. */
+  /** Tag matching events with `auto_tag_id` (ZoneMinder 1.39.55, run by `zmfilter.pl`). */
   auto_tag: number;
   /** The tag `auto_tag` applies; must exist when `auto_tag` is on. */
   auto_tag_id: number;
@@ -95,15 +95,16 @@ export const FILTER_FLAG_DEFAULTS: FilterColumns = {
 /* ------------------------------------------------------------------------ */
 
 /**
- * Attribute names from legacy `Filter::attrTypes()` (43). Everything here is
+ * Attribute names from legacy `Filter::attrTypes()` (47), in its order. Everything here is
  * understood by `zmfilter.pl`; only a subset is modelled by the backend's
  * preview AST (see `src/features/filters/attrs.ts`).
  */
 export const FILTER_ATTRS = [
   'AlarmFrames', 'AlarmedZoneId', 'Archived', 'AvgScore', 'Cause',
   'DiskBlocks', 'DiskPercent', 'DiskSpace',
+  'Emailed', 'Executed', 'Messaged', 'Uploaded', 'Videoed',
   'CurrentDateTime', 'CurrentDate', 'CurrentTime', 'CurrentWeekday',
-  'DateTime', 'Emailed', 'EndDateTime', 'EndDate', 'EndTime', 'EndWeekday',
+  'DateTime', 'EndDateTime', 'EndDate', 'EndTime', 'EndWeekday',
   'ExistsInFileSystem', 'FilterServerId', 'Frames', 'Group', 'Id', 'Length',
   'MaxScore', 'Monitor', 'MonitorId', 'MonitorName', 'MonitorServerId',
   'Name', 'Notes', 'SecondaryStorageId', 'ServerId',

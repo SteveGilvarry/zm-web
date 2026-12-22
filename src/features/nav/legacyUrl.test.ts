@@ -36,7 +36,7 @@ describe('mapLegacyUrl', () => {
 
   it('maps event links (emailed %EPS% form)', () => {
     expect(map('?view=event&eid=1234')).toEqual({ to: '/events/1234', search: {} });
-    expect(map('?view=frames&eid=1234')).toEqual({ to: '/events/1234', search: {} });
+    expect(map('?view=frames&eid=1234')).toEqual({ to: '/events/1234/frames', search: {} });
     expect(map('?view=event')).toEqual({ to: '/events', search: {} });
   });
 

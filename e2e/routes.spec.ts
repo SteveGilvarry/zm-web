@@ -56,8 +56,10 @@ const ANCHORS: Record<PageKey, Anchor> = {
   'events.frames': (p) => p.getByTestId('frames-table'),
   'events.frame': (p) => p.getByTestId('frame-title').or(p.getByTestId('frame-score')).first(),
   'events.stats': (p) => p.getByTestId('stats-table'),
+  'events.tags': (p) => p.getByRole('textbox', { name: 'Name of tag e2e-person' }),
+  'events.export': (p) => p.getByTestId('export-events'),
   timeline: (p) => p.getByTestId('timeline-chart'),
-  filters: (p) => p.getByRole('button', { name: /add condition/i }),
+  filters: (p) => p.getByRole('button', { name: /add condition/i }).first(),
   // Classic's toolbar is legacy's bare [New]; modern spells it out.
   groups: (p, skin) =>
     p.getByRole('button', { name: skin === 'classic' ? /^new$/i : /new group/i }),
