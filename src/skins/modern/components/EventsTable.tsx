@@ -3,13 +3,15 @@ import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { Archive, Download, Mail } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
-import { getEventThumbnailUrl, getEventVideoUrl, type EventSortField } from '@/api/events';
+import { getEventVideoUrl, type EventSortField } from '@/api/events';
 import type { ZmEvent } from '@/types';
 import { formatDuration } from '@/features/events/duration';
 import { COLUMN_SORT_FIELD } from '@/features/events/sortColumns';
 import { formatBytes } from '@/lib/format';
 import { EVENTS_COLUMNS, useEventsColumnsStore, type EventsColumnKey } from '@/stores/eventsColumns';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
+import { useZmConfig } from '@/features/config/useZmConfig';
+import { EventThumbnail } from '@/features/events/EventThumbnail';
 import { EventCauseCell } from '@/features/events/EventCauseCell';
 import type { EventNavSearch } from '@/features/events/eventsSearch';
 import { maxScoreFrameParams } from '@/features/events/maxScoreLink';
@@ -165,6 +167,8 @@ export function EventsTable({
   onOpenEvent,
 }: EventsTableProps) {
   const { t } = useTranslation();
+  // `ZM_WEB_ANIMATE_THUMBS`: hovering a thumbnail opens a popup that plays the event.
+  const animateThumbs = useZmConfig('ZM_WEB_ANIMATE_THUMBS', true);
   const { formatDateTime } = useDateTimeFormat();
   const labels = useModernColumnLabels();
   const hidden = useEventsColumnsStore((s) => s.hidden);
@@ -321,10 +325,12 @@ export function EventsTable({
                       aria-label={t('Event {{id}}', { id: event.id })}
                       className="block w-10 h-10 overflow-hidden rounded bg-bg-sunken"
                     >
-                      <img
-                        src={getEventThumbnailUrl(event.id, token)}
-                        alt=""
-                        loading="lazy"
+                      <EventThumbnail
+                        eventId={event.id}
+                        token={token}
+                        animate={animateThumbs}
+                        startTime={event.start_date_time}
+                        decorative
                         className="w-full h-full object-contain"
                         style={thumbnailRotationStyle(event.orientation)}
                       />

@@ -1,40 +1,67 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, act } from '@testing-library/react';
+import { fireEvent, screen, act } from '@testing-library/react';
+import { renderWithProviders } from '@/test/render';
 import { EventThumbnail } from './EventThumbnail';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-describe('EventThumbnail', () => {
-  it('plays the event a quarter of a second after the pointer arrives', () => {
-    render(<EventThumbnail eventId={12} token="tok" width={48} animate />);
-    const img = screen.getByRole('img', { name: 'Thumbnail for event 12' });
+const thumb = (id: number) => screen.getByRole('img', { name: `Thumbnail for event ${id}` });
+const hover = (id: number) => {
+  fireEvent.mouseEnter(thumb(id));
+  act(() => { vi.advanceTimersByTime(260); });
+};
 
-    fireEvent.mouseEnter(img);
-    // Legacy waits 250 ms before swapping in the stream (skin.js:1414).
+describe('EventThumbnail', () => {
+  it('opens a large popup that plays the event a quarter of a second after the pointer arrives', () => {
+    vi.stubGlobal('innerWidth', 1000);
+    vi.stubGlobal('innerHeight', 800);
+    renderWithProviders(<EventThumbnail eventId={12} token="tok" width={48} animate />);
+
+    fireEvent.mouseEnter(thumb(12));
+    // Legacy waits 250 ms before the overlay (skin.js:1414).
     act(() => { vi.advanceTimersByTime(240); });
-    expect(screen.queryByTestId('event-thumb-video-12')).toBeNull();
+    expect(screen.queryByTestId('event-thumb-popup-12')).toBeNull();
 
     act(() => { vi.advanceTimersByTime(20); });
     const video = screen.getByTestId('event-thumb-video-12');
     expect(video).toHaveAttribute('src', expect.stringContaining('/events/12/stream/video.mp4'));
+    // 60% of the window wide; the thumbnail keeps its place in the row.
+    expect(video.parentElement).toHaveStyle({ width: '600px', height: '338px' });
+    expect(thumb(12)).toHaveStyle({ width: '48px' });
 
-    fireEvent.mouseLeave(video);
-    expect(screen.getByRole('img', { name: 'Thumbnail for event 12' })).toBeInTheDocument();
+    // A tall video is held to 70% of the window's height instead.
+    Object.defineProperties(video, { videoWidth: { value: 720 }, videoHeight: { value: 1280 } });
+    fireEvent.loadedMetadata(video);
+    expect(video.parentElement).toHaveStyle({ width: '315px', height: '560px' });
+
+    fireEvent.mouseLeave(thumb(12));
+    expect(screen.queryByTestId('event-thumb-popup-12')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('runs a clock from the event start under the video', () => {
+    renderWithProviders(<EventThumbnail eventId={12} width={48} animate startTime={new Date(2026, 7, 21, 14, 10, 0).toISOString()} />);
+    hover(12);
+    const popup = screen.getByTestId('event-thumb-popup-12');
+    expect(popup).toHaveTextContent('10:00');
+    const video = screen.getByTestId('event-thumb-video-12');
+    Object.defineProperty(video, 'currentTime', { value: 7.4 });
+    fireEvent.timeUpdate(video);
+    expect(popup).toHaveTextContent('10:07');
   });
 
   it('stays a still image when ZM_WEB_ANIMATE_THUMBS is off', () => {
-    render(<EventThumbnail eventId={12} width={48} />);
-    fireEvent.mouseEnter(screen.getByRole('img', { name: 'Thumbnail for event 12' }));
-    act(() => { vi.advanceTimersByTime(1000); });
-    expect(screen.queryByTestId('event-thumb-video-12')).toBeNull();
+    renderWithProviders(<EventThumbnail eventId={12} width={48} />);
+    hover(12);
+    expect(screen.queryByTestId('event-thumb-popup-12')).toBeNull();
   });
 
-  it('falls back to the still image when the event has no video', () => {
-    render(<EventThumbnail eventId={3} width={48} animate />);
-    fireEvent.mouseEnter(screen.getByRole('img', { name: 'Thumbnail for event 3' }));
-    act(() => { vi.advanceTimersByTime(300); });
+  it('shows the still at full size when the event has no video', () => {
+    renderWithProviders(<EventThumbnail eventId={3} width={48} animate />);
+    hover(3);
     fireEvent.error(screen.getByTestId('event-thumb-video-3'));
-    expect(screen.getByRole('img', { name: 'Thumbnail for event 3' })).toBeInTheDocument();
+    expect(screen.queryByTestId('event-thumb-video-3')).toBeNull();
+    expect(screen.getByTestId('event-thumb-popup-3').querySelector('img')).toHaveAttribute('src', expect.stringContaining('/events/3/thumbnail'));
   });
 });
