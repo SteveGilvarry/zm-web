@@ -1,5 +1,6 @@
 import { Fragment, useRef } from 'react';
 import { clsx } from 'clsx';
+import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, LayoutGrid, Maximize2, RefreshCw } from 'lucide-react';
 import { useIsFullscreen } from '@/hooks/useIsFullscreen';
@@ -58,7 +59,14 @@ export default function EventFramesPage({ eventId }: { eventId: number }) {
           </button>
           <h1 className="text-sm font-medium text-fg truncate">{title}</h1>
           {s.event && (
-            <span className="text-xs text-fg-dim truncate">{s.event.name}</span>
+            <Link
+              to="/events/$eventId"
+              params={{ eventId: String(eventId) }}
+              title={t('View Event: {{name}}', { name: s.event.name })}
+              className="text-xs text-accent hover:text-accent-dim truncate transition-colors"
+            >
+              {s.event.name}
+            </Link>
           )}
 
           <input

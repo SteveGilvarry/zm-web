@@ -364,6 +364,23 @@ describe('EventFramesPage — classic stats and frame links', () => {
   });
 });
 
+describe('EventFramesPage — classic toolbar', () => {
+  it('links back to the event by name and hides the pager with the pagination switch', async () => {
+    const user = userEvent.setup();
+    stubEndpoints();
+    await mount();
+    await waitFor(() => expect(screen.getByTestId('frames-table')).toBeInTheDocument());
+
+    expect(await screen.findByRole('link', { name: /^View Event: / })).toHaveAttribute('href', '/events/42');
+
+    expect(screen.getByLabelText('Rows per page')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hide/Show pagination' }));
+    expect(screen.queryByLabelText('Rows per page')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Hide/Show pagination' }));
+    expect(screen.getByLabelText('Rows per page')).toBeInTheDocument();
+  });
+});
+
 describe('EventFramesPage — classic card view and fullscreen', () => {
   it('stacks each row as label / value pairs, and back', async () => {
     const user = userEvent.setup();

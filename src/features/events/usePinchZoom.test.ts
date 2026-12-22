@@ -143,3 +143,36 @@ describe('usePinchZoom — wheel and double-click', () => {
     expect(hook.result.current.scale).toBeCloseTo(PINCH_STEP, 6);
   });
 });
+
+describe('usePinchZoom — remembered level', () => {
+  it('opens at the remembered level, reports changes to one decimal and restores it unpanned for the next picture', () => {
+    const seen: number[] = [];
+    const memory = (key: number, scale: number) => ({ key, scale, onChange: (z: number) => { seen.push(z); } });
+    const hook = renderHook(({ m }) => usePinchZoom<HTMLDivElement>(true, false, { memory: m }), {
+      initialProps: { m: memory(1, 1.7) as ReturnType<typeof memory> | undefined },
+    });
+    expect(hook.result.current.scale).toBe(1.7);
+
+    act(() => hook.result.current.zoomIn());
+    expect(seen.at(-1)).toBe(2.2);
+
+    // Another event, on a monitor that was left at 1x.
+    hook.rerender({ m: memory(2, 1) });
+    expect(hook.result.current.scale).toBe(1);
+    // …and one on a zoomed monitor: only the level comes back, not the pan.
+    hook.rerender({ m: memory(3, 2.2) });
+    expect(hook.result.current.style.transform).toBe('translate(0px, 0px) scale(2.2)');
+  });
+
+  it('waits for the event: the level is restored once its monitor is known', () => {
+    const seen: number[] = [];
+    const hook = renderHook(({ m }: { m: Parameters<typeof usePinchZoom>[2] }) => usePinchZoom<HTMLDivElement>(true, false, m), {
+      initialProps: { m: {} as Parameters<typeof usePinchZoom>[2] },
+    });
+    expect(seen).toEqual([]);
+    hook.rerender({ m: { memory: { key: 9, scale: 1.8, onChange: (z) => { seen.push(z); } } } });
+    expect(hook.result.current.scale).toBe(1.8);
+    // Never written over with the 1x it stood at before.
+    expect(seen).toEqual([1.8]);
+  });
+});

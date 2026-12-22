@@ -79,6 +79,20 @@ function clamp(v: number, lo: number, hi: number): number {
 export interface PinchZoomOptions {
   /** Replaces the double-click reset. */
   onDoubleClick?: () => void;
+  /** Open at a remembered level and report changes to it. */
+  memory?: ZoomMemory;
+}
+
+/**
+ * A zoom level kept outside the hook (legacy `restoreEventZoom` /
+ * `storeEventZoom`). Only the level is kept, never the pan position.
+ */
+export interface ZoomMemory {
+  /** What is on screen; a new key puts the remembered level back, unpanned. */
+  key: string | number;
+  scale: number;
+  /** The level changed, to one decimal as legacy's cookie holds it. */
+  onChange: (scale: number) => void;
 }
 
 export function usePinchZoom<T extends HTMLElement>(enabled = true, clickToZoom = false, options: PinchZoomOptions = {}) {
@@ -93,6 +107,20 @@ export function usePinchZoom<T extends HTMLElement>(enabled = true, clickToZoom 
   const [node, setNode] = useState<T | null>(null);
   const ref = useCallback((el: T | null) => setNode(el), []);
   const [state, setState] = useState<PinchZoomState>(IDENTITY);
+  const { memory } = options;
+  const [memoryKey, setMemoryKey] = useState<string | number | null>(null);
+  if (memory && memory.key !== memoryKey) {
+    setMemoryKey(memory.key);
+    setState({ scale: clamp(memory.scale, PINCH_MIN, PINCH_MAX), x: 0, y: 0 });
+  }
+  const onZoomChangeRef = useRef(memory?.onChange);
+  useEffect(() => {
+    onZoomChangeRef.current = memory?.onChange;
+  });
+  const level = Math.round(state.scale * 10) / 10;
+  useEffect(() => {
+    if (memoryKey != null) onZoomChangeRef.current?.(level);
+  }, [memoryKey, level]);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ distance: number; scale: number } | null>(null);
   // The listeners are attached once and read the live transform through a

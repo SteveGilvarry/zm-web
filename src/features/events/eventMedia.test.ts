@@ -51,10 +51,11 @@ describe('file table text', () => {
     expect(videoRateText(file({ rate: 3 }))).toBe('3x');
     expect(videoRateText(file({ fps: 15 }))).toBe('15fps');
     expect(videoRateText(file({}))).toBe('');
-    expect(videoScaleText(file({ scale: 1 }), 'Actual')).toBe('Actual');
-    expect(videoScaleText(file({ scale: 0.5 }), 'Actual')).toBe('0.5x');
-    expect(videoScaleText(file({ size: '640x360' }), 'Actual')).toBe('640x360');
-    expect(videoScaleText(file({}), 'Actual')).toBe('');
+    const label = (scale: number) => (scale === 1 ? 'Actual' : undefined);
+    expect(videoScaleText(file({ scale: 1 }), label)).toBe('Actual');
+    expect(videoScaleText(file({ scale: 0.5 }), label)).toBe('0.5x');
+    expect(videoScaleText(file({ size: '640x360' }), label)).toBe('640x360');
+    expect(videoScaleText(file({}), label)).toBe('');
   });
   it('prints sizes in each skin\'s style', () => {
     expect(mediaSize('classic', 2048)).toBe('2.00kB');
