@@ -1,3 +1,4 @@
+import { exportIdsFromSearch, parseEventsExportSearch } from '@/features/events/eventsSearch';
 import { describe, expect, it } from 'vitest';
 import { mapLegacyUrl, targetHref } from './legacyUrl';
 
@@ -38,6 +39,13 @@ describe('mapLegacyUrl', () => {
     expect(map('?view=event&eid=1234')).toEqual({ to: '/events/1234', search: {} });
     expect(map('?view=frames&eid=1234')).toEqual({ to: '/events/1234/frames', search: {} });
     expect(map('?view=event')).toEqual({ to: '/events', search: {} });
+  });
+
+  it('maps Export with its picked events', () => {
+    const target = map('?view=export&eids[]=12&eids[]=9')!;
+    expect(target).toEqual({ to: '/events/export', search: { eids: '12,9' } });
+    expect(exportIdsFromSearch(parseEventsExportSearch(target.search))).toEqual([12, 9]);
+    expect(map('?view=export')).toEqual({ to: '/events', search: {} });
   });
 
   it('maps the events list and carries over MonitorId / Archived terms only', () => {

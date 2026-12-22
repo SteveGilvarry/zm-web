@@ -129,6 +129,13 @@ export function mapLegacyUrl(pathname: string, searchString: string): LegacyTarg
     case 'event':
     case 'frame':
       return eid != null ? { to: `/events/${eid}`, search: {} } : { to: '/events', search: {} };
+    case 'export': {
+      // `eids[]=1&eids[]=2` (events.js) or `eid=`. A filter's terms do not all
+      // carry over, and exporting too much is worse than picking again.
+      const eids = [...params]
+        .filter(([k]) => /^eids?(\[\d*\])?$/.test(k)).map(([, v]) => toInt(v)).filter((v) => v != null);
+      return eids.length > 0 ? { to: '/events/export', search: { eids: eids.join(',') } } : eventsTarget(params);
+    }
     case 'events':
       return eventsTarget(params);
     case 'montage': {

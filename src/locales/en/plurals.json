@@ -23,6 +23,8 @@
   "{{count}} event deleted_other": "{{count}} events deleted",
   "{{count}} events_one": "{{count}} event",
   "{{count}} events_other": "{{count}} events",
+  "{{count}} events tagged {{name}}_one": "{{count}} event tagged {{name}}",
+  "{{count}} events tagged {{name}}_other": "{{count}} events tagged {{name}}",
   "{{count}} filter on_one": "{{count}} filter on",
   "{{count}} filter on_other": "{{count}} filters on",
   "{{count}} h_one": "{{count}} h",
