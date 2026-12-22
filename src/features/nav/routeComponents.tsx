@@ -3,6 +3,7 @@ import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import { useEffect } from 'react';
 import { useAuthStore } from '@/stores/auth';
 import { redirectParamFor } from '@/features/auth/redirect';
+import { parseMonitorIds } from '@/features/monitors/monitorIds';
 import { SkinPage } from '@/skins/SkinPage';
 
 /**
@@ -68,6 +69,11 @@ export function EventStatsRoute() {
 export function MonitorWatchRoute() {
   const { monitorId } = useParams({ from: '/monitors/$monitorId' });
   return <SkinPage page="monitors.watch" monitorId={Number(monitorId)} />;
+}
+
+export function MonitorsEditRoute() {
+  const { ids } = useSearch({ from: '/monitors/edit' });
+  return <SkinPage page="monitors.edit" monitorIds={parseMonitorIds(ids)} />;
 }
 
 export function MonitorZonesRoute() {

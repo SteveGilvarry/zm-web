@@ -35,6 +35,25 @@ export interface MonitorFilterContext {
   runtimeById?: Record<number, MonitorRuntime>;
 }
 
+/**
+ * The stored ids that still name something. The filter outlives the browser
+ * session, so a group, server or storage area can be deleted while it is
+ * picked; its id would match no monitor and empty every page. When the list
+ * cannot be loaded at all (`failed`, a grant without Groups for one) nothing
+ * can be checked or shown, so the term is dropped. While it is loading, or
+ * when it has more rows than were fetched, the pick stands.
+ */
+export function livePicks<T extends string | number>(
+  picked: T[],
+  known: { items: Array<{ id: number }>; total: number } | undefined,
+  failed: boolean,
+): T[] {
+  if (picked.length === 0) return picked;
+  if (!known) return failed ? [] : picked;
+  if (known.items.length < known.total) return picked;
+  return picked.filter((id) => known.items.some((x) => String(x.id) === String(id)));
+}
+
 /** "text or regular expression": a bad regex degrades to a substring match. */
 export function matchesText(pattern: string, value: string | null | undefined): boolean {
   if (!pattern) return true;

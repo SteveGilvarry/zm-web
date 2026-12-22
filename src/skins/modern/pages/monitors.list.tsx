@@ -1,14 +1,15 @@
-import { useState, type DragEvent } from 'react';
+import { useState, type DragEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Copy, GripVertical, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Copy, GripVertical, Trash2 } from 'lucide-react';
 import { MonitorPreview } from '@/components/monitors/MonitorPreview';
 import { Checkbox } from '@/components/common/Checkbox';
 import { MonitorsListLayout } from '../layouts/MonitorsListLayout';
 import {
   formatBandwidthLegacy, formatFps, formatFpsLegacy, runtimeTone, type MonitorRuntime, type RuntimeTone,
 } from '@/features/monitors/useMonitorStatuses';
+import { ALL_ZONES_PATH } from '@/features/nav/allZones';
 import { consoleColumnLabel } from '@/features/console/consoleColumns';
 import {
   functionLines, isOffline, periodStart, runtimeLine, sourceClass, streamAvailable, type CountPeriod, type SourceClass,
@@ -21,7 +22,7 @@ import {
 } from '@/features/monitors/monitorsTable';
 import { humanFilesize } from '@/lib/format';
 import type { Monitor as MonitorType } from '@/types';
-import { isOrientationRotated } from '@/types';
+import { isDeleted, isOrientationRotated } from '@/types';
 
 /** The status lamp beside a monitor's name. Colour is state, nothing else. */
 const LENS: Record<RuntimeTone, string> = {
@@ -176,6 +177,7 @@ function MonitorCard({
             className={clsx('shrink-0 w-1.5 h-1.5 rounded-full', LENS[tone])}
           />
           <span className="text-sm text-fg truncate">{monitor.name}</span>
+          {isDeleted(monitor) && <span className="text-xs text-danger shrink-0">{t('(deleted)')}</span>}
           <span className="ms-auto text-xs font-mono tabular-nums text-fg-faint">
             #{monitor.id}
           </span>
@@ -252,7 +254,7 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
   const allOnPage = rows.length > 0 && rows.every((m) => selectedIds.has(m.id));
   const someOnPage = rows.some((m) => selectedIds.has(m.id));
 
-  const header = (key: MonitorsSortKey, align: 'start' | 'end' = 'start') => {
+  const header = (key: MonitorsSortKey, align: 'start' | 'end' = 'start', extra?: ReactNode) => {
     const active = sortKey === key;
     const Icon = active && sortDir === 'desc' ? ChevronDown : ChevronUp;
     return (
@@ -273,6 +275,7 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
           {consoleColumnLabel(t, key)}
           <Icon size={12} aria-hidden className={active ? 'opacity-100' : 'opacity-0'} />
         </button>
+        {extra}
       </th>
     );
   };
@@ -306,7 +309,18 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
           {isVisible('function') && header('function')}
           {isVisible('source') && header('source')}
           {countColumns.map((period) => header(period, 'end'))}
-          {isVisible('zones') && header('zones', 'end')}
+          {isVisible('zones') && header('zones', 'end', (
+            // Legacy's header text links to every monitor's zones. Here the
+            // text sorts like its neighbours, so the link sits beside it.
+            <Link
+              to={ALL_ZONES_PATH}
+              aria-label={t('All zones')}
+              title={t('All zones')}
+              className="ms-1 inline-flex align-[-2px] text-fg-dim hover:text-accent transition-colors"
+            >
+              <ArrowUpRight size={12} aria-hidden className="rtl:-scale-x-100" />
+            </Link>
+          ))}
           {isVisible('sequence') && header('sequence', 'end')}
           <th scope="col" className="px-2 py-1.5"><span className="sr-only">{t('Actions')}</span></th>
         </tr>
@@ -396,6 +410,7 @@ function MonitorsTable({ state }: { state: MonitorsListPageState }) {
                     ) : (
                       <span className="text-fg truncate">{monitor.name}</span>
                     )}
+                    {isDeleted(monitor) && <span className="text-danger shrink-0">{t('(deleted)')}</span>}
                     {liveSessions.includes(monitor.id) && (
                       <span className="flex items-center gap-1 text-xs text-fg-dim">
                         <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-recording" />
@@ -602,7 +617,9 @@ function MonitorsFooter({
           <CountCell key={period} period={period} cell={totals[period]} scope={eventsScope} linked={canViewEvents} foot />
         ))}
         {isVisible('zones') && (
-          <td className={clsx(cell, 'text-end font-mono tabular-nums text-fg-muted')}>{zoneTotal}</td>
+          <td className={clsx(cell, 'text-end font-mono tabular-nums')}>
+            <Link to={ALL_ZONES_PATH} className="text-fg-muted hover:text-accent">{zoneTotal}</Link>
+          </td>
         )}
         {isVisible('sequence') && <td className={cell} />}
         <td className={cell} />

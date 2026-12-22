@@ -6,8 +6,9 @@ import type { MonitorCreatePayload } from '@/api/monitors-crud';
 const DiscoveryDialog = lazy(() => import('@/features/monitors/discovery/DiscoveryDialog'));
 
 /**
- * Legacy console `SCAN NETWORK` (console.php:175): opens the camera
- * discovery wizard. Callers show it to Monitors editors only, as legacy does.
+ * Legacy console `SCAN NETWORK` (console.php:175) as the modern skin has it:
+ * opens the camera discovery wizard. (Classic opens legacy's own table,
+ * `ClassicAddMonitors`.) Callers show it to Monitors editors only, as legacy does.
  *
  * Legacy also hides it unless `ZM_PATH_ARP` or `ZM_PATH_ARP_SCAN` is set.
  * Those are build settings in zm.conf, not Config rows, so zm-api cannot

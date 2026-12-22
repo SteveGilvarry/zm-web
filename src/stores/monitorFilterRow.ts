@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist, type PersistStorage } from 'zustand/middleware';
+import { filterStorage } from './filterStorage';
 
 /**
  * The legacy filter row's fields that the modern chip bar does not model:
@@ -13,8 +14,8 @@ import { persist, createJSONStorage } from 'zustand/middleware';
  * Read and written only through `useMonitorFilterRow`. Values are the row's
  * wire strings, multi-selects comma-joined (`"Connected,Deleted"`).
  *
- * sessionStorage, like `useMonitorFilterStore`, so both halves of the row
- * live and die together.
+ * Stored where `useMonitorFilterStore` is, so both halves of the row live and
+ * die together.
  */
 export type MonitorFilterRowStoreField = 'name' | 'source' | 'status' | 'serverId' | 'storageId';
 
@@ -36,7 +37,7 @@ export const useMonitorFilterRowStore = create<MonitorFilterRowStoreState>()(
     }),
     {
       name: 'zm-monitor-filter-row',
-      storage: createJSONStorage(() => sessionStorage),
+      storage: filterStorage as PersistStorage<Values>,
       partialize: (s) => ({
         name: s.name, source: s.source, status: s.status, serverId: s.serverId, storageId: s.storageId,
       }),

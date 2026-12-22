@@ -5,7 +5,7 @@ import { clsx } from 'clsx';
 import {
   LayoutDashboard, RefreshCcw, LayoutGrid, Film, Video, Settings, ScrollText,
   UsersRound, Filter as FilterIcon, FileText, ShieldCheck, UserRound, LogOut,
-  ChevronUp, ChevronDown, Link2,
+  ChevronUp, ChevronDown, Gauge, Link2, Menu as MenuIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
@@ -70,6 +70,8 @@ const LOG_STATE_CLASS: Record<LogState, string> = {
   alarm: 'text-[#dc3545]',
 };
 
+const toggler = 'rounded border border-white/20 p-1.5 text-classic-nav-link hover:bg-white/10 hover:text-classic-nav-fg';
+
 export function ClassicTopNav() {
   const { t } = useTranslation();
   const location = useLocation();
@@ -79,6 +81,10 @@ export function ClassicTopNav() {
   const { data: me } = useMe();
   const { perms, can } = usePerms();
   const [logoutOpen, setLogoutOpen] = useState(false);
+  // The page the narrow-screen menu was opened on. Going to another one folds
+  // it again, as legacy's page load does.
+  const [menuOpenAt, setMenuOpenAt] = useState<string | null>(null);
+  const menuOpen = menuOpenAt === location.pathname;
   // `getAccountCircleHTML`: the name is a link to the logout modal only
   // with builtin auth; with remote auth it is plain text.
   const authType = useZmConfig('ZM_AUTH_TYPE', 'builtin');
@@ -109,7 +115,38 @@ export function ClassicTopNav() {
     <header className="bg-classic-nav text-classic-nav-fg border-b border-black/40 sticky top-0 z-30">
       <div className="px-4 py-2 flex items-center gap-6 flex-wrap">
         <ClassicBrandMenu />
-        <nav aria-label={t('Main')} className="flex-1">
+        {/* functions.php: below Bootstrap's `md` the menu folds behind a
+            toggler, and a second one flips the stat strip in the chevron's
+            place. */}
+        <div className="flex items-center gap-2 ms-auto md:hidden">
+          <button
+            type="button"
+            onClick={() => setMenuOpenAt(menuOpen ? null : location.pathname)}
+            aria-expanded={menuOpen}
+            aria-controls="classic-main-nav"
+            aria-label={t('Toggle navigation')}
+            title={t('Toggle navigation')}
+            className={toggler}
+          >
+            <MenuIcon size={20} aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={toggleStatBar}
+            aria-expanded={statBarOpen}
+            aria-controls="classic-stat-bar"
+            aria-label={t('Toggle gauges')}
+            title={t('Toggle gauges')}
+            className={toggler}
+          >
+            <Gauge size={20} aria-hidden />
+          </button>
+        </div>
+        <nav
+          id="classic-main-nav"
+          aria-label={t('Main')}
+          className={clsx('flex-1 max-md:order-last max-md:basis-full', !menuOpen && 'max-md:hidden')}
+        >
           <ul className="flex items-center gap-1 flex-wrap">
             {items.map((item) => (
               <li key={`${item.to}:${item.label}`}>
@@ -190,7 +227,7 @@ export function ClassicTopNav() {
             aria-controls="classic-stat-bar"
             title={statBarOpen ? t('Hide server stats') : t('Show server stats')}
             aria-label={statBarOpen ? t('Hide server stats') : t('Show server stats')}
-            className="p-1 text-classic-nav-link hover:text-classic-nav-fg"
+            className="p-1 text-classic-nav-link hover:text-classic-nav-fg max-md:hidden"
           >
             {statBarOpen ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />}
           </button>

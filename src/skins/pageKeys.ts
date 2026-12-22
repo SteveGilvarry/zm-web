@@ -9,6 +9,7 @@ export const ALL_PAGE_KEYS: readonly PageKey[] = [
   'login',
   'console',
   'monitors.list',
+  'monitors.edit',
   'monitors.watch',
   'monitors.zones',
   'zones.all',

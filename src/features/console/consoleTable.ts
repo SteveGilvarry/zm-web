@@ -1,5 +1,6 @@
+import type { TFunction } from 'i18next';
 import type { EventSummary } from '@/api/eventSummaries';
-import { isDeleted, type Monitor } from '@/types';
+import { isDeleted, isOrientationRotated, type Monitor } from '@/types';
 import { monitorSource } from '@/features/monitors/useMonitorFilterRow';
 import { formatBandwidthLegacy, type MonitorRuntime } from '@/features/monitors/useMonitorStatuses';
 import type { ConsoleColumnKey } from './consoleColumns';
@@ -185,7 +186,7 @@ export function consoleStatus(m: Monitor, runtime: MonitorRuntime | undefined): 
  * per status in order of first appearance down the sequence order, the
  * share printed as PHP's `round(…, 1)` does (`100`, `33.3`).
  */
-export function statusBreakdown(rows: ConsoleRow[]): Array<{ status: string; pct: string }> {
+export function statusBreakdown(rows: Array<Pick<ConsoleRow, 'monitor' | 'runtime'>>): Array<{ status: string; pct: string }> {
   if (rows.length === 0) return [];
   const bySequence = [...rows].sort((a, b) =>
     (a.monitor.sequence ?? 0) - (b.monitor.sequence ?? 0) || a.monitor.id - b.monitor.id);
@@ -198,6 +199,33 @@ export function statusBreakdown(rows: ConsoleRow[]): Array<{ status: string; pct
     status,
     pct: String(Math.round((1000 * n) / rows.length) / 10),
   }));
+}
+
+/** translate('Status'.$status) in console.php; any other status prints raw. */
+export function consoleStatusLabel(t: TFunction, status: string): string {
+  switch (status) {
+    case 'Connected': return t('Capturing');
+    case 'Running': return t('Not Capturing');
+    case 'NotRunning': return t('Not Running');
+    case 'Unknown': return t('Unknown');
+    case 'Deleted': return t('Deleted');
+    default: return status;
+  }
+}
+
+/**
+ * The console thumbnail's size (ajax/console.php): `ZM_WEB_LIST_THUMB_WIDTH`
+ * wide, and `ZM_WEB_LIST_THUMB_HEIGHT` high when that is set, else the
+ * camera's ratio as displayed. A camera with no size gets a square.
+ */
+export function thumbSize(
+  m: Pick<Monitor, 'width' | 'height' | 'orientation'>,
+  width: number,
+  height: number,
+): { width: number; height: number } {
+  if (height > 0) return { width, height };
+  const [w, h] = isOrientationRotated(m.orientation) ? [m.height, m.width] : [m.width, m.height];
+  return { width, height: w && h ? Math.round((width * h) / w) : width };
 }
 
 export function pageSlice<T>(rows: T[], page: number, pageSize: number): T[] {

@@ -33,6 +33,7 @@ const ANCHORS: Record<PageKey, Anchor> = {
   console: (p) => p.locator(`a[href="/monitors/${SEED.monitors.frontDoor}"]`).first(),
   'monitors.list': (p) => p.locator(`a[href="/monitors/${SEED.monitors.frontDoor}"]`).first(),
   'monitors.watch': (p) => p.getByTestId('watch-runtime'),
+  'monitors.edit': (p) => p.getByRole('combobox', { name: 'Importance' }),
   // Classic prints the zone name in a table row (and in a hidden SVG
   // <title>); modern renders it as a button in the zone list.
   'monitors.zones': (p, skin) =>

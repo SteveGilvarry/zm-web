@@ -92,7 +92,7 @@ describe('MonitorFilterBar — component', () => {
   beforeEach(() => {
     // Fresh store between tests so chip state doesn't leak.
     useMonitorFilterStore.getState().reset();
-    sessionStorage.clear();
+    localStorage.clear();
     // Pretend we have an authenticated user so the groups query runs.
     useAuthStore.setState({
       accessToken: 't',
@@ -304,6 +304,18 @@ describe('MonitorFilterBar — component', () => {
       const last = onChange.mock.calls.at(-1)![0] as Monitor[];
       expect(last.map((m) => m.id)).toEqual([1]);
     });
+  });
+
+  it('a stored group or monitor that no longer exists hides nothing and is not shown as picked', async () => {
+    useMonitorFilterStore.setState({ groupIds: [99], monitorIds: [77] });
+    const onChange = vi.fn<(m: Monitor[]) => void>();
+    renderWithProviders(<MonitorFilterBar monitors={MONS} onChange={onChange} />);
+    await waitFor(() => {
+      expect((onChange.mock.calls.at(-1)![0] as Monitor[]).map((m) => m.id)).toEqual([1, 2, 3, 4]);
+    });
+    expect(screen.getByRole('button', { name: 'Groups All groups' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Monitor Any' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /reset all filters/i })).toBeNull();
   });
 
   it('shows an active count badge when ≥1 option is selected', async () => {

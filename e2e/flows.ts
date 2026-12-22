@@ -36,6 +36,8 @@ export const FLOWS: Flow[] = [
   { id: 'monitors.restart', page: 'monitors.list', skins: BOTH, rows: ['console:T20'] },
   { id: 'monitors.clone', page: 'monitors.list', skins: BOTH, rows: ['console:T4', 'monitor:144'] },
   { id: 'monitors.clone-zones', page: 'monitors.list', skins: BOTH, rows: ['monitor:207'] },
+  { id: 'monitors.bulk-edit', page: 'monitors.edit', skins: BOTH, rows: ['console:T6'] },
+  { id: 'monitors.scan-network', page: 'monitors.list', skins: ['classic'], rows: ['console:T2'] },
   { id: 'monitors.group-link-to-review', page: 'monitors.list', skins: BOTH, rows: ['console:C7'] },
   { id: 'monitors.open-watch', page: 'monitors.list', skins: BOTH, rows: ['console:C2', 'console:C5'] },
   { id: 'monitors.view-only', page: 'monitors.list', skins: BOTH, rows: ['console:T3', 'options:G1'] },

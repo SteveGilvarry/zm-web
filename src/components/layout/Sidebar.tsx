@@ -15,9 +15,9 @@ import { useCurrentUsername } from '@/features/auth/useMe';
 import { canSeeNav } from '@/features/nav/navPerms';
 import { useLogState, type LogState } from '@/features/logs/useLogState';
 import { useSystemMenu, type SystemMenuEntry } from '@/features/nav/useSystemMenu';
-import { menuLinks, orderByMenu } from '@/features/nav/menuOrder';
+import { isMenuReordered, menuLinks, orderAcrossGroups, orderByMenu } from '@/features/nav/menuOrder';
 import { HELP_LINKS, homeAboutOn } from '@/features/nav/helpLinks';
-import { useZmConfigTable } from '@/features/config/useZmConfig';
+import { useZmConfig, useZmConfigTable } from '@/features/config/useZmConfig';
 import { Button } from '@/components/common/Button';
 
 interface NavItem {
@@ -50,9 +50,11 @@ interface NavSection {
  * standing alone above them because it is where everyone starts.
  *
  * Entries legacy puts on its navbar carry their `MenuItems` key: the
- * operator's menu orders them within their group, hides them and relabels
- * them (`orderByMenu`). Within each group they are listed in the default
- * menu's order, so the list does not move when that menu arrives. Pages
+ * operator's menu orders them, hides them and relabels them. With the menu in
+ * its default order they stay in these groups (`orderByMenu`), listed so that
+ * nothing moves when that menu arrives. Once an operator has put the menu in
+ * an order of their own, the groups cannot hold it, so those entries become
+ * one list in exactly that order (`orderAcrossGroups`). Pages
  * legacy keeps off the navbar (Monitors, Storage, Users, Roles, Menu…) have
  * no row and always show, which keeps Settings → Menu one click away for
  * an admin who hid Options. A hidden entry's page stays reachable by URL,
@@ -118,13 +120,18 @@ function useNavSections(logState: LogState, entries: SystemMenuEntry[] | null, h
       ],
     },
   ];
-  const ordered = sections.map((section) => ({ ...section, items: orderByMenu(section.items, entries) }));
-  // Rows the operator added, then legacy's help links (`ZM_HOME_ABOUT`,
-  // under the sidebar's "Other" heading in legacy too).
+  // Rows the operator added.
+  const links = new Map<string, NavItem>(menuLinks(entries).map((e) => [e.key, {
+    label: e.label, icon: <Link2 size={16} />, path: e.link!, external: e.external,
+  }]));
+  const reordered = isMenuReordered(entries);
+  const ordered = reordered
+    ? orderAcrossGroups(sections, entries, links, '/monitors')
+    : sections.map((section) => ({ ...section, items: orderByMenu(section.items, entries) }));
+  // Then legacy's help links (`ZM_HOME_ABOUT`, under the sidebar's "Other"
+  // heading in legacy too).
   const other: NavItem[] = [
-    ...menuLinks(entries).map((e) => ({
-      label: e.label, icon: <Link2 size={16} />, path: e.link!, external: e.external,
-    })),
+    ...(reordered ? [] : links.values()),
     ...(homeAbout
       ? HELP_LINKS.map((l) => ({ label: helpLabel[l.label], icon: helpIcon[l.label], path: l.href, external: true }))
       : []),
@@ -176,6 +183,8 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   const { perms } = usePerms();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  // Legacy lets a user edit their own account only with this on.
+  const selfEdit = useZmConfig('ZM_USER_SELF_EDIT', false);
   const logState = useLogState(canSeeNav(perms, '/logs'));
   const { entries } = useSystemMenu();
   const { data: configs } = useZmConfigTable();
@@ -334,17 +343,19 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
               </span>
             )}
           </button>
-          <Button
-            variant="ghost"
-            size="sm"
-            icon
-            onClick={() => setPasswordOpen(true)}
-            className="hover:text-accent hover:bg-accent/10"
-            title={t('Change password')}
-            aria-label={t('Change password')}
-          >
-            <KeyRound size={16} aria-hidden />
-          </Button>
+          {selfEdit && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon
+              onClick={() => setPasswordOpen(true)}
+              className="hover:text-accent hover:bg-accent/10"
+              title={t('Change password')}
+              aria-label={t('Change password')}
+            >
+              <KeyRound size={16} aria-hidden />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -364,7 +375,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
         isOpen={accountOpen}
         onClose={() => setAccountOpen(false)}
         username={username}
-        onChangePassword={() => { setAccountOpen(false); setPasswordOpen(true); }}
+        onChangePassword={selfEdit ? () => { setAccountOpen(false); setPasswordOpen(true); } : undefined}
         onLogout={() => { setAccountOpen(false); void handleLogout(); }}
       />
     </aside>

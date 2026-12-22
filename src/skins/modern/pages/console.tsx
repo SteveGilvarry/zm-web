@@ -20,6 +20,7 @@ import { SkinHint } from '@/components/onboarding/SkinHint';
 import { MonitorFilterBar } from '@/features/monitors/MonitorFilterBar';
 import { useConsolePage } from '@/features/console/useConsolePage';
 import { lookupSummary, type ConsoleData } from '@/features/console/useConsoleData';
+import { consoleStatusLabel, statusBreakdown } from '@/features/console/consoleTable';
 import { packWall } from '@/features/console/layout';
 import { useDocumentTitle } from '../layouts/useDocumentTitle';
 
@@ -82,6 +83,13 @@ export default function ConsolePage() {
                 ? `${filteredMonitors.length}`
                 : `${filteredMonitors.length}/${monitors.length}`,
             },
+            // Legacy's `.statusBreakdown` (console.php): the share of these
+            // cameras in each runtime state. Held back until a status row is
+            // in, or every camera would read Not Running for a moment.
+            ...(filteredMonitors.some((m) => data.runtimeById[m.id])
+              ? statusBreakdown(filteredMonitors.map((m) => ({ monitor: m, runtime: data.runtimeById[m.id] })))
+                .map(({ status, pct }) => ({ label: consoleStatusLabel(t, status), value: `${pct}%` }))
+              : []),
             {
               label: t('Recording'),
               value: `${recordingMonitors.length}`,

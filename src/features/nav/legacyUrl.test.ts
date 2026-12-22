@@ -21,6 +21,8 @@ describe('mapLegacyUrl', () => {
     expect(map('?view=watch&mid=4')).toEqual({ to: '/monitors/4', search: {} });
     expect(map('?view=monitor&mid=4')).toEqual({ to: '/monitors/4', search: { edit: true } });
     expect(map('?view=monitor')).toEqual({ to: '/monitors', search: { new: true } });
+    expect(map('?view=monitors&mids[]=4&mids[]=7')).toEqual({ to: '/monitors/edit', search: { ids: '4,7' } });
+    expect(map('?view=monitors')).toEqual({ to: '/monitors', search: {} });
     // With no monitor, legacy lists every monitor's zones.
     expect(map('?view=zones')).toEqual({ to: '/zones', search: {} });
     expect(map('?view=zones&mid=4')).toEqual({ to: '/monitors/4/zones', search: {} });

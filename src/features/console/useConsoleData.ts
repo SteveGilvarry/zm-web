@@ -11,6 +11,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useMonitorStatuses, type MonitorRuntime } from '@/features/monitors/useMonitorStatuses';
 import { useZmConfigTable } from '@/features/config/useZmConfig';
 import { useStorageAreas, type StorageArea } from '@/features/storage/useStorageAreas';
+import { useNavbarRefresh } from '@/features/nav/useNavbarRefresh';
 import { bucketEventsByHour } from './bucketEvents';
 import { CONSOLE_REFRESH_CONFIG, consoleRefreshInterval } from './refreshInterval';
 import type { Monitor, ZmEvent, DaemonStatus } from '@/types';
@@ -77,6 +78,9 @@ export function useConsoleData(): ConsoleData {
   const tableRefresh = (fallbackMs: number) =>
     consoleRefreshInterval(zmConfig?.[CONSOLE_REFRESH_CONFIG], fallbackMs);
 
+  // Host stats and disk usage keep the stat strip's cadence.
+  const navbarRefresh = useNavbarRefresh();
+
   // Every page of monitors: one page of 100 dropped rows on a bigger
   // install. Its own key, because other `['monitors']` queries cache a
   // single paginated response; invalidating `['monitors']` still reaches it.
@@ -114,7 +118,7 @@ export function useConsoleData(): ConsoleData {
     queryKey: ['systemStatus'],
     queryFn: getSystemStatus,
     enabled: isAuthenticated,
-    refetchInterval: 10_000,
+    refetchInterval: navbarRefresh,
   });
 
   // Raw events for the last 24h — used to bucket per-monitor hourly
@@ -142,7 +146,7 @@ export function useConsoleData(): ConsoleData {
   });
 
   const { byId: runtimeById } = useMonitorStatuses();
-  const { areas: storageAreas } = useStorageAreas({ enabled: isAuthenticated, refetchInterval: 60_000 });
+  const { areas: storageAreas } = useStorageAreas({ enabled: isAuthenticated, refetchInterval: navbarRefresh });
 
   // Bucket the last-24h events into a per-monitor × per-hour histogram.
   // Pure logic lives in bucketEventsByHour for testability.

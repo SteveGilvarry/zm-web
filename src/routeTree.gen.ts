@@ -20,6 +20,7 @@ import { Route as GroupsIndexRouteImport } from './routes/groups/index'
 import { Route as LogsIndexRouteImport } from './routes/logs/index'
 import { Route as MonitorsIndexRouteImport } from './routes/monitors/index'
 import { Route as MonitorsMonitorIdRouteImport } from './routes/monitors/$monitorId'
+import { Route as MonitorsEditRouteImport } from './routes/monitors/edit'
 import { Route as MontageIndexRouteImport } from './routes/montage/index'
 import { Route as MontagereviewIndexRouteImport } from './routes/montagereview/index'
 import { Route as ReportsIndexRouteImport } from './routes/reports/index'
@@ -100,6 +101,11 @@ const MonitorsIndexRoute = MonitorsIndexRouteImport.update({
 const MonitorsMonitorIdRoute = MonitorsMonitorIdRouteImport.update({
   id: '/monitors/$monitorId',
   path: '/monitors/$monitorId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MonitorsEditRoute = MonitorsEditRouteImport.update({
+  id: '/monitors/edit',
+  path: '/monitors/edit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MontageIndexRoute = MontageIndexRouteImport.update({
@@ -240,6 +246,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/events/$eventId': typeof EventsEventIdRoute
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
+  '/monitors/edit': typeof MonitorsEditRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
   '/settings/api-tokens': typeof SettingsApiTokensRoute
   '/settings/cron': typeof SettingsCronRoute
@@ -279,6 +286,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/events/$eventId': typeof EventsEventIdRoute
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
+  '/monitors/edit': typeof MonitorsEditRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
   '/settings/api-tokens': typeof SettingsApiTokensRoute
   '/settings/cron': typeof SettingsCronRoute
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/events/$eventId': typeof EventsEventIdRoute
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
+  '/monitors/edit': typeof MonitorsEditRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
   '/settings/api-tokens': typeof SettingsApiTokensRoute
   '/settings/cron': typeof SettingsCronRoute
@@ -360,6 +369,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/events/$eventId'
     | '/monitors/$monitorId'
+    | '/monitors/edit'
     | '/reports/$reportId'
     | '/settings/api-tokens'
     | '/settings/cron'
@@ -399,6 +409,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/events/$eventId'
     | '/monitors/$monitorId'
+    | '/monitors/edit'
     | '/reports/$reportId'
     | '/settings/api-tokens'
     | '/settings/cron'
@@ -438,6 +449,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/events/$eventId'
     | '/monitors/$monitorId'
+    | '/monitors/edit'
     | '/reports/$reportId'
     | '/settings/api-tokens'
     | '/settings/cron'
@@ -478,6 +490,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   EventsEventIdRoute: typeof EventsEventIdRoute
   MonitorsMonitorIdRoute: typeof MonitorsMonitorIdRoute
+  MonitorsEditRoute: typeof MonitorsEditRoute
   ReportsReportIdRoute: typeof ReportsReportIdRoute
   SettingsApiTokensRoute: typeof SettingsApiTokensRoute
   SettingsCronRoute: typeof SettingsCronRoute
@@ -590,6 +603,13 @@ declare module '@tanstack/react-router' {
       path: '/monitors/$monitorId'
       fullPath: '/monitors/$monitorId'
       preLoaderRoute: typeof MonitorsMonitorIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/monitors/edit': {
+      id: '/monitors/edit'
+      path: '/monitors/edit'
+      fullPath: '/monitors/edit'
+      preLoaderRoute: typeof MonitorsEditRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/montage/': {
@@ -782,6 +802,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   EventsEventIdRoute: EventsEventIdRoute,
   MonitorsMonitorIdRoute: MonitorsMonitorIdRoute,
+  MonitorsEditRoute: MonitorsEditRoute,
   ReportsReportIdRoute: ReportsReportIdRoute,
   SettingsApiTokensRoute: SettingsApiTokensRoute,
   SettingsCronRoute: SettingsCronRoute,

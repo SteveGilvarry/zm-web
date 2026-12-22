@@ -90,7 +90,8 @@ test.describe('Modern sidebar and MenuItems', () => {
     // an off-canvas drawer on a narrow project.
     const links = page.locator('#app-sidebar nav[aria-label="Main"] a');
     await expect.poll(async () => (await links.allTextContents()).map((s) => s.trim()).slice(0, 6))
-      .toEqual(['Console', 'Monitors', 'Review', 'Cycle', 'zz-r2-Recordings', 'Log']);
+      // One run in menu order: Settings comes before Log, across the groups.
+      .toEqual(['Console', 'Monitors', 'Review', 'Cycle', 'zz-r2-Recordings', 'Settings']);
     const names = (await links.allTextContents()).map((s) => s.trim());
     expect(names).not.toContain('Montage');
     expect(names).not.toContain('Events');
