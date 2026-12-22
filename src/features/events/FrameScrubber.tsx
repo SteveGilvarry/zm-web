@@ -4,6 +4,7 @@ import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Zap } from 'lucide-react';
 import { getAllFramesForEvent, type Frame } from '@/api/frames';
+import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { isAlarmFrame, SCRUBBER_LABEL_COUNT } from './alarmCues';
 import { levelGraphBands, levelGraphPoints, levelGraphScoreAt, levelGraphSeries } from './levelGraph';
 
@@ -45,6 +46,7 @@ export function FrameScrubber({
   startTime,
 }: FrameScrubberProps) {
   const { t } = useTranslation();
+  const { formatTime } = useDateTimeFormat();
   const trackRef = useRef<HTMLDivElement | null>(null);
   /** Seconds under the pointer, or null when it is not over the track. */
   const [hoverSec, setHoverSec] = useState<number | null>(null);
@@ -118,7 +120,7 @@ export function FrameScrubber({
 
   /** A time of day `n` seconds into the recording, for labels and hover. */
   const clockAt = (seconds: number): string | null =>
-    startTime ? new Date(startTime.getTime() + seconds * 1000).toLocaleTimeString() : null;
+    startTime ? formatTime(new Date(startTime.getTime() + seconds * 1000)) : null;
 
   const hoverScore = hoverSec == null ? null : levelGraphScoreAt(series, hoverSec);
   const hoverPct = hoverSec == null ? 0 : Math.max(0, Math.min(100, (hoverSec / trackLength) * 100));

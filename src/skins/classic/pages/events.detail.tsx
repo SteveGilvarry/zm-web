@@ -56,7 +56,7 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
   const rateOptions = useRateOptions();
   const codecOptions = useCodecOptions();
   // Event stamps render through ZoneMinder's own patterns / server zone.
-  const { formatDateTime } = useDateTimeFormat();
+  const { formatDateTime, formatTime } = useDateTimeFormat();
   const s = useEventDetailPage(eventId);
   // Legacy greys Back with no referrer to go back to (event.js:1541).
   const canGoBack = useCanGoBack();
@@ -403,7 +403,7 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
                       </select>
                     </label>
                     <span>{t('Progress')}: <b>{Math.floor(s.currentTime)}</b>s</span>
-                    <span>{t('Time')}: <b>{s.startTime ? new Date(s.startTime.getTime() + s.currentTime * 1000).toLocaleTimeString() : '—'}</b></span>
+                    <span>{t('Time')}: <b>{s.startTime ? formatTime(new Date(s.startTime.getTime() + s.currentTime * 1000)) : '—'}</b></span>
                     <span>{t('Zoom')}: <b>{zoomScale.toFixed(1)}</b>x</span>
                   </div>
                   </div>

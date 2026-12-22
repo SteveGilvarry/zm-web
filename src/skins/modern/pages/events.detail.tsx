@@ -77,7 +77,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
   const rateOptions = useRateOptions();
   const codecOptions = useCodecOptions();
   // Event stamps render through ZoneMinder's own patterns / server zone.
-  const { formatDateTime } = useDateTimeFormat();
+  const { formatDateTime, formatTime: formatClock } = useDateTimeFormat();
   const s = useEventDetailPage(eventId);
   // Pinch / trackpad-pinch / drag to inspect a detail in the frame.
   const { ref: zoomRef, style: zoomStyle, scale: zoomScale, zoomIn, zoomOut } =
@@ -261,7 +261,8 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
                 aria-label={t('Codec')}
                 value={s.codec}
                 onChange={(e) => s.setCodec(e.target.value as typeof s.codec)}
-                className="px-2 py-1 text-sm bg-surface border border-border-subtle rounded text-fg focus:outline-none focus:border-accent transition-colors cursor-pointer"
+                // As wide as its longest option, it pushed Stats off the line.
+                className="w-24 px-2 py-1 text-sm bg-surface border border-border-subtle rounded text-fg focus:outline-none focus:border-accent transition-colors cursor-pointer"
               >
                 {codecOptions.map((o) => (
                   <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>
@@ -564,7 +565,7 @@ export default function EventDetailPage({ eventId }: { eventId: number }) {
                 <span>{t('Mode')}: <span className="text-fg">{isPlaying ? t('Replay') : t('Paused')}</span></span>
                 <span>{t('Rate')}: <span className="text-fg">{rateOptions.find((o) => o.value === rate)?.label}</span></span>
                 <span>{t('Progress')}: <span className="text-fg">{Math.floor(currentTime)}</span>s</span>
-                <span>{t('Time')}: <span className="text-fg">{startTime ? new Date(startTime.getTime() + currentTime * 1000).toLocaleTimeString() : '—'}</span></span>
+                <span>{t('Time')}: <span className="text-fg">{startTime ? formatClock(new Date(startTime.getTime() + currentTime * 1000)) : '—'}</span></span>
                 <span>{t('Zoom')}: <span className="text-fg">{zoomScale.toFixed(1)}</span>x</span>
               </p>
 
