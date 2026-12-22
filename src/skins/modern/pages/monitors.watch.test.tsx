@@ -882,7 +882,10 @@ describe('modern Watch page — stage controls, pause and idle', () => {
     // Fake timers that follow the real clock, jumped past the 1 s timeout.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      server.use(configListHandler({ ZM_WEB_H_VIEWING_TIMEOUT: '1' }));
+      // The row follows ZM_BANDWIDTH_DEFAULT: High is off here, Low is 1 s.
+      server.use(configListHandler({
+        ZM_BANDWIDTH_DEFAULT: 'low', ZM_WEB_H_VIEWING_TIMEOUT: '0', ZM_WEB_M_VIEWING_TIMEOUT: '0', ZM_WEB_L_VIEWING_TIMEOUT: '1',
+      }));
       stream.state = 'connected';
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderRoute('/monitors/1');
