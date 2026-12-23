@@ -36,6 +36,9 @@ const CLIENT_UNEVALUABLE = new Set([
   'Group', 'MonitorServerId', 'ServerId', 'StorageServerId', 'SystemLoad',
 ]);
 
+/** Kinds whose value may be a comma list under `=` / `!=`. */
+const LIST_KINDS = new Set<FilterAttrKind>(['number', 'monitor', 'monitorName', 'storage', 'state', 'weekday']);
+
 export function unevaluableAttrs(query: FilterQuery): string[] {
   const out = new Set<string>();
   for (const t of query.terms) {
@@ -118,6 +121,10 @@ function fieldValue(attr: string, kind: FilterAttrKind, e: ZmEvent, env: Env): u
     case 'MaxScore': return e.max_score ?? null;
     case 'Archived': return e.archived;
     case 'Emailed': return e.emailed;
+    case 'Executed': return e.executed;
+    case 'Messaged': return e.messaged;
+    case 'Uploaded': return e.uploaded;
+    case 'Videoed': return e.videoed;
     case 'StateId': return e.state_id;
     case 'StorageId': return e.storage_id;
     case 'SecondaryStorageId': return e.secondary_storage_id ?? null;
@@ -166,8 +173,8 @@ function matchTerm(term: FilterTerm, e: ZmEvent, env: Env): boolean | null {
   }
 
   switch (term.op) {
-    case 'IS': return isMatch(lhs, val);
-    case 'IS NOT': return !isMatch(lhs, val);
+    case 'IS': return isMatch(meta.kind, lhs, val, env);
+    case 'IS NOT': return isNull(val) ? !isMatch(meta.kind, lhs, val, env) : (compare(meta.kind, lhs, val, env) ?? 0) !== 0;
     case '=~': return safeRegex(val).test(str(lhs));
     case '!~': return !safeRegex(val).test(str(lhs));
     case 'LIKE': return likeMatch(str(lhs), `%${val}%`);
@@ -175,6 +182,11 @@ function matchTerm(term: FilterTerm, e: ZmEvent, env: Env): boolean | null {
     case '=[]': return splitSet(val).some((v) => compare(meta.kind, lhs, v, env) === 0);
     case '![]': return !splitSet(val).some((v) => compare(meta.kind, lhs, v, env) === 0);
     default: {
+      // "Equal to" several picks is any of them, "not equal to" none of them.
+      if (val.includes(',') && LIST_KINDS.has(meta.kind) && (term.op === '=' || term.op === '!=')) {
+        const hit = splitSet(val).some((v) => compare(meta.kind, lhs, v, env) === 0);
+        return lhs != null && hit === (term.op === '=');
+      }
       const c = compare(meta.kind, lhs, val, env);
       if (c == null) return false;
       switch (term.op) {
@@ -202,6 +214,7 @@ function compare(kind: FilterAttrKind, lhs: unknown, raw: string, env: Env): num
     case 'storage':
     case 'state':
     case 'bool':
+    case 'flag':
     case 'weekday': {
       const l = Number(lhs);
       const r = Number(raw.trim());
@@ -269,11 +282,15 @@ function sortAccessor(field: FilterSortField, env: Env): (e: ZmEvent) => unknown
   }
 }
 
-/** `IS` / `IS NOT` — legacy value set is NULL / 0 / 1. */
-function isMatch(lhs: unknown, raw: string): boolean {
+function isNull(raw: string): boolean {
   const v = raw.trim().toUpperCase();
-  if (v === 'NULL' || v === '') return lhs == null || lhs === '';
-  return Number(lhs) === Number(v);
+  return v === 'NULL' || v === '';
+}
+
+/** `IS`: a NULL check for NULL, plain equality for anything else, as `FilterTerm::sql_operator`. */
+function isMatch(kind: FilterAttrKind, lhs: unknown, raw: string, env: Env): boolean {
+  if (isNull(raw)) return lhs == null || lhs === '';
+  return compare(kind, lhs, raw, env) === 0;
 }
 
 function str(v: unknown): string {

@@ -216,8 +216,7 @@ describe('ClassicFiltersPage', () => {
     ]))));
     await mount();
     await chooser();
-    await user.click(screen.getByRole('button', { name: 'Add condition' }));
-    await user.selectOptions(within(screen.getByTestId('filter-term')).getByLabelText('Attribute'), 'Tags');
+    await pickChosenSingle(user, 'Attribute', 'Tags');
     const value = await within(screen.getByTestId('filter-term')).findByRole('combobox', { name: 'Value' });
     await user.click(value);
     await waitFor(() => expect(within(screen.getByRole('listbox', { name: 'Value' })).getAllByRole('option').map((o) => o.textContent))
@@ -327,14 +326,15 @@ describe('ClassicFiltersPage', () => {
 
     await chooser();
     await user.type(screen.getByLabelText('Name'), 'Front door only');
-    await user.click(screen.getByRole('button', { name: 'Add condition' }));
+    await pickChosenSingle(user, 'Attribute', 'Monitor');
+    await pickChosen(user, 'Value', 'Front Door');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(body).toBeDefined());
     expect(body!.name).toBe('Front door only');
     const q = JSON.parse(String(body!.query_json)) as { terms: Array<Record<string, string>> };
     expect(q.terms).toEqual([
-      { obr: '0', attr: 'MonitorId', op: '=', val: '1', cbr: '0' },
+      { obr: '0', attr: 'Monitor', op: '=', val: '1', cbr: '0' },
     ]);
     expect(body).toMatchObject({ execute_interval: 60, auto_delete: 0 });
   });
@@ -461,7 +461,7 @@ describe('ClassicFiltersPage', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save As' })).toBeDisabled();
     // The rule builder is not offered at all — nothing to edit safely.
-    expect(screen.queryByRole('button', { name: 'Add condition' })).toBeNull();
+    expect(screen.queryByTestId('filter-term')).toBeNull();
     // Delete still works: the row itself is fine.
     expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
@@ -872,9 +872,7 @@ describe('ClassicFiltersPage — legacy header details', () => {
 
     await chooser();
     await user.type(screen.getByLabelText('Name'), 'Broken');
-    await user.click(screen.getByRole('button', { name: 'Add condition' }));
-    // Switching the attribute clears the value, as legacy does.
-    await user.selectOptions(screen.getByLabelText('Attribute'), 'Cause');
+    await pickChosenSingle(user, 'Attribute', 'Cause');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
@@ -914,10 +912,10 @@ describe('ClassicFiltersPage: legacy wording and Execute (EV-3)', () => {
     stub();
     await mount();
     await chooser();
-    await user.click(screen.getByRole('button', { name: 'Add condition' }));
-    const term = screen.getByTestId('filter-term');
-    await user.selectOptions(within(term).getByLabelText('Attribute'), 'Archived');
-    const values = within(within(term).getByLabelText('Value')).getAllByRole('option').map((o) => o.textContent);
+    await pickChosenSingle(user, 'Attribute', 'Archive Status');
+    expect(screen.getByTestId('fixed-operator')).toHaveTextContent('equal to');
+    await user.click(screen.getByRole('combobox', { name: 'Value' }));
+    const values = within(screen.getByRole('listbox', { name: 'Value' })).getAllByRole('option').map((o) => o.textContent);
     expect(values).toEqual(['Unarchived Only', 'Archived Only']);
   });
 

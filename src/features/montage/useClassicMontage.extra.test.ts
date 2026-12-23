@@ -55,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   posted = []; patched = []; deleted = [];
+  notify.mockClear();
   useToastStore.getState().clear();
 });
 afterAll(() => { server.close(); useAuthStore.getState().clearAuth(); });
@@ -100,8 +101,11 @@ function wrapper() {
 
 const monitors = [m(1), m(2), m(3)];
 
+/** What legacy would have put in an `alert()`. */
+const notify = vi.fn();
+
 async function mounted(list = monitors) {
-  const hook = renderHook(() => useClassicMontage(list), { wrapper: wrapper() });
+  const hook = renderHook(() => useClassicMontage(list, { notify }), { wrapper: wrapper() });
   await waitFor(() => expect(hook.result.current.layoutOptions.some((o) => o.value === 'saved:12')).toBe(true));
   return hook;
 }
@@ -231,7 +235,7 @@ describe('useClassicMontage — save layout', () => {
     act(() => result.current.beginEdit());
     // The field opens empty, and this user's own layout raises no notice.
     expect(result.current.saveName).toBe('');
-    expect(result.current.saveError).toBeNull();
+    expect(notify).not.toHaveBeenCalled();
 
     // The saved order is 3, 1 then 2; swapping 3 and 1 gives 1, 3, 2.
     act(() => result.current.reorder(3, 1));
@@ -266,9 +270,9 @@ describe('useClassicMontage — save layout', () => {
       const { result } = await mounted();
       act(() => result.current.setLayoutId('saved:12'));
       act(() => result.current.beginEdit());
-      expect(result.current.saveError).toMatch(/may not edit this layout/);
+      expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(/may not edit this layout/));
       await act(async () => { result.current.save(); });
-      expect(result.current.saveError).toMatch(/someone else's layouts/);
+      expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(/someone else's layouts/));
       expect(patched).toEqual([]);
       expect(posted).toEqual([]);
     } finally {
@@ -282,7 +286,7 @@ describe('useClassicMontage — save layout', () => {
     act(() => result.current.setLayoutId('saved:12'));
     act(() => result.current.beginEdit());
     // Legacy alerts on edit regardless of permission…
-    expect(result.current.saveError).toMatch(/may not edit this layout/);
+    expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(/may not edit this layout/));
     await act(async () => { result.current.save(); });
     // …but its server lets canEdit('System') save over it.
     await waitFor(() => expect(patched.map((p) => p.id)).toEqual(['12']));
@@ -294,7 +298,7 @@ describe('useClassicMontage — save layout', () => {
     act(() => result.current.setSaveName('4 Wide'));
     await act(async () => { result.current.save(); });
     expect(posted).toHaveLength(0);
-    expect(result.current.saveError).toMatch(/built in layouts/i);
+    expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(/built in layouts/i));
   });
 
   it('refuses an empty name over a preset', async () => {
@@ -303,7 +307,7 @@ describe('useClassicMontage — save layout', () => {
     await act(async () => { result.current.save(); });
     expect(posted).toHaveLength(0);
     expect(patched).toHaveLength(0);
-    expect(result.current.saveError).toMatch(/cannot edit the built in layouts/i);
+    expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(/cannot edit the built in layouts/i));
   });
 
   it('reports a failed save through the toast rail', async () => {

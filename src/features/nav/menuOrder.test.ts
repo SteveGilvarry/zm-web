@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { menuLinks, orderByMenu } from './menuOrder';
+import { isMenuReordered, menuLinks, orderAcrossGroups, orderByMenu } from './menuOrder';
 import type { SystemMenuEntry } from './useSystemMenu';
 
 const entry = (key: string, over: Partial<SystemMenuEntry> = {}): SystemMenuEntry => ({
@@ -53,5 +53,49 @@ describe('menuLinks', () => {
 
   it('is empty until the menu answers', () => {
     expect(menuLinks(null)).toEqual([]);
+  });
+});
+
+describe('isMenuReordered', () => {
+  const wiki = entry('Wiki', { builtin: false, link: '/wiki' });
+
+  it('is false for the default order, with rows hidden, relabelled or added at the end', () => {
+    expect(isMenuReordered(null)).toBe(false);
+    expect(isMenuReordered([])).toBe(false);
+    expect(isMenuReordered(['Console', 'Montage', 'Events'].map((k) => entry(k)))).toBe(false);
+    expect(isMenuReordered([entry('Console'), entry('Events', { customLabel: 'Recordings' }), wiki])).toBe(false);
+  });
+
+  it('is true once a row moved ahead of an earlier one, or an added row sits among them', () => {
+    expect(isMenuReordered([entry('Events'), entry('Console')])).toBe(true);
+    expect(isMenuReordered([entry('Console'), wiki, entry('Events')])).toBe(true);
+  });
+});
+
+describe('orderAcrossGroups', () => {
+  const nav = (path: string, menuKey?: string) => ({ label: path, path, menuKey });
+  const sections = [
+    { items: [nav('/', 'Console')] },
+    { heading: 'Live', items: [nav('/monitors'), nav('/montage', 'Montage')] },
+    { heading: 'Admin', items: [nav('/settings', 'Options'), nav('/storage')] },
+    { heading: 'Records', items: [nav('/events', 'Events')] },
+  ];
+  const links = new Map([['Wiki', nav('/wiki')]]);
+  const paths = (out: typeof sections) => out.map((s) => [s.heading, s.items.map((i) => i.path)]);
+
+  it('lists menu entries and added links in one run of menu order, and the rest in its group below', () => {
+    const wiki = entry('Wiki', { builtin: false, link: '/wiki' });
+    const menu = [entry('Events'), entry('Options'), entry('Console'), wiki, entry('Montage', { customLabel: 'Wall' })];
+    const out = orderAcrossGroups(sections, menu, links, '/monitors');
+    expect(paths(out as typeof sections)).toEqual([
+      [undefined, ['/events', '/settings', '/', '/monitors', '/wiki', '/montage']],
+      ['Admin', ['/storage']],
+    ]);
+    expect(out[0].items.at(-1)!.label).toBe('Wall');
+  });
+
+  it('puts Monitors first when Console is hidden', () => {
+    const out = orderAcrossGroups(sections, [entry('Options'), entry('Montage')], links, '/monitors');
+    expect(out[0].items.map((i) => i.path)).toEqual(['/monitors', '/settings', '/montage']);
   });
 });

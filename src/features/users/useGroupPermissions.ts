@@ -1,7 +1,5 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { listGroups, listGroupMonitors } from '@/api/groups';
-import { getMonitors } from '@/api/monitors';
 import {
   listGroupsPermissions,
   createGroupPermission,
@@ -12,35 +10,25 @@ import {
 import { useToast } from '@/components/common/toastStore';
 import { buildGroupTree } from '@/features/groups/tree';
 import { INHERIT_LEVEL_OPTIONS, type PermissionMatrixRow } from './permissions';
+import { usePermissionTargets } from './usePermissionTargets';
 
 /**
  * Per-group permission overrides for one user, as the legacy user form
  * shows them: the group tree in depth order, each row listing the monitors
- * in that group. `Inherit` is the absence of a row, so choosing it deletes;
+ * in that group and the groups below it. `Inherit` is the absence of a row, so choosing it deletes;
  * anything else upserts.
  */
 export function useGroupPermissions(userId: number) {
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  const groupsQ = useQuery({
-    queryKey: ['groups', 'for-permissions'],
-    queryFn: () => listGroups({ page: 1, page_size: 1000 }),
-  });
+  const targets = usePermissionTargets(true);
   const permsQ = useQuery({
     queryKey: ['groups-permissions', 'all'],
     queryFn: () => listGroupsPermissions({ page: 1, page_size: 1000 }),
   });
-  const groupMonitorsQ = useQuery({
-    queryKey: ['groups-monitors', 'for-permissions'],
-    queryFn: () => listGroupMonitors({ page: 1, page_size: 1000 }),
-  });
-  const monitorsQ = useQuery({
-    queryKey: ['monitors', 'for-permissions'],
-    queryFn: () => getMonitors({ page: 1, page_size: 1000 }),
-  });
 
-  const allGroups = useMemo(() => groupsQ.data?.items ?? [], [groupsQ.data]);
+  const allGroups = targets.groups;
   const allPerms = useMemo(() => permsQ.data?.items ?? [], [permsQ.data]);
   const tree = useMemo(() => buildGroupTree(allGroups), [allGroups]);
 
@@ -51,18 +39,11 @@ export function useGroupPermissions(userId: number) {
     return out;
   }, [allPerms, userId]);
 
-  // group_id → "Front Door, Driveway" (legacy `Group.MonitorIds` column).
+  // group_id → "Front Door, Driveway" (legacy `Group.MonitorIds` column, child groups included).
   const monitorNamesByGroup = useMemo(() => {
-    const nameById = new Map<number, string>();
-    for (const m of monitorsQ.data?.items ?? []) nameById.set(m.id, m.name);
-    const out = new Map<number, string[]>();
-    for (const gm of groupMonitorsQ.data?.items ?? []) {
-      const bucket = out.get(gm.group_id) ?? [];
-      bucket.push(nameById.get(gm.monitor_id) ?? `#${gm.monitor_id}`);
-      out.set(gm.group_id, bucket);
-    }
-    return out;
-  }, [groupMonitorsQ.data, monitorsQ.data]);
+    const nameById = new Map(targets.monitors.map((m) => [m.id, m.name]));
+    return new Map([...targets.monitorIds].map(([id, ids]) => [id, ids.map((m) => nameById.get(m) ?? `#${m}`)]));
+  }, [targets.monitorIds, targets.monitors]);
 
   const mutation = useMutation({
     mutationFn: async (args: { groupId: number; newLevel: string }) => {
@@ -103,7 +84,7 @@ export function useGroupPermissions(userId: number) {
   };
 
   return {
-    isLoading: groupsQ.isLoading || permsQ.isLoading,
+    isLoading: targets.groupsLoading || permsQ.isLoading,
     hasGroups: allGroups.length > 0,
     rows,
     setLevel,

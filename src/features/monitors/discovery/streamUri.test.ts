@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InspectResult } from '@/api/discovery';
-import { parseStreamUri, prefillFromProfile } from './streamUri';
+import { deviceServiceUrl, parseStreamUri, prefillFromProfile } from './streamUri';
 
 describe('parseStreamUri', () => {
   it('strips embedded credentials into user/pass and keeps the rest of the URI as the path', () => {
@@ -56,5 +56,16 @@ describe('prefillFromProfile', () => {
     expect(out.width).toBe(640);
     expect('path' in out).toBe(false);
     expect('controllable' in out).toBe(false);
+  });
+});
+
+describe('deviceServiceUrl', () => {
+  it('fills in the scheme and the ONVIF path, and refuses anything but http(s)', () => {
+    expect(deviceServiceUrl(' 192.168.1.10 ')).toBe('http://192.168.1.10/onvif/device_service');
+    expect(deviceServiceUrl('192.168.1.10:8000')).toBe('http://192.168.1.10:8000/onvif/device_service');
+    expect(deviceServiceUrl('https://cam.lan/onvif/media')).toBe('https://cam.lan/onvif/media');
+    expect(deviceServiceUrl('rtsp://192.168.1.10/')).toBeNull();
+    expect(deviceServiceUrl('http://')).toBeNull();
+    expect(deviceServiceUrl('  ')).toBeNull();
   });
 });

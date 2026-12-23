@@ -38,12 +38,12 @@ describe('StageSizeSelects', () => {
     expect(within(group).getAllByRole('combobox')).toHaveLength(3);
   });
 
-  it('appends each camera’s displayed size to the width and height lists', () => {
+  it('appends each camera’s stored size to the width and height lists', () => {
     mount();
     expect(optionValues(screen.getByRole('combobox', { name: 'Width' })))
-      .toEqual(['auto', '100%', '160px', '320px', '352px', '640px', '1280px', '1920px', '1080px']);
+      .toEqual(['auto', '100%', '160px', '320px', '352px', '640px', '1280px', '1920px']);
     expect(optionValues(screen.getByRole('combobox', { name: 'Height' })))
-      .toEqual(['auto', '240px', '480px', '720px', '1080px', '1920px']);
+      .toEqual(['auto', '240px', '480px', '720px', '1080px']);
   });
 
   it('renders `auto` as a translated label rather than a raw wire value', () => {

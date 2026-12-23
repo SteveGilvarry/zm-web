@@ -63,23 +63,21 @@ export interface MonitorFilterBarProps {
  * fields (regular expression or substring); the rest are checkbox dropdowns.
  * The Monitor dropdown lists only monitors passing the other terms.
  *
- * Selections persist in `useMonitorFilterStore` (sessionStorage) so the
+ * Selections persist in `useMonitorFilterStore` (localStorage) so the
  * three pages share state without an explicit prop drill.
  */
 export function MonitorFilterBar({ monitors, onChange, className }: MonitorFilterBarProps) {
   const { t } = useTranslation();
   const enumLabel = useEnumLabel();
 
-  const { filtered, monitorOptions, activeCount, groups } = useMonitorFilter(monitors);
+  const { filtered, monitorOptions, activeCount, groups, groupIds, monitorIds } = useMonitorFilter(monitors);
 
-  const groupIds   = useMonitorFilterStore((s) => s.groupIds);
   const name       = useMonitorFilterStore((s) => s.name);
   const capturing  = useMonitorFilterStore((s) => s.capturing);
   const analysing  = useMonitorFilterStore((s) => s.analysing);
   const recording  = useMonitorFilterStore((s) => s.recording);
   const status     = useMonitorFilterStore((s) => s.status);
   const source     = useMonitorFilterStore((s) => s.source);
-  const monitorIds = useMonitorFilterStore((s) => s.monitorIds);
 
   const setGroupIds   = useMonitorFilterStore((s) => s.setGroupIds);
   const setName       = useMonitorFilterStore((s) => s.setName);

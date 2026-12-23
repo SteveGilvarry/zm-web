@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
+import { apiErrorMessage } from '@/api/client';
 import { getMonitor } from '@/api/monitors';
 import { deleteMonitor, type MonitorCreatePayload } from '@/api/monitors-crud';
 import { listManufacturers } from '@/api/manufacturers';
@@ -12,6 +13,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/components/common/toastStore';
 import { usePerms } from '@/features/auth/usePerms';
 import { useZmConfig } from '@/features/config/useZmConfig';
+import { monitorIdsParam } from '@/features/monitors/monitorIds';
 import { useMonitorFilterRow, type MonitorFilterRowState } from '@/features/monitors/useMonitorFilterRow';
 import { useRouteSearch, searchFlag } from '@/features/monitors/useRouteSearch';
 import { summarizeRuntime, type RuntimeTotals } from '@/features/monitors/useMonitorStatuses';
@@ -99,6 +101,9 @@ export interface ClassicConsolePageState {
   showId: boolean;
   showServer: boolean;
   showStorage: boolean;
+  /** `ZM_WEB_LIST_THUMB_WIDTH` / `_HEIGHT` (0 = from the camera's ratio). */
+  thumbWidth: number;
+  thumbHeight: number;
   canEdit: boolean;
 
   /** The Add / Clone editor is open (or about to open, for `?new=true`). */
@@ -106,7 +111,7 @@ export interface ClassicConsolePageState {
   /** What the editor starts from; null while it is closed. */
   editorSeed: MonitorEditorSeed | null;
   openAdd: () => void;
-  /** Add, starting from a prefill (an ONVIF profile from Scan Network's "Edit first"). */
+  /** Add, starting from a prefill (a stream from Scan Network). */
   openAddWith: (prefill: Partial<MonitorCreatePayload>) => void;
   closeAdd: () => void;
   cloneSelected: () => void;
@@ -142,6 +147,8 @@ export function useClassicConsolePage(): ClassicConsolePageState {
   const columnsStore = useConsoleColumnsStore();
 
   const showThumbs = useZmConfig('ZM_WEB_LIST_THUMBS', true);
+  const thumbWidth = useZmConfig('ZM_WEB_LIST_THUMB_WIDTH', 48);
+  const thumbHeight = useZmConfig('ZM_WEB_LIST_THUMB_HEIGHT', 0);
   const showId = useZmConfig('ZM_WEB_ID_ON_CONSOLE', true);
   const configPageSize = useZmConfig('ZM_WEB_EVENTS_PER_PAGE', DEFAULT_PAGE_SIZE);
 
@@ -269,19 +276,33 @@ export function useClassicConsolePage(): ClassicConsolePageState {
   const deleteMutation = useMutation({
     mutationFn: async (ids: number[]) => {
       const results = await Promise.allSettled(ids.map((id) => deleteMonitor(id)));
-      const failed = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
-      if (failed.length) throw failed[0].reason;
-      return ids.length;
+      const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [{ id: ids[i], reason: r.reason as unknown }] : []));
+      return { failed, deleted: ids.length - failed.length };
     },
-    onSuccess: (n) => { invalidate(); clearSelection(); toast.success(t('{{count}} monitor deleted', { count: n })); },
+    onSuccess: ({ failed, deleted }) => {
+      invalidate();
+      // What failed stays ticked, so Delete can be tried again on those.
+      setSelectedIds(new Set(failed.map((f) => f.id)));
+      if (deleted > 0) toast.success(t('{{count}} monitor marked as deleted', { count: deleted }));
+      if (failed.length > 0) {
+        const nameOfId = (id: number) => allRows.find((r) => r.monitor.id === id)?.monitor.name ?? String(id);
+        toast.error(t('Could not delete {{names}}: {{reason}}', {
+          names: failed.map((f) => nameOfId(f.id)).join(', '),
+          reason: apiErrorMessage(failed[0].reason),
+        }));
+      }
+    },
     onError: (err) => { invalidate(); toast.apiError(err); },
   });
   const order = useSaveMonitorOrder(data.monitors);
 
   const cloneSelected = () => { const m = firstSelected(); if (m) cloneMutation.mutate(m); };
   const editSelected = () => {
-    const m = firstSelected();
-    if (m) void navigate({ to: '/monitors/$monitorId', params: { monitorId: String(m.id) }, search: { edit: true } });
+    // console.js `editMonitor`: one row opens its editor, several the
+    // multi-monitor page.
+    const ids = allRows.filter((r) => selectedIds.has(r.monitor.id)).map((r) => r.monitor.id);
+    if (ids.length === 1) void navigate({ to: '/monitors/$monitorId', params: { monitorId: String(ids[0]) }, search: { edit: true } });
+    else if (ids.length > 1) void navigate({ to: '/monitors/edit', search: { ids: monitorIdsParam(ids) } });
   };
   const deleteSelected = () => {
     const ids = allRows.filter((r) => selectedIds.has(r.monitor.id)).map((r) => r.monitor.id);
@@ -344,6 +365,8 @@ export function useClassicConsolePage(): ClassicConsolePageState {
     columns: { isVisible: columnsStore.isVisible, toggle: columnsStore.toggle, reset: columnsStore.resetColumns },
     showThumbs,
     showId,
+    thumbWidth,
+    thumbHeight,
     showServer: serverCount > 0,
     showStorage: storageCount > 1 && can('system', 'Edit'),
     canEdit: can('monitors', 'Edit'),

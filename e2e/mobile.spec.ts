@@ -75,13 +75,16 @@ test.describe('Mobile (390 px)', () => {
         await page.getByRole('button', { name: /close menu/i }).click();
         await expect(menu).toHaveAttribute('aria-expanded', 'false');
       } else {
-        // Classic keeps the legacy top nav on screen at every width; it just
-        // has to stay usable rather than run off the side.
+        // ZoneMinder folds its nav behind a toggler below Bootstrap's `md`.
+        const toggle = page.getByRole('button', { name: 'Toggle navigation' });
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         const nav = page.getByRole('navigation', { name: 'Main' });
+        await expect(nav).toHaveCount(0);
+        await toggle.click();
         await expect(nav).toBeVisible();
-        // The classic nav renders a second, hidden-at-desktop copy for
-        // narrow widths, so there are two Events links in the tree.
-        await expect(nav.getByRole('link', { name: 'Events' }).first()).toBeVisible();
+        await nav.getByRole('link', { name: 'Events', exact: true }).click();
+        await expect(page).toHaveURL(/\/events/);
+        await expect(nav).toHaveCount(0);
       }
     });
 

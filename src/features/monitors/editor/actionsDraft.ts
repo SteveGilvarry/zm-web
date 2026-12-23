@@ -8,7 +8,9 @@
  *    (`includes/actions/monitor.php`);
  *  - the type list is what the device supports; with no device, all types;
  *  - a sound file starts at the device's minimum when Play sound is picked;
- *  - a row whose type the device cannot do is not saved.
+ *  - a row whose type the device cannot do is not saved;
+ *  - only an "At a time" row keeps a schedule (`actions/monitor.php` stores
+ *    the others empty); a new one starts at every day, 08:00.
  */
 import type {
   MonitorAction, MonitorActionInput, MonitorActionTarget, MonitorActionTrigger, MonitorActionType,
@@ -18,7 +20,12 @@ import type { Translate } from './fields';
 export const ACTION_TYPES: readonly MonitorActionType[] = [
   'LightOn', 'LightOff', 'IndicatorLightOn', 'IndicatorLightOff', 'AudioPlay', 'AudioStop',
 ];
-export const ACTION_TRIGGERS: readonly MonitorActionTrigger[] = ['EventStart', 'EventEnd', 'Alarm', 'AlarmEnd', 'Manual'];
+export const ACTION_TRIGGERS: readonly MonitorActionTrigger[] = [
+  'EventStart', 'EventEnd', 'Alarm', 'AlarmEnd', 'Manual', 'Schedule',
+];
+
+/** Legacy's pickers start at "Every day at 08:00". */
+export const DEFAULT_ACTION_SCHEDULE = '0 8 * * *';
 
 /** Legacy `$all_type_options`. */
 export function actionTypeLabels(t: Translate): Record<MonitorActionType, string> {
@@ -40,6 +47,7 @@ export function actionTriggerLabels(t: Translate): Record<MonitorActionTrigger, 
     Alarm: t('Alarm begins'),
     AlarmEnd: t('Alarm ends'),
     Manual: t('Manually triggered'),
+    Schedule: t('At a time'),
   };
 }
 
@@ -54,6 +62,8 @@ export interface ActionRow {
   action_type: MonitorActionType | null;
   audio_file: number | null;
   sequence: number;
+  /** Cron spec, or '' for none. Sent only while `trigger_on` is `Schedule`. */
+  schedule: string;
 }
 
 export function rowFromAction(a: MonitorAction): ActionRow {
@@ -67,6 +77,7 @@ export function rowFromAction(a: MonitorAction): ActionRow {
     action_type: a.action_type ?? null,
     audio_file: a.audio_file ?? null,
     sequence: a.sequence,
+    schedule: a.schedule ?? '',
   };
 }
 
@@ -81,7 +92,7 @@ export function blankRow(sequence = 0): ActionRow {
   nextKey += 1;
   return {
     key: `new-${nextKey}`, id: null, enabled: true, label: '', trigger_on: 'EventStart',
-    target_monitor_id: null, action_type: 'AudioPlay', audio_file: null, sequence,
+    target_monitor_id: null, action_type: 'AudioPlay', audio_file: null, sequence, schedule: '',
   };
 }
 
@@ -105,6 +116,7 @@ export function updateRow(row: ActionRow, patch: Partial<ActionRow>, targets: Mo
   if (reselected && next.action_type === 'AudioPlay' && next.audio_file == null && target?.min_audio_file != null) {
     next.audio_file = target.min_audio_file;
   }
+  if (next.trigger_on === 'Schedule' && !next.schedule) next.schedule = DEFAULT_ACTION_SCHEDULE;
   return next;
 }
 
@@ -129,6 +141,7 @@ function inputOf(row: ActionRow, targets: MonitorActionTarget[]): MonitorActionI
     label: row.label,
     enabled: row.enabled,
     sequence: row.sequence,
+    schedule: row.trigger_on === 'Schedule' ? row.schedule : null,
   };
 }
 

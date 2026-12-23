@@ -20,6 +20,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PermFeature, PermLevel } from '@/types';
 import { unknownParamKeys } from './encoderParams';
+import { V4L2_CHANNEL_OPTIONS, V4L2_FORMAT_OPTIONS, v4l2PaletteOptions } from './v4l2';
 
 export type FieldKind =
   | 'text'
@@ -111,6 +112,17 @@ export interface FieldDef {
   storedOnlyWarning?: string;
   /** For nullable 'select's: label of an extra first option that writes `null`. */
   nullOption?: string;
+  /**
+   * For 'select': the option shown while nothing is stored, where legacy has
+   * no "not set" choice. Only the display changes: the draft keeps the null,
+   * so a save that touched nothing still sends nothing. A field that a change
+   * of Type brings into view takes the value for real (it is a new setting).
+   */
+  unsetAs?: string | number;
+  /** For lookup selects: list the record's name alone, as legacy does, without its path, protocol or saved label. */
+  namesOnly?: boolean;
+  /** For 'color': legacy's picker and swatch, without the hex box. */
+  swatch?: boolean;
   /** Optional width hint inside the 2-col grid. Default: 1 col. */
   span?: 1 | 2;
   /** Optional placeholder for text-type inputs. */
@@ -162,10 +174,12 @@ export interface FieldDef {
   companion?: FieldDef;
   /** Small muted text after the input (legacy "(Deprecated - …)" on Target colorspace). */
   note?: string;
-  /** Red text shown beside the input while it has a value (legacy Max FPS "CAUTION"). */
+  /** Red text shown beside the input while {@link cautionFor} says so (legacy Max FPS "CAUTION"). */
   cautionWhenSet?: string;
-  /** Legacy `makeHelpLink`: a "(?)" after the label that reveals `help`. */
-  helpLink?: boolean;
+  /** Legacy `makeHelpLink`: a "(?)" after the label that opens `help` in the Option Help dialog, headed by this key. */
+  helpLink?: string;
+  /** The "(?)" follows `note` instead of the label (legacy Event Close Mode). */
+  helpInNote?: boolean;
   /** For 'storage-select': label of an option that writes 0 (legacy "Unspecified"). */
   zeroOption?: string;
   /** Not a monitor column (group membership, computed readouts): never extracted, diffed or sent. */
@@ -237,8 +251,9 @@ export const RESOLUTION_PRESETS: ReadonlyArray<{ width: number; height: number; 
   { width: 1280, height: 1024, label: '1280x1024 1MP' },
   { width: 1600, height: 1200, label: '1600x1200 2MP' },
   { width: 1920, height: 1080, label: '1920x1080 1080p' },
+  { width: 2304, height: 1296, label: '2304x1296 1296p 3MP' },
   { width: 2048, height: 1536, label: '2048x1536 3MP' },
-  { width: 2560, height: 1440, label: '2560x1440 1440p QHD' },
+  { width: 2560, height: 1440, label: '2560x1440 1440p QHD WQHD' },
   { width: 2560, height: 1920, label: '2560x1920 5MP' },
   { width: 2688, height: 1520, label: '2688x1520 4MP' },
   { width: 2960, height: 1668, label: '2960x1668 5MP' },
@@ -539,6 +554,7 @@ export function buildTabs(t: Translate): TabDef[] {
   const hasSecondPath = (d: Record<string, FieldValue>) => isSet(d.second_path);
   const encodes = (d: Record<string, FieldValue>) => Number(d.video_writer) === 1;
   const janusOn = (d: Record<string, FieldValue>) => Number(d.janus_enabled) === 1;
+  const FPS_CAUTION = t('CAUTION: See the help text');
   const PORT_PATTERN = /^(|\d{1,5})$/;
   const PORT_HELP = t('Port must be a number between 0 and 65535.');
   // zmc runs the event commands as shell commands, so only System editors may
@@ -594,11 +610,9 @@ export function buildTabs(t: Translate): TabDef[] {
         // Local (V4L2)
         { kind: 'text',      key: 'device',       label: t('Device path'), show: LOCAL, placeholder: '/dev/video0',
           pattern: /^(|\/dev\/[\w/.-]+)$/, patternHelp: t('Device must be a /dev path, e.g. /dev/video0.') },
-        { kind: 'number',    key: 'channel',      label: t('Device channel'), show: LOCAL, min: 0, integer: true },
-        { kind: 'number',    key: 'format',       label: t('Device format'), show: LOCAL, min: 0, integer: true,
-          help: t('V4L2 standard id (e.g. 0 = PAL, 1 = NTSC, 255 = auto).') },
-        { kind: 'number',    key: 'palette',      label: t('Capture palette'), show: LOCAL, min: 0, integer: true,
-          help: t('V4L2 pixel format as a fourcc number; 0 = auto.') },
+        { kind: 'select',    key: 'channel',      label: t('Device channel'), show: LOCAL, options: V4L2_CHANNEL_OPTIONS },
+        { kind: 'select',    key: 'format',       label: t('Device format'), show: LOCAL, options: V4L2_FORMAT_OPTIONS },
+        { kind: 'select',    key: 'palette',      label: t('Capture palette'), show: LOCAL, options: v4l2PaletteOptions(t) },
         { kind: 'select',    key: 'v4l_multi_buffer', label: t('V4L multi-buffer'), show: LOCAL,
           options: V4L_MULTI_BUFFER_OPTIONS, nullOption: t('Use config value') },
         { kind: 'number',    key: 'v4l_captures_per_frame', label: t('V4L captures per frame'), show: LOCAL, min: 1, integer: true },
@@ -655,8 +669,10 @@ export function buildTabs(t: Translate): TabDef[] {
         { kind: 'select',    key: 'deinterlacing', label: t('Deinterlacing'), show: LOCAL, options: DEINTERLACE_V4L2_OPTIONS },
         { kind: 'select',    key: 'deinterlacing', label: t('Deinterlacing'), show: { notTypes: ['Local', 'WebSite'] },
           options: DEINTERLACE_OPTIONS },
-        { kind: 'number',    key: 'max_fps',      label: t('Max FPS'), show: NOT_WEBSITE, min: 0, help: t('0 = unlimited.') },
-        { kind: 'number',    key: 'alarm_max_fps',label: t('Alarm max FPS'), show: NOT_WEBSITE, min: 0, help: t('0 = unlimited.') },
+        { kind: 'number',    key: 'max_fps',      label: t('Max FPS'), show: NOT_WEBSITE, min: 0, cautionWhenSet: FPS_CAUTION,
+          help: t('0 = unlimited. For streaming IP cameras, set the frame rate in the camera instead. Limiting it here delays live video, skips frames irregularly and misses events.') },
+        { kind: 'number',    key: 'alarm_max_fps',label: t('Alarm max FPS'), show: NOT_WEBSITE, min: 0, cautionWhenSet: FPS_CAUTION,
+          help: t('0 = unlimited. Overrides Max FPS while in alarm, with the same limitations.') },
 
         { kind: 'group',     key: '_adjust',      label: t('Image adjustments') },
         { kind: 'number',    key: 'brightness',   label: t('Brightness'), show: NOT_WEBSITE, min: -1, integer: true, help: IMAGE_ADJUST_HELP },
@@ -1057,6 +1073,16 @@ export function visibleTabs(
 /** True for a non-empty value: a second path is set, a toggle is on. */
 export function isSet(v: FieldValue | undefined): boolean {
   return v != null && String(v).trim() !== '' && String(v) !== '0';
+}
+
+/**
+ * A field's red caution, or null: legacy shows it while the value is set (0
+ * counts as unset), except for Local and File sources, which ZoneMinder paces
+ * itself.
+ */
+export function cautionFor(f: FieldDef, draft: Record<string, FieldValue>): string | null {
+  if (!f.cautionWhenSet || !isSet(draft[f.key]) || Number(draft[f.key]) === 0) return null;
+  return ['Local', 'File'].includes(String(draft.type)) ? null : f.cautionWhenSet;
 }
 
 /** The id an {@link FieldDef.editLink} opens: the field's value when it names a record, else null. */

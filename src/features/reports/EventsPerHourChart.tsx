@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { axisTicks } from './axisTicks';
 import type { DailyBucket } from './bucketEventsByHour';
 import { formatDateLabel } from './bucketEventsByHour';
 
@@ -11,7 +12,8 @@ interface EventsPerHourChartProps {
 
 /**
  * Tiny SVG line chart — one polyline per day, x = hour-of-day (0..23),
- * y = sum of event length in seconds. Drawn without a third-party charting
+ * y = sum of event length in seconds, on a plain number axis as in legacy's
+ * Chart.js chart. The caption names the unit. Drawn without a third-party charting
  * dep because the dashboard only renders one of these and adding Recharts
  * / Chart.js would bloat the bundle (~150KB+) for a single route.
  *
@@ -26,16 +28,11 @@ export function EventsPerHourChart({ buckets, ariaLabel }: EventsPerHourChartPro
   const { t } = useTranslation();
   const { width, height, padding } = LAYOUT;
 
-  const yMax = useMemo(() => {
-    let max = 0;
-    for (const b of buckets) {
-      for (const v of b.seconds) {
-        if (v > max) max = v;
-      }
-    }
-    // Round up to a nice 5 / 10 / 100 / etc. so axis labels look tidy.
-    return niceMax(max);
-  }, [buckets]);
+  const yTicks = useMemo(
+    () => axisTicks(Math.max(0, ...buckets.flatMap((b) => b.seconds))),
+    [buckets],
+  );
+  const yMax = yTicks[yTicks.length - 1];
 
   const innerW = width - padding.left - padding.right;
   const innerH = height - padding.top - padding.bottom;
@@ -44,9 +41,7 @@ export function EventsPerHourChart({ buckets, ariaLabel }: EventsPerHourChartPro
   const xFor = (h: number) => padding.left + (innerW * h) / 23;
   // Y position for value v — yMax at top, 0 at bottom.
   const yFor = (v: number) =>
-    padding.top + innerH - (yMax === 0 ? 0 : (v / yMax) * innerH);
-
-  const yTicks = makeYTicks(yMax);
+    padding.top + innerH - (v / yMax) * innerH;
 
   return (
     <div className="w-full" data-testid="events-per-hour-chart" dir="ltr">
@@ -79,7 +74,7 @@ export function EventsPerHourChart({ buckets, ariaLabel }: EventsPerHourChartPro
                 fill="currentColor"
                 className="font-mono"
               >
-                {formatSeconds(tick)}
+                {tick.toLocaleString()}
               </text>
             </g>
           );
@@ -129,10 +124,10 @@ export function EventsPerHourChart({ buckets, ariaLabel }: EventsPerHourChartPro
                     stroke="none"
                   >
                     <title>
-                      {t('{{date}} {{hour}}:00 — {{duration}}', {
+                      {t('{{date}}, {{hour}}:00: {{seconds}} s', {
                         date: formatDateLabel(b.date),
                         hour: h,
-                        duration: formatSeconds(v),
+                        seconds: v.toLocaleString(undefined, { maximumFractionDigits: 2 }),
                       })}
                     </title>
                   </circle>
@@ -162,6 +157,10 @@ export function EventsPerHourChart({ buckets, ariaLabel }: EventsPerHourChartPro
           strokeWidth={1}
         />
       </svg>
+
+      <p className="text-xs text-fg-muted">
+        {t('Seconds recorded in each hour of the day, one line for each date.')}
+      </p>
 
       {/* Legend — each swatch repeats its series' weight, opacity and dash so
           the line can be identified without relying on colour. */}
@@ -215,27 +214,4 @@ function seriesStyle(idx: number): { dash: string; opacity: number; width: numbe
     opacity: SERIES_OPACITY[Math.min(idx, SERIES_OPACITY.length - 1)],
     width: idx === 0 ? 1.75 : 1.25,
   };
-}
-
-function niceMax(raw: number): number {
-  if (raw <= 0) return 1;
-  if (raw <= 5) return 5;
-  if (raw <= 10) return 10;
-  if (raw <= 60) return Math.ceil(raw / 10) * 10;
-  if (raw <= 600) return Math.ceil(raw / 60) * 60;
-  if (raw <= 3600) return Math.ceil(raw / 300) * 300;
-  return Math.ceil(raw / 600) * 600;
-}
-
-function makeYTicks(max: number): number[] {
-  if (max <= 0) return [0];
-  // 4 evenly-spaced gridlines plus 0.
-  const step = max / 4;
-  return [0, step, step * 2, step * 3, max];
-}
-
-function formatSeconds(v: number): string {
-  if (v >= 3600) return `${(v / 3600).toFixed(1)}h`;
-  if (v >= 60) return `${(v / 60).toFixed(0)}m`;
-  return `${Math.round(v)}s`;
 }

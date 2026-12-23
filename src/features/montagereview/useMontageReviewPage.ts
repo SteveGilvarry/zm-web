@@ -1,5 +1,5 @@
 import { reviewWallMonitors } from '@/features/monitors/wallMonitors';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getAllMonitors } from '@/api/monitors';
@@ -7,11 +7,15 @@ import { useAuthStore } from '@/stores/auth';
 import { getEvents } from '@/api/events';
 import { listTags, type Tag } from '@/api/tags';
 import { fitRange, type EventSpan } from './fitRange';
-import { eventEndMs, type ReviewEventFilters } from './useReviewEvents';
+import { DEFAULT_REVIEW_FILTERS, eventEndMs, type ReviewEventFilters } from './useReviewEvents';
+import { reviewFiltersFromStrip, reviewFiltersToStrip } from './sharedFilters';
+import { useDisplayRate } from './useDisplayRate';
+import { useEveryCellRecording } from './useWindowEvents';
 import { useRouteSearch, searchInt, searchString } from '@/features/monitors/useRouteSearch';
 import { useGroupSearchParam } from '@/features/monitors/useGroupSearchParam';
 import { monitorIdsToSearch, type EventsSearchParams } from '@/features/events/eventsSearch';
 import { useMonitorFilterStore } from '@/stores/monitorFilter';
+import { useEventsStripStore } from '@/stores/eventsStrip';
 import { applyMontageSort, useMontageSort } from './useMontageSort';
 import { useMontageStore, useReviewRangeStore, type StoredReviewRange } from '@/stores/montage';
 import { useNoteTypeOptions, type NoteTypeOption } from '@/features/events/noteTypes';
@@ -229,6 +233,11 @@ export interface MontageReviewPageState {
    */
   toggleLive: () => void;
   clock: ReviewClock;
+  /**
+   * Legacy `#fps`: how often the wall refreshes, per second. Null ("evaluating
+   * fps") until enough rounds with a picture in every cell have been measured.
+   */
+  displayRate: number | null;
   /** Legacy scale slider 0.1–1.0 (cell size relative to the camera). */
   scale: number;
   setScale: (s: number) => void;
@@ -262,6 +271,19 @@ export interface MontageReviewPageState {
    * no monitor on screen, where legacy shows no button.
    */
   eventsSearch: Pick<EventsSearchParams, 'monitor_id' | 'start' | 'end'> | null;
+}
+
+/**
+ * Earlier versions kept the review's filters to themselves in `zm-montage`.
+ * Move a stored set into the shared store once, so it is not lost.
+ */
+function adoptStoredReviewFilters(): void {
+  const { reviewFilters, setReviewFilters } = useMontageStore.getState();
+  const own = reviewFiltersToStrip(reviewFilters);
+  if (Object.values(own).every((v) => v === undefined)) return;
+  setReviewFilters(DEFAULT_REVIEW_FILTERS);
+  const { terms, save } = useEventsStripStore.getState();
+  save({ ...Object.fromEntries(Object.entries(own).filter(([, v]) => v !== undefined)), ...terms });
 }
 
 export interface MontageReviewPageOptions {
@@ -308,16 +330,20 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
       const next = Math.min(8, Math.max(0.25, (prev[monitorId] ?? 1) * factor));
       return { ...prev, [monitorId]: next };
     });
-  const { reviewFit: fit, setReviewFit: setFit } = useMontageStore();
-
-  // Legacy carries fit mode on the URL (`&fit=0|1`); it wins over the
-  // persisted preference, once, on mount.
-  useEffect(() => {
+  // Legacy carries fit mode on the URL (`&fit=0|1`). It holds for this visit
+  // only (`montagereview.php` starts every page fitted); the Fit button is
+  // what changes the remembered preference.
+  const { reviewFit: storedFit, setReviewFit } = useMontageStore();
+  const [urlFit, setUrlFit] = useState<boolean | null>(() => {
     const raw = search.fit;
-    if (raw == null || raw === '') return;
-    setFit(raw === '1' || raw === 1 || raw === true || raw === 'true');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (raw == null || raw === '') return null;
+    return raw === '1' || raw === 1 || raw === true || raw === 'true';
+  });
+  const fit = urlFit ?? storedFit;
+  const setFit = (next: boolean) => {
+    setUrlFit(null);
+    setReviewFit(next);
+  };
   // Legacy `&speed=`: the slider's opening position, ahead of the cookie.
   const setStoredSpeed = useMontageStore((st) => st.setReviewSpeed);
   useEffect(() => {
@@ -327,11 +353,14 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Legacy keeps Archived / Tags / Notes in cookies across visits.
-  const filters = useMontageStore((st) => st.reviewFilters);
+  // Legacy keeps Archived / Tags / Notes in cookies it shares with the events
+  // list (refs #4976), so both pages read one store.
+  useState(adoptStoredReviewFilters);
+  const stripTerms = useEventsStripStore((st) => st.terms);
+  const filters = useMemo(() => reviewFiltersFromStrip(stripTerms), [stripTerms]);
   const setFilters = (patch: Partial<ReviewEventFilters>) => {
-    const { reviewFilters, setReviewFilters } = useMontageStore.getState();
-    setReviewFilters({ ...reviewFilters, ...patch });
+    const { terms, save } = useEventsStripStore.getState();
+    save({ ...terms, ...reviewFiltersToStrip({ ...reviewFiltersFromStrip(terms), ...patch }) });
   };
   const isLive = preset === 'live';
 
@@ -373,7 +402,26 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
   // against the range it is replacing.
   const applyRange = (start: Date, end: Date) => clock.setRange(start, end, start);
 
+  // Anything that moves the window drops a fit still waiting for its events,
+  // so a late answer cannot replace a window picked after it.
+  const windowPick = useRef(0);
+  const pickWindow = () => {
+    windowPick.current += 1;
+    setIsFittingEvents(false);
+  };
+
   const setPreset = (next: ReviewRangePreset) => {
+    // All Events covers every recorded event, and which those are takes a
+    // request per monitor: the window on screen stays until they are in.
+    if (next === 'all' && selectedMonitors.length > 0) {
+      fitToEvents('all', true);
+      return;
+    }
+    pickWindow();
+    showPreset(next);
+  };
+
+  const showPreset = (next: ReviewRangePreset) => {
     setPresetState(next);
     if (next === 'custom') return;
     const range = presetToRange(next, new Date());
@@ -389,9 +437,6 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
     clock.setRange(range.start, range.end, keep ? clock.currentTime : range.start);
     // Leaving live for history picks the motion back up, as toggleLive does.
     if (isLive && autoplay) clock.play();
-    // All Events covers every recorded event: the 30 days above stand in
-    // until the first and last event are known.
-    if (next === 'all') fitToEvents('all', true);
   };
 
   const toggleLive = () => {
@@ -406,6 +451,7 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
       if (autoplay) clock.play();
       return;
     }
+    pickWindow();
     setPresetState('custom');
     applyRange(back.start, back.end);
     if (autoplay) clock.play();
@@ -413,6 +459,7 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
 
   const setCustomRange = (start: Date, end: Date) => {
     if (!(end > start)) return;
+    pickWindow();
     setPresetState('custom');
     applyRange(start, end);
   };
@@ -425,11 +472,13 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
 
   const pan = (fraction: number) => {
     const r = panRange(clock.rangeStart, clock.rangeEnd, fraction);
+    pickWindow();
     setPresetState('custom');
     clock.setRange(r.start, r.end);
   };
   const zoom = (factor: number) => {
     const r = zoomRange(clock.rangeStart, clock.rangeEnd, factor, clock.currentTime);
+    pickWindow();
     setPresetState('custom');
     clock.setRange(r.start, r.end);
   };
@@ -441,10 +490,18 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
   const [fitEventsEmpty, setFitEmpty] = useState(false);
   /**
    * `as` is the preset the fitted window shows under; `force` lets All
-   * Events start a fit even while an earlier one is still running.
+   * Events start a fit even while an earlier one is still running. When
+   * there is nothing to fit, All Events shows the last 30 days.
    */
   const fitToEvents = (as: ReviewRangePreset = 'custom', force = false) => {
     if ((isFittingEvents && !force) || selectedMonitors.length === 0) return;
+    windowPick.current += 1;
+    const pick = windowPick.current;
+    const nothingToFit = () => {
+      if (pick !== windowPick.current) return;
+      setFitEmpty(true);
+      if (as === 'all') showPreset('all');
+    };
     setIsFittingEvents(true);
     setFitEmpty(false);
     const edge = (monitorId: number, direction: 'asc' | 'desc') =>
@@ -466,16 +523,18 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
             if (!Number.isNaN(startMs) && endMs != null) spans.push({ startMs, endMs });
           }
         }
+        if (pick !== windowPick.current) return;
         const range = fitRange(spans);
         if (!range) {
-          setFitEmpty(true);
+          nothingToFit();
           return;
         }
         setPresetState(as);
         applyRange(range.start, range.end);
+        if (isLive && autoplay) clock.play();
       })
-      .catch(() => setFitEmpty(true))
-      .finally(() => setIsFittingEvents(false));
+      .catch(nothingToFit)
+      .finally(() => { if (pick === windowPick.current) setIsFittingEvents(false); });
   };
 
   // Every live monitor; `reviewWallMonitors` decides which get a cell.
@@ -519,6 +578,11 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
 
   const selectedMonitors = enabled.filter((m) => selectedIds.has(m.id));
 
+  const everyCellHasPicture = useEveryCellRecording(
+    selectedMonitors, clock.rangeStart, clock.rangeEnd, filters, clock.currentTime, clock.isPlaying && !isLive,
+  );
+  const displayRate = useDisplayRate(clock.currentTime, everyCellHasPicture);
+
   const toggleMonitor = (id: number) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -546,6 +610,7 @@ export function useMontageReviewPage({ autoplay = false }: MontageReviewPageOpti
     isLive,
     toggleLive,
     clock,
+    displayRate,
     scale,
     setScale,
     fit,

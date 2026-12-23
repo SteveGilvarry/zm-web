@@ -314,3 +314,27 @@ test.describe('Event frames', () => {
     await expect(page).toHaveURL(new RegExp(`/events/${EVENT}(\\?|$)`));
   });
 });
+
+test('modern: the player controls stay on a picture narrower than one row of them @skin:modern @route:events.detail', async ({
+  loggedInPage: page,
+}) => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+  // A portrait camera, which the seed has none of.
+  const id = SEED.events.withFrames[0];
+  await page.route(new RegExp(`/api/v3/events/${id}(\\?|$)`), async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), width: 1080, height: 1920 } });
+  });
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await gotoSkin(page, `/events/${id}`, 'modern');
+
+  const button = page.getByRole('button', { name: 'Fullscreen', exact: true });
+  await expect(button).toBeVisible();
+  const cut = await button.evaluate((el) => {
+    const box = el.closest('.group')!.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    return { right: b.right - box.right, bottom: b.bottom - box.bottom };
+  });
+  expect(cut.right).toBeLessThanOrEqual(0);
+  expect(cut.bottom).toBeLessThanOrEqual(0);
+});

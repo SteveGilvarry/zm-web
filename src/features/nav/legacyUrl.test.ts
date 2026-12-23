@@ -1,3 +1,4 @@
+import { exportIdsFromSearch, parseEventsExportSearch } from '@/features/events/eventsSearch';
 import { describe, expect, it } from 'vitest';
 import { mapLegacyUrl, targetHref } from './legacyUrl';
 
@@ -21,6 +22,10 @@ describe('mapLegacyUrl', () => {
     expect(map('?view=watch&mid=4')).toEqual({ to: '/monitors/4', search: {} });
     expect(map('?view=monitor&mid=4')).toEqual({ to: '/monitors/4', search: { edit: true } });
     expect(map('?view=monitor')).toEqual({ to: '/monitors', search: { new: true } });
+    expect(map('?view=monitors&mids[]=4&mids[]=7')).toEqual({ to: '/monitors/edit', search: { ids: '4,7' } });
+    expect(map('?view=monitors')).toEqual({ to: '/monitors', search: {} });
+    // With no monitor, legacy lists every monitor's zones.
+    expect(map('?view=zones')).toEqual({ to: '/zones', search: {} });
     expect(map('?view=zones&mid=4')).toEqual({ to: '/monitors/4/zones', search: {} });
     // One zone opens in the editor; zid=0 is legacy's Add New Zone.
     expect(map('?view=zone&mid=4&zid=9')).toEqual({ to: '/monitors/4/zones', search: { zid: 9 } });
@@ -32,8 +37,15 @@ describe('mapLegacyUrl', () => {
 
   it('maps event links (emailed %EPS% form)', () => {
     expect(map('?view=event&eid=1234')).toEqual({ to: '/events/1234', search: {} });
-    expect(map('?view=frames&eid=1234')).toEqual({ to: '/events/1234', search: {} });
+    expect(map('?view=frames&eid=1234')).toEqual({ to: '/events/1234/frames', search: {} });
     expect(map('?view=event')).toEqual({ to: '/events', search: {} });
+  });
+
+  it('maps Export with its picked events', () => {
+    const target = map('?view=export&eids[]=12&eids[]=9')!;
+    expect(target).toEqual({ to: '/events/export', search: { eids: '12,9' } });
+    expect(exportIdsFromSearch(parseEventsExportSearch(target.search))).toEqual([12, 9]);
+    expect(map('?view=export')).toEqual({ to: '/events', search: {} });
   });
 
   it('maps the events list and carries over MonitorId / Archived terms only', () => {
@@ -51,6 +63,17 @@ describe('mapLegacyUrl', () => {
     expect(
       map('?view=events&filter[Query][terms][0][attr]=MonitorId&filter[Query][terms][0][op]=!%3D&filter[Query][terms][0][val]=3'),
     ).toEqual({ to: '/events', search: {} });
+  });
+
+  it('maps the filter row\'s GroupId[] on montage, montagereview and cycle', () => {
+    for (const view of ['montage', 'montagereview', 'cycle']) {
+      const to = `/${view}`;
+      expect(map(`?view=${view}&GroupId[]=2`)).toEqual({ to, search: { group: 2 } });
+      expect(map(`?view=${view}&GroupId%5B%5D=2&GroupId%5B%5D=5`)).toEqual({ to, search: { group: '2,5' } });
+      expect(map(`?view=${view}&GroupId[0]=2&GroupId[1]=x`)).toEqual({ to, search: { group: 2 } });
+      expect(map(`?view=${view}&GroupId=3`)).toEqual({ to, search: { group: 3 } });
+      expect(map(`?view=${view}&GroupId[]=`)).toEqual({ to, search: {} });
+    }
   });
 
   it('maps montage, montagereview, cycle', () => {

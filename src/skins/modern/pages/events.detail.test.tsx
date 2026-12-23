@@ -23,11 +23,13 @@ const mockNavigate = vi.fn();
 let mockSearch: Record<string, unknown> = {};
 let currentEventId = '100';
 
+let canGoBack = true;
 vi.mock('@tanstack/react-router', () => {
   return {
     // The detail route carries the list's filter + sort; the page under test
     // gets an empty one unless a case overrides it.
     useSearch: () => mockSearch,
+    useCanGoBack: () => canGoBack,
     useNavigate: () => mockNavigate,
     Link: ({
       children, to, params, ...rest
@@ -76,6 +78,7 @@ beforeEach(() => {
     navScope: null,
   });
   mockSearch = {};
+  canGoBack = true;
 });
 afterEach(() => server.resetHandlers());
 afterAll(() => {
@@ -516,12 +519,14 @@ describe('EventDetailPage — playback speed', () => {
 
 describe('EventDetailPage — storage and event data', () => {
   it('shows the storage name from /storage', async () => {
+    useEventPlaybackStore.setState({ showStats: true });
     stubBase();
     await mount();
     await waitFor(() => expect(screen.getByTestId('event-storage').textContent).toBe('Default'));
   });
 
   it('labels storage id 0 as the implicit Default store', async () => {
+    useEventPlaybackStore.setState({ showStats: true });
     const ev = { ...makeEvent({ id: 100, monitor_id: 1 }), storage_id: 0 };
     stubBase({ event: ev });
     await mount();
@@ -615,7 +620,51 @@ describe('EventDetailPage — stats panel toggle', () => {
     expect(panel.textContent).toMatch(/Emailed/);
   });
 
+  it('Hide Stats takes the detail cards away and gives the video the whole width', async () => {
+    stubBase();
+    useEventPlaybackStore.setState({ showStats: true });
+    const user = userEvent.setup();
+    await mount();
+    await waitFor(() => expect(screen.getByText('Event 100')).toBeInTheDocument());
+    const videoColumn = () => document.querySelector('video')!.closest('[class*="col-span-"]')!;
+    expect(videoColumn()).toHaveClass('col-span-8');
+    expect(screen.getByRole('heading', { name: 'Event Details' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Hide Stats' }));
+    expect(videoColumn()).toHaveClass('col-span-12');
+    expect(screen.queryByRole('heading', { name: 'Event Details' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Technical' })).toBeNull();
+    // Tags and the actions stay, as legacy keeps its tag input.
+    expect(screen.getByRole('heading', { name: 'Tags' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+  });
+
+  it('Back is a history back, off when there is nowhere to go', async () => {
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    const user = userEvent.setup();
+    stubBase();
+    const first = await mount();
+    await user.click(await screen.findByRole('button', { name: 'Back' }));
+    expect(back).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    canGoBack = false;
+    await mount();
+    expect(await screen.findByRole('button', { name: 'Back' })).toBeDisabled();
+    back.mockRestore();
+  });
+
+  it('says an event that does not exist was not found', async () => {
+    stubBase();
+    server.use(http.get('/api/v3/events/:id', () =>
+      HttpResponse.json({ kind: 'NOT_FOUND', error_message: 'MESSAGE not found' }, { status: 404 })));
+    await mount();
+    expect(await screen.findByRole('heading', { name: 'Event Not Found' })).toBeInTheDocument();
+    expect(screen.queryByText(/MESSAGE not found/)).toBeNull();
+  });
+
   it('links the monitor\'s events and reads the wall-clock time in the status line', async () => {
+    useEventPlaybackStore.setState({ showStats: true });
     stubBase();
     await mount();
     await waitFor(() => expect(screen.getByText('Event 100')).toBeInTheDocument());
@@ -997,16 +1046,15 @@ describe('EventDetailPage — files, export and video', () => {
   );
 
   it('shows the path, links Max to the named frame and warns when the files are gone', async () => {
+    useEventPlaybackStore.setState({ showStats: true });
     stubBase({ event: { ...makeEvent({ id: 100, monitor_id: 1 }), path: '/var/cache/zoneminder/events/1/100', max_score_frame_id: 12 } });
     audit([100]);
-    const user = userEvent.setup();
     await mount();
     await waitFor(() => expect(screen.getByText('Event 100')).toBeInTheDocument());
     expect(screen.getByTestId('event-path')).toHaveTextContent('/var/cache/zoneminder/events/1/100');
     expect(await screen.findByTestId('event-missing-files')).toHaveTextContent(
       'Event was not found at /var/cache/zoneminder/events/1/100. It is unlikely that playback will be possible.',
     );
-    await user.click(screen.getByRole('button', { name: /^stats$/i }));
     const panel = await screen.findByTestId('event-stats-panel');
     expect(within(panel).getByRole('link', { name: '25' })).toHaveAttribute('href', '/events/100/frames/12');
   });

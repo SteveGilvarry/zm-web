@@ -5,9 +5,9 @@ import { getSystemStatus, getVersion } from '@/api/system';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 import { usePerms } from '@/features/auth/usePerms';
-import { useZmConfig, useZmConfigTable } from '@/features/config/useZmConfig';
+import { useZmConfig } from '@/features/config/useZmConfig';
 import { humanFilesize } from '@/lib/format';
-import { consoleRefreshInterval } from '@/features/console/refreshInterval';
+import { useNavbarRefresh } from '@/features/nav/useNavbarRefresh';
 import { useStorageAreas } from '@/features/storage/useStorageAreas';
 import { DB_THRESHOLDS, RAM_THRESHOLDS, STAT_TONE_CLASS, statTone } from './statTone';
 import { ClassicStorageStats } from './StorageStats';
@@ -20,7 +20,7 @@ import { ClassicVersionReminder } from './VersionReminder';
  * `skins/classic/includes/functions.php` gives it. Every entry needs
  * `canView('System')`; `ZM_WEB_SHOW_SERVER_STATS` off drops the server
  * stats but keeps the version (`buildStatisticsBar`). Polls every
- * `ZM_WEB_H_REFRESH_NAVBAR` seconds (legacy `navBarRefresh`).
+ * `ZM_WEB_REFRESH_NAVBAR` seconds (legacy `navBarRefresh`).
  *
  * The bandwidth-profile chip is deliberately absent (out of scope). Storage
  * is one entry per enabled area (`getStorageHTML`, see `StorageStats`).
@@ -34,10 +34,7 @@ export function ClassicStatBar() {
   // The navbar's flip chevron (legacy cookie `zmHeaderFlip`).
   const flippedOpen = useUiStore((s) => s.classicStatBarOpen);
   const enabled = isAuthenticated && canViewSystem;
-  const { data: configs } = useZmConfigTable();
-  // The bandwidth switcher is out of scope, so the high-bandwidth row
-  // stands in for all three, as for the console's own refresh.
-  const navbarRefresh = consoleRefreshInterval(configs?.ZM_WEB_H_REFRESH_NAVBAR, 10_000);
+  const navbarRefresh = useNavbarRefresh();
 
   const { data: status } = useQuery({
     queryKey: ['systemStatus'],

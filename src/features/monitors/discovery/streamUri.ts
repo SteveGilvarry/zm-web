@@ -76,3 +76,21 @@ export function prefillFromProfile(
   }
   return out;
 }
+
+/**
+ * Legacy `normalizeOnvifManualUrl`: an address or URL typed by hand as a
+ * device-service URL. `http://` is assumed, the path defaults to
+ * `/onvif/device_service`, and anything but http(s) is refused (null).
+ */
+export function deviceServiceUrl(typed: string): string | null {
+  const text = typed.trim();
+  if (text === '') return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (url.pathname === '/') url.pathname = '/onvif/device_service';
+    return url.toString();
+  } catch {
+    return null;
+  }
+}

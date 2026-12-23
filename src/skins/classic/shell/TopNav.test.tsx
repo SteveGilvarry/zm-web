@@ -79,7 +79,7 @@ afterEach(() => {
   mockNavigate.mockReset();
   logTotals = {};
   configOverrides = {};
-  useUiStore.setState({ classicStatBarOpen: true });
+  useUiStore.setState({ classicStatBarOpen: true, classicNavbar: 'normal' });
   useAuthStore.getState().clearAuth();
 });
 afterAll(() => { server.close(); });
@@ -372,5 +372,70 @@ describe('ClassicTopNav — brand, flip and log state', () => {
     await waitFor(() => expect(log).toHaveAttribute('data-log-state', 'ok'));
     expect(log).toHaveClass('text-[#28a745]');
     expect(log).not.toHaveClass('text-classic-nav-fg');
+  });
+
+  it('Navbar Type Collapsed keeps the items behind a button and closes after a pick', async () => {
+    signIn();
+    useUiStore.setState({ classicNavbar: 'collapsed' });
+    const user = userEvent.setup();
+    renderWithProviders(<ClassicTopNav />);
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Toggle navigation' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(navNames()).toContain('Montage');
+    await user.click(screen.getByRole('link', { name: 'Montage' }));
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+  });
+
+  it('Navbar Type Left moves the header to the side; Normal has a toggle only on a narrow screen', () => {
+    signIn();
+    useUiStore.setState({ classicNavbar: 'left' });
+    const { unmount } = renderWithProviders(<ClassicTopNav />);
+    expect(screen.getByRole('banner')).toHaveClass('lg:fixed', 'lg:w-56');
+    expect(navNames()).toContain('Console');
+    unmount();
+    useUiStore.setState({ classicNavbar: 'normal' });
+    renderWithProviders(<ClassicTopNav />);
+    expect(screen.getByRole('banner')).not.toHaveClass('lg:fixed');
+    expect(screen.getByRole('button', { name: 'Toggle navigation' }).parentElement).toHaveClass('md:hidden');
+  });
+});
+
+describe('ClassicTopNav — narrow screens', () => {
+  // jsdom applies no stylesheet, so the breakpoint is read from the classes:
+  // `max-md:hidden` is what folds the menu below 768 px.
+  const nav = () => document.getElementById('classic-main-nav')!;
+
+  it('folds the menu behind Toggle navigation', async () => {
+    signIn();
+    renderWithProviders(<ClassicTopNav />);
+    const toggle = screen.getByRole('button', { name: 'Toggle navigation' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(nav()).toHaveClass('max-md:hidden');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(nav()).not.toHaveClass('max-md:hidden');
+    await userEvent.click(toggle);
+    expect(nav()).toHaveClass('max-md:hidden');
+  });
+
+  it('folds it again on the next page', async () => {
+    signIn();
+    const { rerender } = renderWithProviders(<ClassicTopNav />);
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle navigation' }));
+    pathname = '/events';
+    rerender(<ClassicTopNav />);
+    expect(nav()).toHaveClass('max-md:hidden');
+  });
+
+  it('Toggle gauges flips the stat strip', async () => {
+    signIn();
+    renderWithProviders(<ClassicTopNav />);
+    const gauges = screen.getByRole('button', { name: 'Toggle gauges' });
+    expect(gauges).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(gauges);
+    expect(useUiStore.getState().classicStatBarOpen).toBe(false);
+    expect(gauges).toHaveAttribute('aria-expanded', 'false');
   });
 });

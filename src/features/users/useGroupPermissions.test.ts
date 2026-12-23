@@ -111,7 +111,7 @@ describe('useGroupPermissions — rows', () => {
 
     const [outside, perimeter, inside] = result.current.rows;
     expect(outside).toMatchObject({
-      key: 'group-1', label: 'Outside', depth: 0, value: 'Inherit', sublabel: 'Front Door, Driveway',
+      key: 'group-1', label: 'Outside', depth: 0, value: 'Inherit', sublabel: 'Front Door, Driveway, #99',
     });
     // Child sits immediately after its parent, one level in.
     expect(perimeter).toMatchObject({ key: 'group-2', label: 'Perimeter', depth: 1, value: 'Edit' });

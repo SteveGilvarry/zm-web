@@ -10,8 +10,8 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
-  /** `wide` is for a dialog that holds a table. */
-  size?: 'default' | 'wide';
+  /** `wide` is for a dialog that holds a table, `full` for one that holds a picture. */
+  size?: 'default' | 'wide' | 'full';
 }
 
 const FOCUSABLE =
@@ -103,7 +103,7 @@ export function Modal({ isOpen, onClose, title, children, size = 'default' }: Mo
         tabIndex={-1}
         className={clsx(
           'w-full outline-none',
-          size === 'wide' ? 'max-w-3xl' : 'max-w-lg',
+          size === 'full' ? 'max-w-[95vw]' : size === 'wide' ? 'max-w-3xl' : 'max-w-lg',
           'bg-surface border border-border rounded',
           'shadow-elevated',
         )}

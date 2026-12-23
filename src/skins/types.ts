@@ -29,8 +29,10 @@ export type PageKey =
   | 'login'
   | 'console'
   | 'monitors.list'
+  | 'monitors.edit'
   | 'monitors.watch'
   | 'monitors.zones'
+  | 'zones.all'
   | 'montage'
   | 'montagereview'
   | 'cycle'
@@ -40,6 +42,8 @@ export type PageKey =
   | 'events.frames'
   | 'events.frame'
   | 'events.stats'
+  | 'events.tags'
+  | 'events.export'
   | 'filters'
   | 'groups'
   | 'logs'
@@ -66,8 +70,11 @@ export interface PagePropsMap {
   login: Record<never, never>;
   console: Record<never, never>;
   'monitors.list': Record<never, never>;
+  /** Several monitors edited at once (legacy `views/monitors.php`). */
+  'monitors.edit': { monitorIds: number[] };
   'monitors.watch': { monitorId: number };
   'monitors.zones': { monitorId: number };
+  'zones.all': Record<never, never>;
   montage: Record<never, never>;
   montagereview: Record<never, never>;
   cycle: Record<never, never>;
@@ -79,6 +86,8 @@ export interface PagePropsMap {
   'events.frame': { eventId: number; frameId: number };
   /** No `frameId` opens the max-score frame. */
   'events.stats': { eventId: number; frameId?: number };
+  'events.tags': Record<never, never>;
+  'events.export': Record<never, never>;
   filters: Record<never, never>;
   groups: Record<never, never>;
   logs: Record<never, never>;

@@ -10,6 +10,13 @@ import type { Monitor } from '@/types';
 
 const page = <T,>(items: T[]) => ({ items, total: items.length, per_page: 500, current_page: 1, last_page: 1 });
 
+const AXIS = {
+  id: 4, model_id: null, name: 'Axis IP, mpjpeg', type: 'Remote', device: null, channel: null, format: null,
+  protocol: 'http', method: 'simple', host: 'NULL', port: '80', path: '/axis-cgi/mjpg/video.cgi', sub_path: null,
+  width: 640, height: 480, palette: null, max_fps: null, controllable: 0, control_id: null, control_device: null,
+  control_address: null, default_rate: 100, default_scale: '100',
+};
+
 const server = setupServer(
   http.get('/api/v3/controls', () => HttpResponse.json(page([]))),
   http.get('/api/v3/storage', () => HttpResponse.json(page([{ id: 1, name: 'Default', path: '/var/cache/zoneminder/events', type: 'local', enabled: 1 }]))),
@@ -21,12 +28,7 @@ const server = setupServer(
   http.get('/api/v3/groups', () => HttpResponse.json(page([{ id: 1, name: 'Front Yard', parent_id: null }]))),
   http.get('/api/v3/groups-monitors', () => HttpResponse.json(page([]))),
   http.get('/api/v3/users', () => HttpResponse.json(page([{ id: 1, username: 'admin' }]))),
-  http.get('/api/v3/monitor_presets', () => HttpResponse.json(page([{
-    id: 4, model_id: null, name: 'Axis IP, mpjpeg', type: 'Remote', device: null, channel: null, format: null,
-    protocol: 'http', method: 'simple', host: 'NULL', port: '80', path: '/axis-cgi/mjpg/video.cgi', sub_path: null,
-    width: 640, height: 480, palette: null, max_fps: null, controllable: 0, control_id: null, control_device: null,
-    control_address: null, default_rate: 100, default_scale: '100',
-  }]))),
+  http.get('/api/v3/monitor_presets', () => HttpResponse.json(page([AXIS, { ...AXIS, id: 9, name: 'Amcrest, rtsp' }]))),
 );
 beforeAll(() => {
   useAuthStore.setState({ accessToken: 'test', refreshToken: 'test', user: { iat: 0, exp: 0, user: 'admin' }, isAuthenticated: true });
@@ -305,7 +307,7 @@ describe('ClassicMonitorEditor', () => {
     );
     await user.click(tab('Viewing'));
     expect(screen.queryByRole('checkbox', { name: 'Use RTSP Restream' })).toBeNull();
-    await user.click(screen.getByRole('checkbox', { name: 'RTSPServer' }));
+    await user.click(screen.getByRole('checkbox', { name: 'RTSP Server' }));
     expect(screen.queryByRole('checkbox', { name: 'Use RTSP Restream' })).toBeNull();
     await user.click(screen.getByRole('checkbox', { name: 'RTSP2Web Live Stream' }));
     expect(screen.getByRole('checkbox', { name: 'Use RTSP Restream' })).toBeInTheDocument();
@@ -470,10 +472,17 @@ describe('ClassicMonitorEditor', () => {
     const user = userEvent.setup();
     renderWithProviders(<ClassicMonitorEditor monitor={monitor} onClose={() => {}} />);
     await user.click(screen.getByRole('button', { name: 'Presets' }));
-    const dialog = screen.getByRole('dialog', { name: 'Monitor Preset' });
-    await within(dialog).findByRole('option', { name: 'Axis IP, mpjpeg' });
-    await user.selectOptions(within(dialog).getByRole('combobox'), '4');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    // A page in the editor's place, as `?view=monitorpreset` is.
+    expect(screen.getByRole('heading', { name: 'Monitor Preset' })).toHaveFocus();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByTestId('monitor-editor')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await screen.findByRole('option', { name: 'Axis IP, mpjpeg' });
+    // Sorted by name, whatever order the API gives (monitorpreset.php).
+    expect(within(screen.getByRole('combobox', { name: 'Preset' })).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['Choose Preset', 'Amcrest, rtsp', 'Axis IP, mpjpeg']);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Preset' }), '4');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     await user.click(tab('Source'));
     expect(screen.getByDisplayValue('/axis-cgi/mjpg/video.cgi')).toBeInTheDocument();
     expect(screen.getByText('Host Name')).toBeInTheDocument();
@@ -546,7 +555,10 @@ describe('ClassicMonitorEditor', () => {
     expect(tab('Zones')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     // Legacy validateForm: an Ffmpeg monitor needs a Source Path.
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     await user.click(screen.getByRole('button', { name: 'Save and close' }));
+    expect(alert).toHaveBeenCalledWith('Source -> Path must be set to a valid value');
+    alert.mockRestore();
     expect(await screen.findByText('Source -> Path must be set to a valid value')).toBeInTheDocument();
     expect(tab('Source')).toHaveAttribute('aria-current', 'page');
     await user.type(screen.getByRole('textbox', { name: 'Source Path' }), 'rtsp://10.0.0.3/live');

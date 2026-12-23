@@ -72,8 +72,9 @@ function msUntilRefreshDue(claims: UserClaims | null): number {
   if (!claims) return -1;
   // 60s before exp gives the request room to land and propagate before any
   // outstanding API calls hit a 401. Floor at 5s so a stale clock can't
-  // pin the timer at zero and burn cycles.
-  return Math.max(5_000, claims.exp * 1000 - Date.now() - 60_000);
+  // pin the timer at zero and burn cycles. Capped at what a timer can hold
+  // (24.8 days): a longer delay fires at once, and then again.
+  return Math.min(2 ** 31 - 1, Math.max(5_000, claims.exp * 1000 - Date.now() - 60_000));
 }
 
 /* ------------------------------------------------------------------------ */

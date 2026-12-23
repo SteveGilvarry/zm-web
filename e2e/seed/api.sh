@@ -35,6 +35,10 @@ if [ ! -f static/key/private_access_rsa_key.pem ]; then
 fi
 
 export APP_PROFILE=test-db
+# zm-api reads the database's DATETIMEs in its own process's timezone, and the
+# container's NOW() is UTC. On a machine set to anything else every seeded
+# event moves by the offset, and the lists that open on the last hour are empty.
+export TZ=UTC
 # zm-api < 725fc75 reads APP__DB__HOST (double underscore); the fix for
 # zm-api#38 switched to the documented APP_DB__HOST. Export both.
 for form in APP__ APP_; do

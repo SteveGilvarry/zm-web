@@ -33,12 +33,15 @@ const ANCHORS: Record<PageKey, Anchor> = {
   console: (p) => p.locator(`a[href="/monitors/${SEED.monitors.frontDoor}"]`).first(),
   'monitors.list': (p) => p.locator(`a[href="/monitors/${SEED.monitors.frontDoor}"]`).first(),
   'monitors.watch': (p) => p.getByTestId('watch-runtime'),
+  'monitors.edit': (p) => p.getByRole('combobox', { name: 'Importance' }),
   // Classic prints the zone name in a table row (and in a hidden SVG
   // <title>); modern renders it as a button in the zone list.
   'monitors.zones': (p, skin) =>
     skin === 'classic'
       ? p.getByRole('cell', { name: 'e2e-All', exact: true })
       : p.getByRole('button', { name: /^e2e-All/ }),
+  // One zone table per monitor, each named after its monitor.
+  'zones.all': (p) => p.getByRole('table', { name: `Zones of ${SEED.monitors.names[SEED.monitors.frontDoor]}` }),
   // Classic montage is a grid of snapshot cells; modern has the preset rail.
   montage: (p, skin) =>
     skin === 'classic'
@@ -53,8 +56,10 @@ const ANCHORS: Record<PageKey, Anchor> = {
   'events.frames': (p) => p.getByTestId('frames-table'),
   'events.frame': (p) => p.getByTestId('frame-title').or(p.getByTestId('frame-score')).first(),
   'events.stats': (p) => p.getByTestId('stats-table'),
+  'events.tags': (p) => p.getByRole('textbox', { name: 'Name of tag e2e-person' }),
+  'events.export': (p) => p.getByTestId('export-events'),
   timeline: (p) => p.getByTestId('timeline-chart'),
-  filters: (p) => p.getByRole('button', { name: /add condition/i }),
+  filters: (p) => p.getByRole('button', { name: /add condition/i }).first(),
   // Classic's toolbar is legacy's bare [New]; modern spells it out.
   groups: (p, skin) =>
     p.getByRole('button', { name: skin === 'classic' ? /^new$/i : /new group/i }),

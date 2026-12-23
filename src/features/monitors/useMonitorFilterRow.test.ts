@@ -299,7 +299,7 @@ describe('useMonitorFilterRow', () => {
     expect(second.result.current.values).toMatchObject({
       name: 'front', source: '10\\.0', status: 'Connected', serverId: '2', storageId: '3',
     });
-    expect(JSON.parse(sessionStorage.getItem('zm-monitor-filter-row') ?? '{}').state.name).toBe('front');
+    expect(JSON.parse(localStorage.getItem('zm-monitor-filter-row') ?? '{}').state.name).toBe('front');
   });
 
   it('polls /monitor-status itself for a page that passes no runtime, only once a status is picked', async () => {
@@ -317,6 +317,45 @@ describe('useMonitorFilterRow', () => {
     act(() => result.current.setMulti('status', ['Connected']));
     await waitFor(() => expect(result.current.filtered.map((x) => x.id)).toEqual([1]));
     expect(polls).toBeGreaterThan(0);
+  });
+
+  describe('a filter stored by an earlier session', () => {
+    const lookups = (servers: number[], storages: number[]) => server.use(
+      http.get('/api/v3/servers', () => HttpResponse.json({
+        items: servers.map((id) => ({ id, name: `zm${id}` })),
+        total: servers.length, per_page: 200, current_page: 1, last_page: 1,
+      })),
+      http.get('/api/v3/storage', () => HttpResponse.json({
+        items: storages.map((id) => ({ id, name: `s${id}` })),
+        total: storages.length, per_page: 200, current_page: 1, last_page: 1,
+      })),
+    );
+
+    it('ignores groups, servers, storage areas and monitors that no longer exist', async () => {
+      lookups([1, 2], [1, 2]);
+      useMonitorFilterStore.setState({ groupIds: [99], monitorIds: [77] });
+      useMonitorFilterRowStore.setState({ serverId: '9', storageId: '9' });
+      const { result } = renderHook(() => useMonitorFilterRow(list, {}), { wrapper: wrapper() });
+      await waitFor(() => expect(result.current.filtered.map((x) => x.id)).toEqual(list.map((x) => x.id)));
+      expect(result.current.activeCount).toBe(0);
+      expect(result.current.values).toMatchObject({ groupId: '', serverId: '', storageId: '', monitorId: '' });
+    });
+
+    it('ignores a Server and Storage pick while the box has one of each, as neither select shows', async () => {
+      lookups([1], [1]);
+      useMonitorFilterRowStore.setState({ serverId: '1', storageId: '1' });
+      const { result } = renderHook(() => useMonitorFilterRow(list, {}), { wrapper: wrapper() });
+      await waitFor(() => expect(result.current.activeCount).toBe(0));
+      expect(result.current.filtered).toHaveLength(list.length);
+    });
+
+    it('ignores a group pick when the groups cannot be read', async () => {
+      server.use(http.get('/api/v3/groups', () => HttpResponse.json({ error: 'no' }, { status: 403 })));
+      useMonitorFilterStore.setState({ groupIds: [7] });
+      const { result } = renderHook(() => useMonitorFilterRow(list, {}), { wrapper: wrapper() });
+      await waitFor(() => expect(result.current.activeCount).toBe(0));
+      expect(result.current.filtered).toHaveLength(list.length);
+    });
   });
 
   it('clear() empties one field only', async () => {

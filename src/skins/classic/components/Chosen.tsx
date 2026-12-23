@@ -354,6 +354,9 @@ function ChosenSingle({
     const at = options.filter((o) => !o.disabled).findIndex((o) => o.value === value);
     setHighlight(Math.max(at, 0));
     setOpen(true);
+    // Safari does not focus a button it is clicked on, and the keys go to
+    // whatever has focus. A search field takes it from here once it is drawn.
+    triggerRef.current?.focus();
   };
 
   const pick = (v: string) => {

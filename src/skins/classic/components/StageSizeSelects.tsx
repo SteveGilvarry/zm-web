@@ -12,7 +12,7 @@ interface StageSizeSelectsProps {
     setScale: (v: string) => void;
   };
   /** Monitors whose native sizes join the option lists. */
-  monitors: Array<Pick<Monitor, 'width' | 'height' | 'orientation'>>;
+  monitors: Array<Pick<Monitor, 'width' | 'height'>>;
   tone?: 'light' | 'dark';
   className?: string;
 }
@@ -35,13 +35,13 @@ export function StageSizeSelects({ stage, monitors, tone = 'light', className }:
         label={t('Width')}
         value={stage.size.width}
         onChange={stage.setWidth}
-        options={widthOptions(monitors).map((v) => ({ value: v, label: v === 'auto' ? t('auto') : v }))}
+        options={widthOptions(monitors, stage.size.width).map((v) => ({ value: v, label: v === 'auto' ? t('auto') : v }))}
       />
       <ClassicSelect
         label={t('Height')}
         value={stage.size.height}
         onChange={stage.setHeight}
-        options={heightOptions(monitors).map((v) => ({ value: v, label: v === 'auto' ? t('auto') : v }))}
+        options={heightOptions(monitors, stage.size.height).map((v) => ({ value: v, label: v === 'auto' ? t('auto') : v }))}
       />
       <ClassicSelect
         label={t('Scale')}

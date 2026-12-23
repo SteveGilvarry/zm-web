@@ -13,7 +13,9 @@ npm test          # contract + fixture tests tell you what drifted
 ```
 
 Captured 2026-12-06 from the dev box (zm-api master 2bf3a04, 3.0.0-alpha.1,
-220 paths, ZoneMinder 1.39.59).
+220 paths, ZoneMinder 1.39.59). Brought to zm-api master ec74d22 on 2026-12-23
+(221 paths): `DELETE /monitors/{id}` marks the monitor deleted and takes
+`purge`, and `GET /monitors/{monitor_id}/detections` is new.
 
 ## How drift is found
 

@@ -22,3 +22,16 @@ const LEGACY_PATTERNS = {
 export function useLegacyDateTimeFormat(): DateTimeFormatters {
   return useDateTimeFormat(LEGACY_PATTERNS);
 }
+
+/**
+ * PHP's `IntlDateFormatter(SHORT, LONG)` (`config.php.in:143`), which the
+ * 1.39 log and reports tables use: `5/29/26, 6:26:40 AM GMT+10` in English,
+ * with each locale's own clock.
+ */
+const LEGACY_LOCALE_DEFAULTS = {
+  dateTimeOptions: { dateStyle: 'short', timeStyle: 'long' },
+} as const;
+
+export function useLegacyLocaleDateTimeFormat(): DateTimeFormatters {
+  return useDateTimeFormat(LEGACY_LOCALE_DEFAULTS);
+}

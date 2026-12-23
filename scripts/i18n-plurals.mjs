@@ -68,7 +68,9 @@ for (const key of Object.keys(cat)) {
   const isOther = key.endsWith('_other');
   if (!isOne && !isOther) continue;
   const base = key.replace(/_(one|other)$/, '');
-  if (cat[key] !== base) continue; // a human already edited it
+  // Untouched: the key text, with or without the suffix (the extractor has
+  // written both). Anything else a human already edited.
+  if (cat[key] !== base && cat[key] !== key) continue;
   const { text, noun, known } = reword(base, isOther);
   if (!known) unknown.add(noun);
   if (text !== cat[key]) { cat[key] = text; changed++; }

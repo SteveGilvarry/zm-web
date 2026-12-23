@@ -35,6 +35,9 @@ export const FLOWS: Flow[] = [
   // Console and the monitors table. Classic `/monitors` renders the console.
   { id: 'monitors.restart', page: 'monitors.list', skins: BOTH, rows: ['console:T20'] },
   { id: 'monitors.clone', page: 'monitors.list', skins: BOTH, rows: ['console:T4', 'monitor:144'] },
+  { id: 'monitors.clone-zones', page: 'monitors.list', skins: BOTH, rows: ['monitor:207'] },
+  { id: 'monitors.bulk-edit', page: 'monitors.edit', skins: BOTH, rows: ['console:T6'] },
+  { id: 'monitors.scan-network', page: 'monitors.list', skins: ['classic'], rows: ['console:T2'] },
   { id: 'monitors.group-link-to-review', page: 'monitors.list', skins: BOTH, rows: ['console:C7'] },
   { id: 'monitors.open-watch', page: 'monitors.list', skins: BOTH, rows: ['console:C2', 'console:C5'] },
   { id: 'monitors.view-only', page: 'monitors.list', skins: BOTH, rows: ['console:T3', 'options:G1'] },
@@ -78,6 +81,7 @@ export const FLOWS: Flow[] = [
   { id: 'monitor-editor.save-field', page: 'monitors.watch', skins: BOTH, rows: ['watch:4', 'monitor:11'] },
   { id: 'monitor-editor.onvif-tags', page: 'monitors.watch', skins: BOTH, rows: ['monitor:203'] },
   { id: 'monitor-editor.events-link', page: 'monitors.watch', skins: ['classic'], rows: ['monitor:201'] },
+  { id: 'monitor-editor.scheduled-action', page: 'monitors.watch', skins: BOTH, rows: ['monitor:206'] },
   { id: 'monitor-editor.analysis-fields', page: 'monitors.watch', skins: ['classic'], rows: ['monitor:58'] },
 
   // Montage.
@@ -87,6 +91,7 @@ export const FLOWS: Flow[] = [
   { id: 'montage.saved-layout', page: 'montage', skins: ['modern'], rows: ['montage:M10'] },
   { id: 'montage.ratio', page: 'montage', skins: ['modern'], rows: ['montage:M8'] },
   { id: 'montage.group-filter', page: 'montage', skins: ['classic'], rows: ['montage:M2'] },
+  { id: 'montage.legacy-group-link', page: 'montage', skins: BOTH, rows: ['montage:M26'] },
 
   // Cycle.
   { id: 'cycle.transport', page: 'cycle', skins: BOTH, rows: ['montage:C10'] },
@@ -97,6 +102,7 @@ export const FLOWS: Flow[] = [
   { id: 'review.events-button', page: 'montagereview', skins: BOTH, rows: ['montage:R33'] },
   { id: 'review.overlapping-events', page: 'montagereview', skins: BOTH, rows: ['montage:R34'] },
   { id: 'review.range-buttons', page: 'montagereview', skins: BOTH, rows: ['montage:R17'] },
+  { id: 'review.fit-and-scale', page: 'montagereview', skins: ['modern'], rows: ['montage:R20'] },
 
   // Events list.
   { id: 'events.list-matches-relative-date', page: 'events.list', skins: BOTH, rows: ['events:F25'] },
@@ -114,9 +120,16 @@ export const FLOWS: Flow[] = [
   { id: 'events.archived-filter', page: 'events.list', skins: BOTH, rows: ['events:E12'] },
   { id: 'events.name-search', page: 'events.list', skins: BOTH, rows: ['events:T1'] },
   { id: 'events.view-only', page: 'events.list', skins: ['classic'], rows: ['events:B9'] },
+  { id: 'events.terms-in-strip', page: 'events.list', skins: BOTH, rows: ['events:E15'] },
+  { id: 'events.show-all-rows', page: 'events.list', skins: BOTH, rows: ['events:T4', 'events:T6'] },
+  { id: 'events.hover-preview', page: 'events.list', skins: BOTH, rows: ['events:C1'] },
+  { id: 'events.manage-tags', page: 'events.tags', skins: BOTH, rows: ['events:E19'] },
+  { id: 'events.export-page', page: 'events.export', skins: BOTH, rows: ['events:B6', 'event-view:T5'] },
 
   // Filters.
   { id: 'filters.export-matches', page: 'filters', skins: BOTH, rows: ['events:F27'] },
+  { id: 'filters.debug-count', page: 'filters', skins: BOTH, rows: ['events:F42'] },
+  { id: 'filters.tag-action', page: 'filters', skins: BOTH, rows: ['events:F43'] },
   { id: 'filters.crud', page: 'filters', skins: ['modern'], rows: ['events:F30', 'events:F31'] },
   { id: 'filters.preview', page: 'filters', skins: BOTH },
   { id: 'filters.saved-actions', page: 'filters', skins: BOTH, rows: ['events:F17', 'events:F24'] },
@@ -148,10 +161,14 @@ export const FLOWS: Flow[] = [
 
   // Timeline.
   { id: 'timeline.open-event', page: 'timeline', skins: BOTH, rows: ['events:L7'] },
+  { id: 'timeline.any-tag', page: 'timeline', skins: BOTH, rows: ['events:L9'] },
 
   // Groups and zones.
   { id: 'groups.create-delete', page: 'groups', skins: BOTH, rows: ['monitor:193', 'monitor:197'] },
   { id: 'zones.save', page: 'monitors.zones', skins: BOTH, rows: ['monitor:162', 'monitor:163'] },
+  { id: 'zones.undo', page: 'monitors.zones', skins: BOTH, rows: ['monitor:208', 'monitor:209'] },
+  { id: 'zones.presets', page: 'monitors.zones', skins: BOTH, rows: ['monitor:211'] },
+  { id: 'zones.all-open-zone', page: 'zones.all', skins: BOTH, rows: ['console:C16', 'console:FT4'] },
 
   // Logs.
   { id: 'logs.classic-back', page: 'logs', skins: ['classic'], rows: ['options:L3'] },
@@ -159,10 +176,12 @@ export const FLOWS: Flow[] = [
   { id: 'logs.level-filter', page: 'logs', skins: BOTH, rows: ['options:L8'] },
   { id: 'logs.component-filter', page: 'logs', skins: BOTH, rows: ['options:L7'] },
   { id: 'logs.paging', page: 'logs', skins: BOTH, rows: ['options:L16'] },
+  { id: 'logs.date-picker', page: 'logs', skins: ['classic'], rows: ['options:L10'] },
   { id: 'logs.clear-label', page: 'logs', skins: ['classic'], rows: ['options:L4'] },
 
   // Reports and audit.
   { id: 'reports.classic-back', page: 'reports.list', skins: ['classic'], rows: ['options:P1'] },
+  { id: 'reports.table-tools', page: 'reports.list', skins: BOTH, rows: ['options:P4'] },
   { id: 'reports.create', page: 'reports.list', skins: BOTH },
   { id: 'reports.open', page: 'reports.detail', skins: BOTH, rows: ['options:Q2'] },
   { id: 'audit.widen-window', page: 'audit', skins: BOTH },
@@ -171,6 +190,7 @@ export const FLOWS: Flow[] = [
   { id: 'options.search', page: 'settings.options', skins: BOTH, rows: ['options:O5'] },
   { id: 'options.switch-skin', page: 'settings.options', skins: BOTH, rows: ['options:S2'] },
   { id: 'users.search', page: 'settings.users', skins: BOTH },
+  { id: 'users.one-page-form', page: 'settings.users', skins: ['classic'], rows: ['options:U6', 'options:E10', 'options:E12'] },
   { id: 'servers.register-delete', page: 'settings.servers', skins: BOTH, rows: ['options:V2'] },
   { id: 'storage.edit', page: 'settings.storage', skins: BOTH, rows: ['options:T6'] },
   { id: 'ptz-controls.clone', page: 'settings.ptzControls', skins: BOTH, rows: ['options:K10'] },

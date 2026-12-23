@@ -66,7 +66,7 @@ export function MonitorsListLayout({
     isAuthenticated, isLoading, isError, error, monitors, matching, rows, totalPages, page, setPage,
     viewMode, setViewMode, searchQuery, setSearchQuery, statusFilter, setStatusFilter, filterCount,
     isVisible, toggleColumn, resetColumns, isDefaultSort, resetSort, pageSize, setPageSize, pageSizeOptions,
-    selectedIds, clearSelection, selectChecked, canSelect, sortMode, toggleSortMode, exportMonitors, exporting,
+    selectedIds, clearSelection, editChecked, selectChecked, canSelect, sortMode, toggleSortMode, exportMonitors, exporting,
     addSeed, openAdd, closeAdd, refetch,
   } = state;
 
@@ -278,6 +278,14 @@ export function MonitorsListLayout({
             <span className="text-fg">
               {t('{{count}} selected', { count: selectedIds.size })}
             </span>
+            {/* Legacy console EDIT: one row's editor, or the page that sets several at once. */}
+            <button
+              type="button"
+              onClick={editChecked}
+              className="px-2 py-1 rounded border border-border-subtle text-fg hover:border-accent transition-colors"
+            >
+              {t('Edit')}
+            </button>
             <button
               type="button"
               onClick={selectChecked}

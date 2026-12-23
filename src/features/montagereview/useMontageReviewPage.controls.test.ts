@@ -10,6 +10,7 @@ import { setupServer } from 'msw/node';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
+import { useEventsStripStore } from '@/stores/eventsStrip';
 import { useMontageStore, useReviewRangeStore } from '@/stores/montage';
 import { DEFAULT_REVIEW_FILTERS } from './useReviewEvents';
 
@@ -34,6 +35,7 @@ afterEach(() => {
 });
 beforeEach(() => {
   useReviewRangeStore.setState({ range: null });
+  useEventsStripStore.setState({ terms: {} });
   useMontageStore.setState({ reviewFilters: DEFAULT_REVIEW_FILTERS, reviewSpeed: 1, reviewFit: true });
 });
 afterAll(() => {
@@ -117,8 +119,11 @@ describe('All Events', () => {
     expect(result.current.isLive).toBe(true);
 
     act(() => result.current.setPreset('all'));
-    expect(result.current.isLive).toBe(false);
+    // Which window that is takes a request: until then nothing else shows.
+    expect(result.current.isFittingEvents).toBe(true);
+    expect(result.current.isLive).toBe(true);
     await waitFor(() => expect(result.current.isFittingEvents).toBe(false));
+    expect(result.current.isLive).toBe(false);
     await waitFor(() =>
       expect(result.current.clock.rangeStart.getTime()).toBeLessThanOrEqual(Date.parse('2026-05-20T11:17:46Z')));
     expect(result.current.clock.rangeEnd.getTime()).toBeGreaterThanOrEqual(Date.parse('2026-08-21T12:30:00Z'));
@@ -133,8 +138,33 @@ describe('All Events', () => {
     act(() => result.current.setPreset('live'));
     expect(result.current.clock.isPlaying).toBe(false);
     act(() => result.current.setPreset('all'));
-    expect(result.current.clock.isPlaying).toBe(true);
     await waitFor(() => expect(result.current.isFittingEvents).toBe(false));
+    expect(result.current.clock.isPlaying).toBe(true);
+    // No event anywhere: the last 30 days.
+    expect(result.current.preset).toBe('all');
+    const { rangeStart, rangeEnd } = result.current.clock;
+    expect(rangeEnd.getTime() - rangeStart.getTime()).toBe(30 * 24 * 3600_000);
+  });
+
+  it('a window picked while it waits is not replaced by the late answer', async () => {
+    stubMonitors();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.use(http.get('/api/v3/events', async ({ request }) => {
+      if (new URL(request.url).searchParams.get('page_size') === '1') await gate;
+      return HttpResponse.json(page([
+        { id: 1, monitor_id: 1, start_date_time: '2026-05-20T11:17:46Z', end_date_time: '2026-05-20T11:20:00Z' },
+      ]));
+    }));
+    const { result } = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.selectedMonitors).toHaveLength(2));
+    act(() => result.current.setPreset('all'));
+    act(() => result.current.setPreset('8h'));
+    expect(result.current.isFittingEvents).toBe(false);
+    const start = result.current.clock.rangeStart.getTime();
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 50)); });
+    expect(result.current.preset).toBe('8h');
+    expect(result.current.clock.rangeStart.getTime()).toBe(start);
   });
 });
 
@@ -189,6 +219,22 @@ describe('legacy URL values the router parses as numbers', () => {
     expect(result.current.scale).toBe(0.5);
     expect(result.current.isLive).toBe(false);
     expect(result.current.preset).toBe('custom');
+  });
+
+  it('?fit=0 holds for that visit; the Fit button is what is remembered', () => {
+    mockSearch = { fit: 0 };
+    stubMonitors();
+    const first = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
+    expect(first.result.current.fit).toBe(false);
+    first.unmount();
+
+    mockSearch = {};
+    const second = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
+    expect(second.result.current.fit).toBe(true);
+    act(() => second.result.current.setFit(false));
+    second.unmount();
+    const third = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
+    expect(third.result.current.fit).toBe(false);
   });
 
   it('opens live from a numeric ?live=1', () => {

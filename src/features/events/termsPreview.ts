@@ -1,6 +1,6 @@
 import type { EventSortField, SortDirection } from '@/api/events';
-import type { FilterAstExpr, FilterAstQuery, FilterTerm } from '@/api/filters';
-import type { GroupMonitor } from '@/api/groups';
+import type { FilterAstExpr, FilterAstQuery, FilterQuery, FilterTerm } from '@/api/filters';
+import { listGroupMonitors, type GroupMonitor } from '@/api/groups';
 import { splitTagIds } from '@/features/filters/attrs';
 import { termsToAst } from '@/features/filters/toAst';
 import { tagsFromSearch } from './eventsSearch';
@@ -18,14 +18,17 @@ import { resolveTagRule } from './tagFilter';
  * Everything else goes through `termsToAst` unchanged; what it still cannot
  * model comes back as `reasons`.
  *
- * The table's sort replaces the filter's own, as on legacy's events page.
+ * A `sort` given here replaces the filter's own (`sortFrom`), as the table's
+ * does on legacy's events page.
  */
 export async function termsToPreviewQuery(
   terms: FilterTerm[],
   opts: {
     groupMonitors: GroupMonitor[];
-    sort: EventSortField;
-    dir: SortDirection;
+    sort?: EventSortField;
+    dir?: SortDirection;
+    /** The filter's own sort, used when no `sort` is given. */
+    sortFrom?: Pick<FilterQuery, 'sort_field' | 'sort_asc'>;
     limit?: number;
     /** The filter zone (`ZM_TIMEZONE`), undefined for the viewer's. */
     timeZone?: string;
@@ -36,12 +39,33 @@ export async function termsToPreviewQuery(
     rewritten.push(await rewriteTerm(term, opts.groupMonitors));
   }
   const res = termsToAst(
-    { terms: rewritten, limit: opts.limit ? String(opts.limit) : undefined },
+    { ...opts.sortFrom, terms: rewritten, limit: opts.limit ? String(opts.limit) : undefined },
     new Date(),
     opts.timeZone,
   );
   if (!res.ok) return res;
-  return { ok: true, ast: { ...res.ast, sort: { field: opts.sort, dir: opts.dir } } };
+  if (!opts.sort) return { ok: true, ast: res.ast };
+  return { ok: true, ast: { ...res.ast, sort: { field: opts.sort, dir: opts.dir ?? 'asc' } } };
+}
+
+/**
+ * A whole filter query (terms, sort, limit) for `/filters/preview`, its Group
+ * terms resolved with a fetch of the memberships when there are any.
+ */
+export async function filterToPreviewQuery(
+  query: FilterQuery,
+  timeZone?: string,
+): ReturnType<typeof termsToPreviewQuery> {
+  const groupMonitors = query.terms.some((term) => term.attr === 'Group')
+    ? (await listGroupMonitors({ page: 1, page_size: 1000 })).items
+    : [];
+  const limit = Number(query.limit ?? 0);
+  return termsToPreviewQuery(query.terms, {
+    groupMonitors,
+    sortFrom: { sort_field: query.sort_field, sort_asc: query.sort_asc },
+    limit: Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : undefined,
+    timeZone,
+  });
 }
 
 /**

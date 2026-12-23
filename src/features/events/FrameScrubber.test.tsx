@@ -86,9 +86,9 @@ describe('FrameScrubber — legacy progress bar', () => {
     const labels = await screen.findByTestId('scrubber-time-labels');
     expect(labels.children).toHaveLength(10);
     // Each label is one tenth of the event later than the one before it.
-    expect(labels.children[0].textContent).toBe(start.toLocaleTimeString());
+    expect(labels.children[0].textContent).toBe(start.toLocaleTimeString('en', { hour12: false }));
     expect(labels.children[1].textContent).toBe(
-      new Date(start.getTime() + 10_000).toLocaleTimeString(),
+      new Date(start.getTime() + 10_000).toLocaleTimeString('en', { hour12: false }),
     );
   });
 
@@ -164,7 +164,7 @@ describe('FrameScrubber — legacy progress bar', () => {
     // A quarter of the way along a 100 s event is 25 s past the start.
     // …with the score of the nearest frame (the last, at 2 s, scoring 25).
     expect(indicator.textContent).toBe(
-      `${new Date(start.getTime() + 25_000).toLocaleTimeString()} — motion 25`,
+      `${new Date(start.getTime() + 25_000).toLocaleTimeString('en', { hour12: false })} — motion 25`,
     );
     expect(indicator.style.left).toBe('25%');
   });

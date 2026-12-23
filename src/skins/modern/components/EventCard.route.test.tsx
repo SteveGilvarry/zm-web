@@ -107,9 +107,9 @@ describe('EventCard — thumbnail', () => {
   it('hides a thumbnail the backend cannot render rather than showing a broken image', () => {
     const { container } = mount();
     const thumb = img(container);
-    expect(thumb.style.display).toBe('');
+    expect(thumb.style.visibility).toBe('');
     fireEvent.error(thumb);
-    expect(thumb.style.display).toBe('none');
+    expect(thumb.style.visibility).toBe('hidden');
   });
 
   it('drops the image column entirely when ZM_WEB_LIST_THUMBS is off', () => {

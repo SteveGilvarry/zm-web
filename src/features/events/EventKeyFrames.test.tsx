@@ -1,7 +1,8 @@
 /**
  * The two stills legacy shows under the event stats table (`event.php:313-334`).
  */
-import { describe, expect, it, beforeAll, afterAll, afterEach } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
@@ -32,7 +33,7 @@ afterAll(() => {
 
 describe('EventKeyFrames', () => {
   it('asks for fid=alarm and fid=snapshot at the configured thumb width', async () => {
-    renderWithProviders(<EventKeyFrames eventId={42} />);
+    renderWithProviders(<EventKeyFrames eventId={42} alarmFrames={3} />);
 
     const alarm = screen.getByTestId('event-frame-alarm');
     expect(alarm).toHaveAttribute('src', '/api/v3/events/42/frames/alarm/image?token=tok');
@@ -45,14 +46,14 @@ describe('EventKeyFrames', () => {
   });
 
   it('links each still to its full-size image', () => {
-    renderWithProviders(<EventKeyFrames eventId={7} />);
+    renderWithProviders(<EventKeyFrames eventId={7} alarmFrames={3} />);
     expect(screen.getByTestId('event-frame-snapshot').closest('a')).toHaveAttribute(
       'href', '/api/v3/events/7/frames/snapshot/image?token=tok',
     );
   });
 
   it('drops a still that 404s, and renders nothing once both are gone', async () => {
-    renderWithProviders(<EventKeyFrames eventId={42} />);
+    renderWithProviders(<EventKeyFrames eventId={42} alarmFrames={3} />);
 
     // An event with no alarm frame 404s on fid=alarm but still has a snapshot.
     fireEvent.error(screen.getByTestId('event-frame-alarm'));
@@ -65,7 +66,34 @@ describe('EventKeyFrames', () => {
   });
 
   it('leaves objdetect out — legacy shows it, zm-web deliberately does not', () => {
-    renderWithProviders(<EventKeyFrames eventId={42} />);
+    renderWithProviders(<EventKeyFrames eventId={42} alarmFrames={3} />);
     expect(screen.queryByTestId('event-frame-objdetect')).toBeNull();
+  });
+
+  it('does not ask for an alarm still when the event has no alarm frame', () => {
+    // zm-api answers `fid=alarm` 200 with some other frame for such an event.
+    renderWithProviders(<EventKeyFrames eventId={42} alarmFrames={0} />);
+    expect(screen.queryByTestId('event-frame-alarm')).toBeNull();
+    expect(screen.getByTestId('event-frame-snapshot')).toBeInTheDocument();
+  });
+
+  it('opens a still over the page, walks the set and says when it closes', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    renderWithProviders(<EventKeyFrames eventId={42} alarmFrames={3} onOpenChange={onOpenChange} />);
+
+    await user.click(screen.getByRole('link', { name: 'First alarmed frame' }));
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole('dialog', { name: 'First alarmed frame' })).toBeInTheDocument();
+    expect(screen.getByTestId('event-still-full')).toHaveAttribute('src', '/api/v3/events/42/frames/alarm/image?token=tok');
+
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('dialog', { name: 'Frame with the most motion' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Previous image' }));
+    expect(screen.getByRole('dialog', { name: 'First alarmed frame' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
 });

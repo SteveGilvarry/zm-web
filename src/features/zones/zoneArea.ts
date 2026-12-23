@@ -5,13 +5,15 @@ import { parseCoords, type Point, type Zone } from '@/api/zones';
  * pixels?
  *
  * ZoneMinder 1.39.41 writes zones as percentages from its own editor
- * (`zone.php:97-100`, two decimals per value) while older zones, and every
- * zone this UI saves, are integer pixels. `Units` does not say which: the
+ * (`zone.php:97-100`, two decimals per value) while older zones are integer
+ * pixels. `Units` does not say which: the
  * capture daemon ignores it and decides from the string itself — a decimal
  * point means percent (`zm_zone.cpp:1033-1041`). Legacy's PHP instead treats
  * any value over 100 as pixels (`convertPixelPointsToPercent`). Both agree on
  * every sane zone; for decimal pixel coords like `56.17,177.64` the daemon
- * would read 177% and clamp, so the legacy reading wins there.
+ * reads 177% and clamps, while legacy's editor and overlay draw it as pixels.
+ * This is the drawing rule; `zoneArea()` and `zoneOutOfBounds()` follow the
+ * daemon.
  */
 export function coordsArePercent(coords: string): boolean {
   if (!coords || !coords.includes('.')) return false;
@@ -42,58 +44,38 @@ export function polygonArea(points: Array<{ x: number; y: number }>): number {
 }
 
 /**
- * Area of a zone's polygon, in pixels and as a share of the view frame.
+ * The polygon in percent of the frame, read the way the capture daemon and
+ * legacy's zones list read it (`zm_zone.cpp:1033-1041`, `zones.php`): a
+ * decimal point anywhere in `Coords` means percent, whatever the values are.
+ * Not clamped, so a vertex outside 0-100 is outside the frame.
+ */
+function daemonPercentPoints(coords: string, frame: { width: number; height: number }): Point[] {
+  const points = parseCoords(coords);
+  if (coords.includes('.')) return points;
+  if (!(frame.width > 0) || !(frame.height > 0)) return [];
+  return points.map((p) => ({ x: (p.x / frame.width) * 100, y: (p.y / frame.height) * 100 }));
+}
+
+/**
+ * Area of a zone, in pixels and as a share of the view frame, as legacy's
+ * zones list works it out (`zones.php`): the points are clamped to the frame
+ * first, because that is the region the daemon ends up watching.
  *
- * This is what the list and the detail panel show, and what the editor shows
- * while the operator drags. It is deliberately *not* `ZoneResponse.area`:
- * that column is written by ZoneMinder's own zone editor and the API changes
- * `Coords` without recomputing it (zm-api#43), so on a zone last saved by
- * anything else the stored figure is stale — every zone on the dev box
- * reports a four-digit `area` for a full-frame polygon. Where the two
- * disagree, `zoneAreaMismatch()` says so rather than quietly picking one.
- *
- * `Units` never decides how `Coords` is read — see `coordsArePercent()`.
- * Treating integer coords as percentages because `Units` says Percent is
- * exactly the bug that corrupted zones before (plan F-3).
+ * It is deliberately *not* `ZoneResponse.area`. That column is the polygon's
+ * area in whatever unit `Coords` is stored in, so it is square pixels for one
+ * zone and hundredths of a percent for the next, and rows written before
+ * zm-api recomputed it are stale. Legacy does not print it either; it only
+ * orders by it.
  */
 export function zoneArea(
   zone: Pick<Zone, 'coords' | 'units'>,
   frame: { width: number; height: number },
 ): { px: number; pct: number } {
-  const frameArea = frame.width * frame.height;
-  const px = Math.round(polygonArea(coordsToPixels(zone.coords, frame)));
-  return { px, pct: frameArea > 0 ? (px / frameArea) * 100 : 0 };
-}
-
-/**
- * ZoneMinder's stored `Zones.Area` and its share of the view frame — what
- * legacy prints. Kept so the detail panel can show the stored value beside
- * the measured one; see `zoneAreaMismatch()` for why they can differ.
- */
-export function zoneReportedArea(
-  zone: Pick<Zone, 'area'>,
-  frame: { width: number; height: number },
-): { px: number; pct: number } {
-  const frameArea = frame.width * frame.height;
-  const px = zone.area ?? 0;
-  return { px, pct: frameArea > 0 ? (px / frameArea) * 100 : 0 };
-}
-
-/**
- * True when the stored `Area` disagrees with the polygon by more than a
- * rounding wobble. ZoneMinder converts the percentage forms of the pixel
- * thresholds using `Area`, so a stale value is not just a wrong readout —
- * it skews what the operator sees and, if they save, what gets stored
- * (zm-api#43). Worth surfacing rather than hiding.
- */
-export function zoneAreaMismatch(
-  zone: Pick<Zone, 'coords' | 'units' | 'area'>,
-  frame: { width: number; height: number },
-): boolean {
-  if (zone.area == null) return false;
-  const measured = zoneArea(zone, frame).px;
-  if (measured === 0) return false;
-  return Math.abs(measured - zone.area) / measured > 0.01;
+  const limit = (v: number) => Math.min(100, Math.max(0, v));
+  const points = daemonPercentPoints(zone.coords, frame).map((p) => ({ x: limit(p.x), y: limit(p.y) }));
+  const pct = polygonArea(points) / 100;
+  // `intval()` as legacy does; the epsilon keeps 1250 from printing as 1249.
+  return { px: Math.floor((pct / 100) * frame.width * frame.height + 1e-6), pct };
 }
 
 /** Polygon points in frame pixels (for the SVG overlay). */
@@ -104,14 +86,17 @@ export function zonePixelPoints(
   return coordsToPixels(zone.coords, frame);
 }
 
-/** True when any vertex falls outside the frame — legacy shows a warning icon. */
+/**
+ * True when a vertex falls outside the frame, so the daemon clamps it and
+ * legacy shows its warning icon. Decimal coords are percentages here even
+ * above 100, unlike `coordsArePercent()`: that is what makes a zone stored as
+ * `56.17,177.64` show the icon.
+ */
 export function zoneOutOfBounds(
   zone: Pick<Zone, 'coords' | 'units'>,
   frame: { width: number; height: number },
 ): boolean {
-  return zonePixelPoints(zone, frame).some(
-    (p) => p.x < 0 || p.y < 0 || p.x > frame.width || p.y > frame.height,
-  );
+  return daemonPercentPoints(zone.coords, frame).some((p) => p.x < 0 || p.y < 0 || p.x > 100 || p.y > 100);
 }
 
 /** Legacy zone colours by type (`zone.php` / `zones.js`). */

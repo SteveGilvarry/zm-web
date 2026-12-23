@@ -54,7 +54,8 @@ describe('EventFramesPage — modern skin', () => {
     expect(
       await screen.findAllByRole('heading', { level: 1, name: 'Frames — Event 101' }),
     ).toHaveLength(2);
-    expect(await screen.findByText('Event-101')).toBeVisible();
+    // Legacy's `#eventBtn`: back to the event, by name.
+    expect(await screen.findByRole('link', { name: 'Event-101' })).toHaveAttribute('href', '/events/101');
     // Legacy's Back is `history.back()`, and Event Id is off by default.
     expect(screen.getByRole('button', { name: 'Back' })).toBeVisible();
 

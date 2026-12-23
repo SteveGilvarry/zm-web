@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { useAuthStore } from '@/stores/auth';
 import type { Monitor } from '@/types';
+import { useEventsStripStore } from '@/stores/eventsStrip';
 import { useMontageStore, useReviewRangeStore } from '@/stores/montage';
 import { DEFAULT_REVIEW_FILTERS } from './useReviewEvents';
 import {
@@ -31,6 +32,7 @@ afterEach(() => server.resetHandlers());
 // from nothing stored.
 beforeEach(() => {
   useReviewRangeStore.setState({ range: null });
+  useEventsStripStore.setState({ terms: {} });
   useMontageStore.setState({ reviewFilters: DEFAULT_REVIEW_FILTERS });
 });
 
@@ -139,8 +141,25 @@ describe('useMontageReviewPage', () => {
 
     const second = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
     expect(second.result.current.filters).toEqual({ archived: 'archived', tagIds: [0, 3], notes: ['Motion'] });
-    const raw = JSON.parse(window.localStorage.getItem('zm-montage') ?? '{}');
-    expect(raw.state.reviewFilters).toEqual({ archived: 'archived', tagIds: [0, 3], notes: ['Motion'] });
+    // In the events list's own store, so that page opens on the same filters.
+    expect(useEventsStripStore.getState().terms).toEqual({ archived: true, tag: ['none', 3], notes: 'Motion' });
+  });
+
+  it('opens on the filters last picked on the events list, and leaves its other terms alone', () => {
+    useEventsStripStore.setState({ terms: { archived: false, tag: 'any', monitor_id: 2 } });
+    stubMonitors();
+    const { result } = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
+    expect(result.current.filters).toEqual({ archived: 'unarchived', tagIds: [-1], notes: [] });
+    act(() => result.current.setFilters({ archived: 'all' }));
+    expect(useEventsStripStore.getState().terms).toEqual({ tag: 'any', monitor_id: 2 });
+  });
+
+  it('carries over filters an earlier version stored for the review alone', () => {
+    useMontageStore.setState({ reviewFilters: { archived: 'archived', tagIds: [], notes: ['Motion'] } });
+    stubMonitors();
+    const { result } = renderHook(() => useMontageReviewPage(), { wrapper: makeWrapper() });
+    expect(result.current.filters).toEqual({ archived: 'archived', tagIds: [], notes: ['Motion'] });
+    expect(useMontageStore.getState().reviewFilters).toEqual(DEFAULT_REVIEW_FILTERS);
   });
 
   it('offers every monitor the filter returns, Capturing None included, and toggles chips', async () => {

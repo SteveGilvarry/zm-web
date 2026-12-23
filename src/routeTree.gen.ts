@@ -15,11 +15,14 @@ import { Route as AuditIndexRouteImport } from './routes/audit/index'
 import { Route as CycleIndexRouteImport } from './routes/cycle/index'
 import { Route as EventsIndexRouteImport } from './routes/events/index'
 import { Route as EventsEventIdRouteImport } from './routes/events/$eventId'
+import { Route as EventsExportRouteImport } from './routes/events/export'
+import { Route as EventsTagsRouteImport } from './routes/events/tags'
 import { Route as FiltersIndexRouteImport } from './routes/filters/index'
 import { Route as GroupsIndexRouteImport } from './routes/groups/index'
 import { Route as LogsIndexRouteImport } from './routes/logs/index'
 import { Route as MonitorsIndexRouteImport } from './routes/monitors/index'
 import { Route as MonitorsMonitorIdRouteImport } from './routes/monitors/$monitorId'
+import { Route as MonitorsEditRouteImport } from './routes/monitors/edit'
 import { Route as MontageIndexRouteImport } from './routes/montage/index'
 import { Route as MontagereviewIndexRouteImport } from './routes/montagereview/index'
 import { Route as ReportsIndexRouteImport } from './routes/reports/index'
@@ -37,6 +40,7 @@ import { Route as SettingsStateRouteImport } from './routes/settings/state'
 import { Route as SettingsStorageRouteImport } from './routes/settings/storage'
 import { Route as SettingsUsersRouteImport } from './routes/settings/users'
 import { Route as TimelineIndexRouteImport } from './routes/timeline/index'
+import { Route as ZonesIndexRouteImport } from './routes/zones/index'
 import { Route as EventsEventIdFramesRouteImport } from './routes/events/$eventId_.frames'
 import { Route as EventsEventIdStatsRouteImport } from './routes/events/$eventId_.stats'
 import { Route as MonitorsMonitorIdZonesRouteImport } from './routes/monitors/$monitorId_.zones'
@@ -76,6 +80,16 @@ const EventsEventIdRoute = EventsEventIdRouteImport.update({
   path: '/events/$eventId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EventsExportRoute = EventsExportRouteImport.update({
+  id: '/events/export',
+  path: '/events/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsTagsRoute = EventsTagsRouteImport.update({
+  id: '/events/tags',
+  path: '/events/tags',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FiltersIndexRoute = FiltersIndexRouteImport.update({
   id: '/filters/',
   path: '/filters/',
@@ -99,6 +113,11 @@ const MonitorsIndexRoute = MonitorsIndexRouteImport.update({
 const MonitorsMonitorIdRoute = MonitorsMonitorIdRouteImport.update({
   id: '/monitors/$monitorId',
   path: '/monitors/$monitorId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MonitorsEditRoute = MonitorsEditRouteImport.update({
+  id: '/monitors/edit',
+  path: '/monitors/edit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MontageIndexRoute = MontageIndexRouteImport.update({
@@ -187,6 +206,11 @@ const TimelineIndexRoute = TimelineIndexRouteImport.update({
   path: '/timeline/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ZonesIndexRoute = ZonesIndexRouteImport.update({
+  id: '/zones/',
+  path: '/zones/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EventsEventIdFramesRoute = EventsEventIdFramesRouteImport.update({
   id: '/events/$eventId_/frames',
   path: '/events/$eventId/frames',
@@ -233,7 +257,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/events/$eventId': typeof EventsEventIdRoute
+  '/events/export': typeof EventsExportRoute
+  '/events/tags': typeof EventsTagsRoute
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
+  '/monitors/edit': typeof MonitorsEditRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
   '/settings/api-tokens': typeof SettingsApiTokensRoute
   '/settings/cron': typeof SettingsCronRoute
@@ -258,6 +285,7 @@ export interface FileRoutesByFullPath {
   '/reports/': typeof ReportsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/timeline/': typeof TimelineIndexRoute
+  '/zones/': typeof ZonesIndexRoute
   '/events/$eventId/frames': typeof EventsEventIdFramesRoute
   '/events/$eventId/stats': typeof EventsEventIdStatsRoute
   '/monitors/$monitorId/zones': typeof MonitorsMonitorIdZonesRoute
@@ -271,7 +299,10 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/events/$eventId': typeof EventsEventIdRoute
+  '/events/export': typeof EventsExportRoute
+  '/events/tags': typeof EventsTagsRoute
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
+  '/monitors/edit': typeof MonitorsEditRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
   '/settings/api-tokens': typeof SettingsApiTokensRoute
   '/settings/cron': typeof SettingsCronRoute
@@ -296,6 +327,7 @@ export interface FileRoutesByTo {
   '/reports': typeof ReportsIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/timeline': typeof TimelineIndexRoute
+  '/zones': typeof ZonesIndexRoute
   '/events/$eventId/frames': typeof EventsEventIdFramesRoute
   '/events/$eventId/stats': typeof EventsEventIdStatsRoute
   '/monitors/$monitorId/zones': typeof MonitorsMonitorIdZonesRoute
@@ -310,7 +342,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/events/$eventId': typeof EventsEventIdRoute
+  '/events/export': typeof EventsExportRoute
+  '/events/tags': typeof EventsTagsRoute
   '/monitors/$monitorId': typeof MonitorsMonitorIdRoute
+  '/monitors/edit': typeof MonitorsEditRoute
   '/reports/$reportId': typeof ReportsReportIdRoute
   '/settings/api-tokens': typeof SettingsApiTokensRoute
   '/settings/cron': typeof SettingsCronRoute
@@ -335,6 +370,7 @@ export interface FileRoutesById {
   '/reports/': typeof ReportsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/timeline/': typeof TimelineIndexRoute
+  '/zones/': typeof ZonesIndexRoute
   '/events/$eventId_/frames': typeof EventsEventIdFramesRoute
   '/events/$eventId_/stats': typeof EventsEventIdStatsRoute
   '/monitors/$monitorId_/zones': typeof MonitorsMonitorIdZonesRoute
@@ -350,7 +386,10 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/events/$eventId'
+    | '/events/export'
+    | '/events/tags'
     | '/monitors/$monitorId'
+    | '/monitors/edit'
     | '/reports/$reportId'
     | '/settings/api-tokens'
     | '/settings/cron'
@@ -375,6 +414,7 @@ export interface FileRouteTypes {
     | '/reports/'
     | '/settings/'
     | '/timeline/'
+    | '/zones/'
     | '/events/$eventId/frames'
     | '/events/$eventId/stats'
     | '/monitors/$monitorId/zones'
@@ -388,7 +428,10 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/events/$eventId'
+    | '/events/export'
+    | '/events/tags'
     | '/monitors/$monitorId'
+    | '/monitors/edit'
     | '/reports/$reportId'
     | '/settings/api-tokens'
     | '/settings/cron'
@@ -413,6 +456,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/timeline'
+    | '/zones'
     | '/events/$eventId/frames'
     | '/events/$eventId/stats'
     | '/monitors/$monitorId/zones'
@@ -426,7 +470,10 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/events/$eventId'
+    | '/events/export'
+    | '/events/tags'
     | '/monitors/$monitorId'
+    | '/monitors/edit'
     | '/reports/$reportId'
     | '/settings/api-tokens'
     | '/settings/cron'
@@ -451,6 +498,7 @@ export interface FileRouteTypes {
     | '/reports/'
     | '/settings/'
     | '/timeline/'
+    | '/zones/'
     | '/events/$eventId_/frames'
     | '/events/$eventId_/stats'
     | '/monitors/$monitorId_/zones'
@@ -465,7 +513,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
   EventsEventIdRoute: typeof EventsEventIdRoute
+  EventsExportRoute: typeof EventsExportRoute
+  EventsTagsRoute: typeof EventsTagsRoute
   MonitorsMonitorIdRoute: typeof MonitorsMonitorIdRoute
+  MonitorsEditRoute: typeof MonitorsEditRoute
   ReportsReportIdRoute: typeof ReportsReportIdRoute
   SettingsApiTokensRoute: typeof SettingsApiTokensRoute
   SettingsCronRoute: typeof SettingsCronRoute
@@ -490,6 +541,7 @@ export interface RootRouteChildren {
   ReportsIndexRoute: typeof ReportsIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   TimelineIndexRoute: typeof TimelineIndexRoute
+  ZonesIndexRoute: typeof ZonesIndexRoute
   EventsEventIdFramesRoute: typeof EventsEventIdFramesRoute
   EventsEventIdStatsRoute: typeof EventsEventIdStatsRoute
   MonitorsMonitorIdZonesRoute: typeof MonitorsMonitorIdZonesRoute
@@ -544,6 +596,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EventsEventIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/events/export': {
+      id: '/events/export'
+      path: '/events/export'
+      fullPath: '/events/export'
+      preLoaderRoute: typeof EventsExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events/tags': {
+      id: '/events/tags'
+      path: '/events/tags'
+      fullPath: '/events/tags'
+      preLoaderRoute: typeof EventsTagsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/filters/': {
       id: '/filters/'
       path: '/filters'
@@ -577,6 +643,13 @@ declare module '@tanstack/react-router' {
       path: '/monitors/$monitorId'
       fullPath: '/monitors/$monitorId'
       preLoaderRoute: typeof MonitorsMonitorIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/monitors/edit': {
+      id: '/monitors/edit'
+      path: '/monitors/edit'
+      fullPath: '/monitors/edit'
+      preLoaderRoute: typeof MonitorsEditRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/montage/': {
@@ -698,6 +771,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TimelineIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/zones/': {
+      id: '/zones/'
+      path: '/zones'
+      fullPath: '/zones/'
+      preLoaderRoute: typeof ZonesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/events/$eventId_/frames': {
       id: '/events/$eventId_/frames'
       path: '/events/$eventId/frames'
@@ -761,7 +841,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
   EventsEventIdRoute: EventsEventIdRoute,
+  EventsExportRoute: EventsExportRoute,
+  EventsTagsRoute: EventsTagsRoute,
   MonitorsMonitorIdRoute: MonitorsMonitorIdRoute,
+  MonitorsEditRoute: MonitorsEditRoute,
   ReportsReportIdRoute: ReportsReportIdRoute,
   SettingsApiTokensRoute: SettingsApiTokensRoute,
   SettingsCronRoute: SettingsCronRoute,
@@ -786,6 +869,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReportsIndexRoute: ReportsIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   TimelineIndexRoute: TimelineIndexRoute,
+  ZonesIndexRoute: ZonesIndexRoute,
   EventsEventIdFramesRoute: EventsEventIdFramesRoute,
   EventsEventIdStatsRoute: EventsEventIdStatsRoute,
   MonitorsMonitorIdZonesRoute: MonitorsMonitorIdZonesRoute,

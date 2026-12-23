@@ -163,6 +163,7 @@ function stub(options: StubOptions = {}) {
     http.get('/api/v3/manufacturers', () => HttpResponse.json(paged([{ id: 7, name: 'Hikvision' }], { per_page: 500 }))),
     http.get('/api/v3/models', () => HttpResponse.json(paged([{ id: 9, name: 'DS-2CD' }], { per_page: 500 }))),
     configListHandler(cfg),
+    http.post('/api/v3/discovery/probe', () => HttpResponse.json([])),
     // EXPORT
     http.get('/api/v3/host/getVersion', () => HttpResponse.json({ version: '1.39.41', api_version: '3', db_version: '1.39.41' })),
     http.get('/api/v3/monitors/:id/zones', () => HttpResponse.json(paged([], { per_page: 1000 }))),
@@ -312,7 +313,9 @@ describe('ClassicConsolePage — table', () => {
     expect(within(foot).getAllByText('3')).toHaveLength(2);
     // Footer counts link like the cells do, scoped to every visible monitor.
     expect(within(foot).getByRole('link', { name: '34' })).toHaveAttribute('href', '/events?');
-    expect(within(foot).getByRole('link', { name: '3' })).toHaveAttribute('href', '/events?archived=true');
+    // The zones total opens every monitor's zones (console.js:75).
+    expect(within(foot).getAllByRole('link', { name: '3' }).map((a) => a.getAttribute('href')))
+      .toEqual(['/events?archived=true', '/zones']);
     // Runtime totals cell: aggregate bandwidth and fps.
     // Summed fps prints as PHP would: trailing zeros dropped, so 5 not 5.00.
     expect(within(foot).getByTestId('console-runtime-totals')).toHaveTextContent('2.00kB/s 10 fps / 5 fps');
@@ -348,6 +351,34 @@ describe('ClassicConsolePage — table', () => {
     // The dedicated reset button puts the sequence order back.
     await user.click(screen.getByRole('button', { name: 'Reset sort order' }));
     expect(ids()).toEqual(['console-row-1', 'console-row-2', 'console-row-3']);
+  });
+});
+
+describe('ClassicConsolePage — Zones header and thumbnails', () => {
+  it('links the Zones header to every monitor\'s zones and still sorts beside it', async () => {
+    const user = userEvent.setup();
+    stub();
+    await mountAndSettle();
+    const header = screen.getByRole('columnheader', { name: /Zones/ });
+    expect(within(header).getByRole('link', { name: 'Zones' })).toHaveAttribute('href', '/zones');
+    await user.click(within(header).getByRole('button', { name: 'Sort by Zones' }));
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+    const ids = screen.getAllByTestId(/^console-row-/).map((r) => r.getAttribute('data-testid'));
+    expect(ids).toEqual(['console-row-3', 'console-row-2', 'console-row-1']);
+  });
+
+  it('sizes thumbnails 48 wide by the camera\'s displayed ratio', async () => {
+    stub();
+    await mountAndSettle();
+    expect(screen.getByTestId('console-thumb-1')).toHaveStyle({ width: '48px', height: '27px' });
+    // ROTATE_90: 2560x1440 is displayed 1440 wide and 2560 high.
+    expect(screen.getByTestId('console-thumb-2')).toHaveStyle({ width: '48px', height: '85px' });
+  });
+
+  it('takes the thumbnail size from ZM_WEB_LIST_THUMB_WIDTH and _HEIGHT', async () => {
+    stub({ configs: { ZM_WEB_LIST_THUMB_WIDTH: '96', ZM_WEB_LIST_THUMB_HEIGHT: '40' } });
+    await mountAndSettle();
+    await waitFor(() => expect(screen.getByTestId('console-thumb-1')).toHaveStyle({ width: '96px', height: '40px' }));
   });
 });
 
@@ -415,6 +446,17 @@ describe('ClassicConsolePage — columns and export', () => {
 
     await user.click(screen.getByRole('menuitem', { name: 'Reset columns' }));
     await waitFor(() => expect(screen.getByRole('columnheader', { name: /Source/ })).toBeInTheDocument());
+  });
+
+  it('lists Server and Storage in the Columns menu only when the table can show them', async () => {
+    const user = userEvent.setup();
+    stub({ servers: [], storage: [{ id: 1, name: 'Default' }] });
+    await mountAndSettle();
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    expect(screen.getAllByRole('menuitemcheckbox').map((c) => c.textContent)).toEqual([
+      'Id', 'Thumbnail', 'Name', 'Manufacturer', 'Model', 'Function', 'Source',
+      'Events', 'Hour', 'Day', 'Week', 'Month', 'Archived', 'Zones', 'Sequence',
+    ]);
   });
 
   it('turning on a lookup column fetches its names', async () => {
@@ -529,6 +571,19 @@ describe('ClassicConsolePage — toolbar gating', () => {
     expect(add).toHaveAttribute('title', 'Your user is not allowed to add a new monitor');
   });
 
+  it('says a filter is on while the panel is hidden, and opens it from there', async () => {
+    useUiStore.setState({ classicFilterPanelOpen: false });
+    useMonitorFilterStore.getState().setCapturing(['None']);
+    const user = userEvent.setup();
+    stub();
+    await mount();
+    expect(await screen.findByTestId('console-row-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('console-row-1')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '1 filter on' }));
+    expect(screen.getByRole('group', { name: 'Monitor filter bar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '1 filter on' })).toBeNull();
+  });
+
   it('remembers the filter panel across mounts', async () => {
     const user = userEvent.setup();
     stub();
@@ -620,6 +675,27 @@ describe('ClassicConsolePage — verbs', () => {
       );
       await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(2));
       expect(calls.map((c) => c.path).sort()).toEqual(['/monitors/1', '/monitors/2']);
+      await waitFor(() => expect(useToastStore.getState().toasts.map((x) => x.message)).toEqual(['2 monitors marked as deleted']));
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('names the monitors a delete could not mark, and keeps them ticked', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      stub();
+      server.use(http.delete('/api/v3/monitors/2', () => HttpResponse.json({ message: 'database is locked' }, { status: 500 })));
+      await mountAndSettle();
+      await user.click(screen.getByRole('checkbox', { name: 'Select Front Door' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Select Driveway' }));
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(useToastStore.getState().toasts.map((x) => x.message)).toEqual([
+        '1 monitor marked as deleted', 'Could not delete Driveway: database is locked',
+      ]));
+      expect(screen.getByRole('checkbox', { name: 'Select Front Door' })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Select Driveway' })).toBeChecked();
     } finally {
       confirm.mockRestore();
     }
@@ -671,9 +747,25 @@ describe('ClassicConsolePage — verbs', () => {
     stub();
     await mountAndSettle();
     await user.click(screen.getByRole('button', { name: 'Scan Network' }));
-    expect(await screen.findByRole('dialog', { name: 'Scan network for cameras' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Legacy's add_monitors page takes the console's place, and Back returns.
+    expect(await screen.findByRole('toolbar', { name: 'Add Monitors' })).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Console actions' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('toolbar', { name: 'Console actions' })).toBeInTheDocument();
+  });
+
+  it('Add on the scan page opens the editor, and Cancel comes back to the scan', async () => {
+    const user = userEvent.setup();
+    stub();
+    signIn({ ...ALL_EDIT, perms: { ...ALL_EDIT.perms, monitors: 'Create' } });
+    await mountAndSettle();
+    await user.click(screen.getByRole('button', { name: 'Scan Network' }));
+    const scan = await screen.findByRole('toolbar', { name: 'Add Monitors' });
+    await user.click(within(scan).getByRole('button', { name: 'Add' }));
+    const editor = await screen.findByTestId('monitor-editor');
+    expect(screen.queryByRole('toolbar', { name: 'Add Monitors' })).toBeNull();
+    await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('toolbar', { name: 'Add Monitors' })).toBeInTheDocument();
   });
 
   it('does not delete when the confirm is dismissed', async () => {

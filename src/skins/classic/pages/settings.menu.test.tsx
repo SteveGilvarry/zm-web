@@ -101,6 +101,10 @@ describe('ClassicMenuPage', () => {
     expect(within(consoleRow).getByLabelText('Icon for Console')).toHaveAttribute('placeholder', 'dashboard');
     // Watch has no default icon: legacy falls back to "menu".
     expect(within(rows()[1]).getByLabelText('Icon for Watch')).toHaveAttribute('placeholder', 'menu');
+    // The Icon cell draws the icon, its default included; a name with no drawing stays text.
+    expect(consoleRow.querySelector('svg[data-icon="dashboard"]')).not.toBeNull();
+    expect(rows()[1].querySelector('svg[data-icon="menu"]')).not.toBeNull();
+    expect(within(wiki).getByText('book')).toBeInTheDocument();
     // A saved custom row keeps its key (zm-api cannot rename it) but its link is editable.
     expect(within(wiki).getByLabelText('Name')).toBeDisabled();
     expect(within(wiki).getByLabelText('Link for Wiki')).toHaveValue('https://wiki.example.com');

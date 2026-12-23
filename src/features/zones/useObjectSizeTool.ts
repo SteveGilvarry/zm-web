@@ -6,6 +6,7 @@ import {
   objectTooNarrowToFilter, saveObjectRatio, zoneSettingsForObject,
   type ObjectRatios, type PixelBox,
 } from './objectSize';
+import { areaFromPixels } from './zoneFormat';
 import type { ZoneDraft, ZoneEditorState, ZoneNumField } from './useZoneEditor';
 
 /** The fields a measurement writes, and so the ones its undo restores. */
@@ -109,6 +110,10 @@ export function useObjectSizeTool(editor: ZoneEditorState): ObjectSizeToolState 
     }
     const values = zoneSettingsForObject(area, zonePx, snap, ratiosNow);
     if (!values) return false;
+    // The tool works in pixels; the draft holds the zone's stored unit.
+    for (const f of ['min_alarm_pixels', 'min_filter_pixels', 'min_blob_pixels'] as const) {
+      values[f] = areaFromPixels(base.unit, Number(values[f]), zonePx);
+    }
     const nums = { ...base.nums };
     const marks = new Set<string>();
     for (const f of MANAGED) {

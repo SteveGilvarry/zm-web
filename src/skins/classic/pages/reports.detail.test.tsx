@@ -235,22 +235,55 @@ describe('ClassicReportDetailPage', () => {
     ]);
     await mount();
 
-    expect(await screen.findByText('Charted the first 20 of 50000 matching events.')).toBeInTheDocument();
+    expect(await screen.findByText('Charted the first 20 of 50,000 matching events.')).toBeInTheDocument();
     expect(previews).toHaveLength(20);
   });
 
-  it('falls back to the browser for terms the preview cannot carry, and says so', async () => {
+  const REGEX_FILTER = [
+    http.get('/api/v3/reports/:id', () => HttpResponse.json({ ...REPORT, filter_id: 6 })),
+    http.get('/api/v3/filters/6', () => HttpResponse.json({
+      id: 6, name: 'Regex', query_json: JSON.stringify({ terms: [{ attr: 'Name', op: '=~', val: '^Event' }] }),
+    })),
+  ];
+
+  it('reads every event for terms the preview cannot carry', async () => {
     signIn();
+    const asked: string[] = [];
     seed([
-      http.get('/api/v3/reports/:id', () => HttpResponse.json({ ...REPORT, filter_id: 6 })),
-      http.get('/api/v3/filters/6', () => HttpResponse.json({
-        id: 6, name: 'Regex', query_json: JSON.stringify({ terms: [{ attr: 'Name', op: '=~', val: '^Event' }] }),
-      })),
+      ...REGEX_FILTER,
+      http.get('/api/v3/events', ({ request }) => {
+        const q = new URL(request.url).searchParams;
+        asked.push(q.toString());
+        const page = Number(q.get('page'));
+        return HttpResponse.json(paged([EVENTS[page - 1]], { total: 2, per_page: 1000, current_page: page, last_page: 2 }));
+      }),
     ]);
     await mount();
 
-    expect(await screen.findByText('This filter is evaluated in the browser, over the most recent 500 events.')).toBeInTheDocument();
+    const chart = await screen.findByTestId('events-per-hour-chart');
+    expect(chart.querySelectorAll('circle')).toHaveLength(2);
+    expect(asked).toEqual([1, 2].map((n) => `page=${n}&page_size=1000&sort=start_time&direction=desc`));
     expect(previews).toEqual([]);
+    expect(screen.queryByText(/evaluated in the browser/)).toBeNull();
+  });
+
+  it('stops reading events at the cap and says how many it checked', async () => {
+    signIn();
+    let asked = 0;
+    seed([
+      ...REGEX_FILTER,
+      http.get('/api/v3/events', ({ request }) => {
+        asked += 1;
+        const page = Number(new URL(request.url).searchParams.get('page'));
+        return HttpResponse.json(paged([{ ...EVENTS[0], id: 1000 + page }], {
+          total: 50_000, per_page: 1000, current_page: page, last_page: 50,
+        }));
+      }),
+    ]);
+    await mount();
+
+    expect(await screen.findByText('This filter is evaluated in the browser. It checked the newest 20 of 50,000 events.')).toBeInTheDocument();
+    expect(asked).toBe(20);
   });
 
   it('says so when the filter matches nothing', async () => {

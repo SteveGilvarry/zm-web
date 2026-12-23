@@ -27,6 +27,22 @@ export function zoneTypeLabel(type: string, t: TFunction): string {
   }
 }
 
+/**
+ * Legacy's tooltip for each type, on the Type select's options and on the
+ * closed select (`zone.php:89-91`, `lang/en_gb.php`).
+ */
+export function zoneTypeTooltip(type: string, t: TFunction): string {
+  switch (type) {
+    case 'Active':     return t('Triggers an alarm when motion is detected within this zone');
+    case 'Inclusive':  return t('Triggers an alarm only if an Active zone is also triggered');
+    case 'Exclusive':  return t('Triggers an alarm only if no Active zone is triggered');
+    case 'Preclusive': return t('Prevents alarms from being triggered in other zones when motion is detected here');
+    case 'Inactive':   return t('Ignores motion and does not trigger an alarm');
+    case 'Privacy':    return t('Masks the area with solid black pixels during capture and analysis');
+    default:           return '';
+  }
+}
+
 export function zoneTypeHint(type: string, t: TFunction): string {
   switch (type) {
     case 'Active':     return t('Triggers alarms on motion inside this region.');

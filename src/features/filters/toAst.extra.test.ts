@@ -46,11 +46,28 @@ describe('termsToAst — values the preview cannot take', () => {
       .toMatch(/EndDateTime < "": not a date/);
   });
 
-  it('IS / IS NOT only preview against NULL', () => {
+  it('IS / IS NOT is a NULL check for NULL and plain equality for anything else', () => {
     const ok = termsToAst(q([{ attr: 'EndDateTime', op: 'IS NOT', val: 'NULL' }]));
     expect(ok).toMatchObject({ ok: true, ast: { where: { rules: [{ field: 'end_time', op: 'is_not_null' }] } } });
-    expect(reasonsFor([{ attr: 'Archived', op: 'IS', val: '1' }])[0])
-      .toMatch(/Archived IS 1: only NULL is previewable/);
+    expect(termsToAst(q([{ attr: 'Archived', op: 'IS', val: '1' }])))
+      .toMatchObject({ ok: true, ast: { where: { rules: [{ field: 'archived', op: 'eq', value: 1 }] } } });
+    expect(termsToAst(q([{ attr: 'Videoed', op: 'IS NOT', val: '1' }])))
+      .toMatchObject({ ok: true, ast: { where: { rules: [{ field: 'videoed', op: 'ne', value: 1 }] } } });
+  });
+
+  it.each([
+    ['Emailed', 'emailed'], ['Executed', 'executed'], ['Messaged', 'messaged'],
+    ['Uploaded', 'uploaded'], ['Videoed', 'videoed'],
+  ])('%s goes to the preview as %s', (attr, field) => {
+    expect(termsToAst(q([{ attr, op: 'IS', val: '0' }])))
+      .toMatchObject({ ok: true, ast: { where: { rules: [{ field, op: 'eq', value: 0 }] } } });
+  });
+
+  it('"equal to" several picks is a set', () => {
+    expect(termsToAst(q([{ attr: 'Monitor', op: '=', val: '1,2' }])))
+      .toMatchObject({ ok: true, ast: { where: { rules: [{ field: 'monitor_id', op: 'in', value: [1, 2] }] } } });
+    expect(termsToAst(q([{ attr: 'StorageId', op: '!=', val: '1,2' }])))
+      .toMatchObject({ ok: true, ast: { where: { rules: [{ field: 'storage_id', op: 'not_in', value: [1, 2] }] } } });
   });
 
   it('regex operators are not supported by preview', () => {

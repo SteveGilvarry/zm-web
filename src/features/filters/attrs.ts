@@ -12,7 +12,8 @@ import { addCalendar, toUtcRfc3339, wallClockToEpoch } from '@/lib/timezone';
  *
  *  string       free text, SQL-ish string compare
  *  number       numeric
- *  bool         0 / 1 (legacy three-state select: All / No / Yes)
+ *  bool         0 / 1, compared with `=` (`Archived`)
+ *  flag         0 / 1 action flag shown as False / True, only with IS / IS NOT
  *  datetime     `YYYY-MM-DD HH:MM:SS` or a relative expression (`-1 day`)
  *  date         `YYYY-MM-DD`
  *  time         `HH:MM:SS`
@@ -28,7 +29,7 @@ import { addCalendar, toUtcRfc3339, wallClockToEpoch } from '@/lib/timezone';
  *  exists       on-disk check: `false` / `true`, only with IS / IS NOT
  */
 export type FilterAttrKind =
-  | 'string' | 'number' | 'bool' | 'datetime' | 'date' | 'time' | 'weekday'
+  | 'string' | 'number' | 'bool' | 'flag' | 'datetime' | 'date' | 'time' | 'weekday'
   | 'monitor' | 'monitorName' | 'storage'
   | 'group' | 'tags' | 'zone' | 'state' | 'server' | 'exists';
 
@@ -52,12 +53,16 @@ const META: Record<FilterAttr, Omit<FilterAttrMeta, 'attr'>> = {
   DiskBlocks:         { kind: 'number' },
   DiskPercent:        { kind: 'number' },
   DiskSpace:          { kind: 'number',      astField: 'disk_space' },
+  Emailed:            { kind: 'flag',        astField: 'emailed' },
+  Executed:           { kind: 'flag',        astField: 'executed' },
+  Messaged:           { kind: 'flag',        astField: 'messaged' },
+  Uploaded:           { kind: 'flag',        astField: 'uploaded' },
+  Videoed:            { kind: 'flag',        astField: 'videoed' },
   CurrentDateTime:    { kind: 'datetime' },
   CurrentDate:        { kind: 'date' },
   CurrentTime:        { kind: 'time' },
   CurrentWeekday:     { kind: 'weekday' },
   DateTime:           { kind: 'datetime',    astField: 'start_time' },
-  Emailed:            { kind: 'bool',        astField: 'emailed' },
   EndDateTime:        { kind: 'datetime',    astField: 'end_time' },
   EndDate:            { kind: 'date' },
   EndTime:            { kind: 'time' },
@@ -127,6 +132,7 @@ export const OPS_BY_KIND: Record<FilterAttrKind, FilterOp[]> = {
   string:      ['=', '!=', '=~', '!~', '=[]', '![]', 'LIKE', 'NOT LIKE', 'IS', 'IS NOT'],
   number:      ['=', '!=', '>=', '>', '<', '<=', '=[]', '![]', 'IS', 'IS NOT'],
   bool:        ['=', '!=', 'IS', 'IS NOT'],
+  flag:        ['IS', 'IS NOT'],
   datetime:    ['=', '!=', '>=', '>', '<', '<=', 'IS', 'IS NOT'],
   date:        ['=', '!=', '>=', '>', '<', '<=', 'IS', 'IS NOT'],
   time:        ['=', '!=', '>=', '>', '<', '<='],

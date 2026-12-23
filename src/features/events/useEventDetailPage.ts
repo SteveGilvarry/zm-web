@@ -15,6 +15,7 @@ import {
   type EventUpdatePayload,
   type EventVideoInfo,
 } from '@/api/events';
+import { ApiClientError } from '@/api/client';
 import { listEventData, type EventDataRow } from '@/api/eventData';
 import { getMonitor } from '@/api/monitors';
 import { getStorageList } from '@/api/storage';
@@ -29,6 +30,7 @@ import { isOrientationRotated, getOrientationStyle, getOrientationFillStyle } fr
 import type { Monitor, ZmEvent } from '@/types';
 import { toLocalDatetime } from '@/features/reports/datetime';
 import { useEventHotkeys } from './useEventHotkeys';
+import type { ZoomMemory } from './usePinchZoom';
 import type { TagChipsApi } from './TagChips';
 import { notesFromSearch, monitorIdsFromSearch, tagsFromSearch, toApiTimestamp, toZmDateTime, type EventNavSearch } from './eventsSearch';
 import { tagPicksToApi } from './tagFilter';
@@ -119,6 +121,8 @@ export interface EventDetailPageState {
   isAuthenticated: boolean;
   eventLoading: boolean;
   eventError: Error | null;
+  /** zm-api answered 404: there is no such event. */
+  eventMissing: boolean;
   event: ZmEvent | undefined;
   monitor: Monitor | undefined;
   videoInfo: EventVideoInfo | undefined;
@@ -148,6 +152,8 @@ export interface EventDetailPageState {
   /** Player scale for this event's monitor (legacy `zmEventScale<mid>`). */
   scale: PlaybackScale;
   setScale: (scale: PlaybackScale) => void;
+  /** Hand to `usePinchZoom`: the zoom level remembered for this event's monitor. */
+  zoomMemory: ZoomMemory | undefined;
   showZones: boolean;
   setShowZones: (v: boolean) => void;
   showStats: boolean;
@@ -207,6 +213,10 @@ export interface EventDetailPageState {
   handlePlayPause: () => void;
   handleToggleMute: () => void;
   handleToggleFullscreen: () => void;
+  /** Pop the video out of the page, or put it back. Null where the browser has no such mode. */
+  togglePictureInPicture: (() => void) | null;
+  /** A still opened over the page: playback pauses, and resumes when it closes. */
+  onStillsOpenChange: (open: boolean) => void;
   handleSeek: (e: ChangeEvent<HTMLInputElement>) => void;
   seekTo: (t: number) => void;
 
@@ -240,6 +250,8 @@ export interface EventDetailPageState {
 
   /** `/montagereview` search params framing this event (legacy "Montage Review" button). */
   reviewSearch: { monitor_id: number; min_time: string; max_time: string } | null;
+  /** Legacy's own Montage Review link: every monitor, history, at the event's start. */
+  reviewAtStartSearch: { live: string; current: string } | null;
 
   /** Derived presentation values; all undefined/empty until `event` loads. */
   startTime: Date | null;
@@ -278,6 +290,7 @@ export function useEventDetailPage(id: number): EventDetailPageState {
   const {
     replayMode, setReplayMode,
     scaleByMonitor, setScale: setMonitorScale,
+    zoomByMonitor, setZoom: setMonitorZoom,
     zonesByMonitor, setShowZones: setMonitorZones,
     showStats, setShowStats,
     rate, setRate,
@@ -294,6 +307,7 @@ export function useEventDetailPage(id: number): EventDetailPageState {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [stillsOpen, setStillsOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
 
@@ -787,6 +801,29 @@ export function useEventDetailPage(id: number): EventDetailPageState {
     }
   };
 
+  const togglePictureInPicture = typeof document !== 'undefined' && document.pictureInPictureEnabled
+    ? () => {
+      // Refused without a user gesture or before the first frame; the video
+      // then stays where it is.
+      if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
+      else void videoRef.current?.requestPictureInPicture().catch(() => {});
+    }
+    : null;
+
+  // Legacy `bindLightboxEvents`: a still open over the page pauses playback,
+  // and closing it picks playback up again only if it was running.
+  const resumeAfterStills = useRef(false);
+  const onStillsOpenChange = (open: boolean) => {
+    setStillsOpen(open);
+    if (open) {
+      resumeAfterStills.current = isPlaying;
+      if (isPlaying) videoRef.current?.pause();
+    } else if (resumeAfterStills.current) {
+      resumeAfterStills.current = false;
+      void videoRef.current?.play();
+    }
+  };
+
   const handleSeek = (e: ChangeEvent<HTMLInputElement>) => {
     const time = parseFloat(e.target.value);
     if (videoRef.current) {
@@ -856,7 +893,7 @@ export function useEventDetailPage(id: number): EventDetailPageState {
       ArrowDown: () => tagApiRef.current?.focus(),
       'Ctrl+ArrowDown': () => tagApiRef.current?.addFirst(),
     },
-    !!event && !editOpen && !deleteOpen,
+    !!event && !editOpen && !deleteOpen && !stillsOpen,
   );
 
   // ----- Derived presentation ---------------------------------------------
@@ -874,6 +911,9 @@ export function useEventDetailPage(id: number): EventDetailPageState {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event?.id, event?.monitor_id, event?.start_date_time, event?.end_date_time, event?.length]);
+  const reviewAtStartSearch = startTime
+    ? { live: '0', current: toZmDateTime(toLocalDatetime(startTime)) }
+    : null;
   // The hook owns the <video> source; this URL is only used for download (the
   // Range-supported progressive MP4 endpoint).
   const downloadUrl = event ? getEventStreamUrl(event.id, accessToken || undefined) : '';
@@ -967,6 +1007,7 @@ export function useEventDetailPage(id: number): EventDetailPageState {
     isAuthenticated,
     eventLoading,
     eventError: (eventError as Error | null) ?? null,
+    eventMissing: eventError instanceof ApiClientError && eventError.isNotFound,
     event,
     monitor,
     videoInfo,
@@ -1000,6 +1041,11 @@ export function useEventDetailPage(id: number): EventDetailPageState {
     setReplayMode,
     scale,
     setScale,
+    zoomMemory: event && {
+      key: event.id,
+      scale: zoomByMonitor[event.monitor_id] ?? 1,
+      onChange: (zoom) => setMonitorZoom(event.monitor_id, zoom),
+    },
     // Remembered per monitor, as legacy's `zmEventShowZones<mid>` cookie is.
     showZones: event ? (zonesByMonitor[event.monitor_id] ?? false) : false,
     setShowZones: (v: boolean) => { if (event) setMonitorZones(event.monitor_id, v); },
@@ -1042,6 +1088,8 @@ export function useEventDetailPage(id: number): EventDetailPageState {
     handlePlayPause,
     handleToggleMute,
     handleToggleFullscreen,
+    togglePictureInPicture,
+    onStillsOpenChange,
     handleSeek,
     seekTo,
 
@@ -1066,6 +1114,7 @@ export function useEventDetailPage(id: number): EventDetailPageState {
     deleteError: errorMessage(deleteMutation.error),
 
     reviewSearch,
+    reviewAtStartSearch,
     startTime,
     endTime,
     downloadUrl,

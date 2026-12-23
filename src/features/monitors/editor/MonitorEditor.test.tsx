@@ -512,6 +512,17 @@ describe('MonitorEditor — General relationships', () => {
     await waitFor(() => expect(captured()).toEqual({ storage_id: 2 }));
   });
 
+  it('clears Server with 0, since zm-api skips a null', async () => {
+    const user = userEvent.setup();
+    server.use(http.get('/api/v3/servers', () => HttpResponse.json(page([{ id: 4, name: 'node-b' }]))));
+    const captured = patchSpy();
+    renderWithProviders(<MonitorEditor monitor={{ ...monitor, server_id: 4 }} onClose={() => {}} />);
+    const nodeB = await screen.findByRole('option', { name: 'node-b' });
+    fireEvent.change(nodeB.closest('select')!, { target: { value: '0' } });
+    await user.click(screen.getByRole('button', { name: /^save 1$/i }));
+    await waitFor(() => expect(captured()).toEqual({ server_id: 0 }));
+  });
+
   it('Linked monitors writes a comma-separated id list and never lists the monitor itself', async () => {
     const user = userEvent.setup();
     const captured = patchSpy();
@@ -846,5 +857,58 @@ describe('MonitorEditor — ONVIF event tags and the Go2RTC back channel', () =>
     await user.click(within(row).getByRole('switch'));
     await user.click(screen.getByRole('button', { name: /^save 2$/i }));
     await waitFor(() => expect(captured()).toEqual({ go2rtc_enabled: 1, go2rtc_disable_back_channel: 1 }));
+  });
+});
+
+describe('MonitorEditor — frame-rate caution, V4L2 lists and Return location', () => {
+  it('Max FPS and Alarm max FPS warn once set, except on a Local or File source (monitor.js)', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(
+      <MonitorEditor monitor={{ ...monitor, type: 'Ffmpeg', max_fps: null, alarm_max_fps: null } as Monitor} onClose={() => {}} />,
+    );
+    await user.click(screen.getByRole('button', { name: /^source$/i }));
+    expect(screen.queryByText(/^CAUTION/)).not.toBeInTheDocument();
+    for (const label of ['Max FPS', 'Alarm max FPS']) {
+      const row = screen.getByText(label).closest<HTMLElement>('div.col-span-2')!;
+      await user.type(within(row).getByRole('spinbutton'), '5');
+      expect(within(row).getByText(/^CAUTION/)).toBeInTheDocument();
+    }
+    unmount();
+    renderWithProviders(<MonitorEditor monitor={{ ...monitor, type: 'File', path: '/srv/a.mp4', max_fps: 5 } as unknown as Monitor} onClose={() => {}} />);
+    await user.click(screen.getByRole('button', { name: /^source$/i }));
+    expect(screen.queryByText(/^CAUTION/)).not.toBeInTheDocument();
+  });
+
+  it('a Local source picks its channel, format and palette from lists', async () => {
+    const user = userEvent.setup();
+    const captured = patchSpy();
+    renderWithProviders(
+      <MonitorEditor monitor={{ ...monitor, type: 'Local', device: '/dev/video0', channel: 0, format: 0, palette: 0 } as unknown as Monitor} onClose={() => {}} />,
+    );
+    await user.click(screen.getByRole('button', { name: /^source$/i }));
+    const pick = async (label: string, option: string) => {
+      const row = screen.getByText(label).closest<HTMLElement>('div.col-span-2')!;
+      await user.selectOptions(within(row).getByRole('combobox'), option);
+    };
+    await pick('Device channel', '3');
+    await pick('Device format', 'PAL');
+    await pick('Capture palette', '*YUYV');
+    await user.click(screen.getByRole('button', { name: /^save 3$/i }));
+    await waitFor(() => expect(captured()).toEqual({ channel: 3, format: 255, palette: 0x56595559 }));
+  });
+
+  it('Return location offers Home and the control’s presets, with saved labels', async () => {
+    const user = userEvent.setup();
+    server.use(http.get('/api/v3/controls', () => HttpResponse.json(page([
+      { id: 5, name: 'Pelco-D', type: 'Local', protocol: 'PelcoD', num_presets: 4, has_home_preset: 1 },
+    ]))));
+    renderWithProviders(
+      <MonitorEditor monitor={{ ...monitor, controllable: 1, control_id: 5, return_location: -1 } as unknown as Monitor} onClose={() => {}} />,
+    );
+    await user.click(screen.getByRole('button', { name: /^control$/i }));
+    const row = screen.getByText('Return location').closest<HTMLElement>('div.col-span-2')!;
+    await waitFor(() => expect(within(row).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'None (no return)', 'Home preset', 'Preset 1', 'Preset 2', 'Preset 3: Gate', 'Preset 4',
+    ]));
   });
 });

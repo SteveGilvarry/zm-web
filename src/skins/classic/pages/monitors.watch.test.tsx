@@ -16,6 +16,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/components/common/toastStore';
 import { useUiStore } from '@/stores/ui';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
+import { useMonitorFilterRowStore } from '@/stores/monitorFilterRow';
 import type { UserClaims } from '@/types';
 import { makePtzCapabilities } from '@/test/fixtures/ptz';
 
@@ -250,6 +251,7 @@ afterEach(() => {
   useToastStore.getState().clear();
   useUiStore.setState({ classicCycleSidebarOpen: false, classicMonitorFilterBarOpen: true });
   useWatchPrefsStore.setState(useWatchPrefsStore.getInitialState());
+  useMonitorFilterRowStore.getState().reset();
   routeSearch.value = {};
   vi.restoreAllMocks();
 });
@@ -706,6 +708,18 @@ describe('ClassicMonitorWatchPage', () => {
     await user.click(screen.getByRole('button', { name: 'Hide filters' }));
     expect(screen.queryByRole('group', { name: 'Monitor filter bar' })).toBeNull();
     expect(useUiStore.getState().classicMonitorFilterBarOpen).toBe(false);
+  });
+
+  it('says how many filters are on while the bar is folded', async () => {
+    const user = userEvent.setup();
+    useMonitorFilterRowStore.getState().setField('name', '.');
+    useUiStore.setState({ classicMonitorFilterBarOpen: false });
+    stubOk();
+    await mount();
+    await ready();
+    await user.click(screen.getByRole('button', { name: '1 filter on' }));
+    expect(screen.getByRole('group', { name: 'Monitor filter bar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /filters? on$/ })).toBeNull();
   });
 
   it('shows the not-found state when the monitor does not exist', async () => {

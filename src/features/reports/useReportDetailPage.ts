@@ -4,12 +4,12 @@ import { useNavigate } from '@tanstack/react-router';
 import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/components/common/toastStore';
 import { getReport, updateReport, deleteReport, type Report } from '@/api/reports';
-import { listFilters, getFilter, parseFilterQuery, previewFilter, type FilterAstQuery } from '@/api/filters';
+import { listFilters, getFilter, parseFilterQuery, previewFilter } from '@/api/filters';
 import { getEvents } from '@/api/events';
 import { evaluateFilter } from '@/features/filters/evaluate';
 import { termsToAst } from '@/features/filters/toAst';
 import { useServerTimeZone } from '@/features/config/useDateTimeFormat';
-import type { ZmEvent } from '@/types';
+import type { PaginatedResponse, ZmEvent } from '@/types';
 import { bucketEventsByHour, type DailyBucket } from './bucketEventsByHour';
 import { toLocalDatetime, toApiDateTime} from './datetime';
 
@@ -161,38 +161,49 @@ export interface ReportChartState {
   buckets: DailyBucket[];
   /**
    * `server`: the filter ran on the backend over every matching event.
-   * `client`: its terms need the browser evaluator, which only sees the
-   * newest {@link REPORT_CHART_CLIENT_WINDOW} events.
+   * `client`: its terms need the browser evaluator, so every event is read
+   * and tested here.
    */
   mode: 'server' | 'client';
-  /** Events charted, and how many matched; they differ only past the page cap. */
-  charted: number;
-  matched: number;
+  /**
+   * Events read, and how many there were to read. Server mode reads matches,
+   * client mode reads all events. They differ only past the page cap.
+   */
+  read: number;
+  available: number;
 }
 
 export const REPORT_CHART_PAGE_SIZE = 1000;
-/** 20 pages of 1000: past that the chart says it is partial. */
+/**
+ * 20 pages of 1000, asked for one after another: past that the chart says it
+ * is partial. zm-api's limiter allows a burst of 120 requests and about one a
+ * second after it, so a chart must not use up the page's whole allowance.
+ */
 export const REPORT_CHART_MAX_PAGES = 20;
-export const REPORT_CHART_CLIENT_WINDOW = 500;
 
-/** Page through `/filters/preview` until every match is in, or the cap. */
-async function fetchAllMatches(ast: FilterAstQuery): Promise<{ items: ZmEvent[]; total: number }> {
-  const items: ZmEvent[] = [];
+/** Read pages until every event is in, or the cap. Stops when the query is cancelled. */
+async function readAllPages(
+  fetchPage: (params: { page: number; page_size: number }) => Promise<PaginatedResponse<ZmEvent>>,
+  signal: AbortSignal,
+): Promise<{ items: ZmEvent[]; total: number }> {
+  // By id: an event that starts while the pages load moves rows onto the next page again.
+  const byId = new Map<number, ZmEvent>();
   let total = 0;
   for (let page = 1; page <= REPORT_CHART_MAX_PAGES; page++) {
-    const res = await previewFilter(ast, { page, page_size: REPORT_CHART_PAGE_SIZE });
-    items.push(...res.items);
+    signal.throwIfAborted();
+    const res = await fetchPage({ page, page_size: REPORT_CHART_PAGE_SIZE });
+    for (const e of res.items) byId.set(e.id, e);
     total = res.total;
     if (page >= res.last_page || res.items.length === 0) break;
   }
-  return { items, total };
+  return { items: [...byId.values()], total };
 }
 
 /**
  * The legacy chart (`report.js`): every event the report's filter matches,
  * summed per hour of each day. The filter runs on the backend whenever its
- * terms map to the preview AST; otherwise the browser evaluates it against
- * the newest events. Idle (no fetches) when `filterId` is null.
+ * terms map to the preview AST; otherwise the browser reads the events, newest
+ * first, and evaluates it. Idle (no fetches) when `filterId` is null.
  */
 export function useReportChart(filterId: number | null): ReportChartState {
   const filterQ = useQuery({
@@ -216,15 +227,17 @@ export function useReportChart(filterId: number | null): ReportChartState {
 
   const serverQ = useQuery({
     queryKey: ['reports', 'chart', astKey],
-    queryFn: () => fetchAllMatches(ast!),
+    queryFn: ({ signal }) => readAllPages((params) => previewFilter(ast!, params), signal),
     enabled: filterId != null && ast != null,
   });
 
-  // Terms the AST cannot carry: evaluate them here over the newest events.
+  // Terms the AST cannot carry: evaluate them here over every event.
   const clientNeeded = filterId != null && parsed != null && ast == null;
   const eventsQ = useQuery({
-    queryKey: ['events', 'reportChart', REPORT_CHART_CLIENT_WINDOW],
-    queryFn: () => getEvents({ page: 1, page_size: REPORT_CHART_CLIENT_WINDOW }),
+    queryKey: ['events', 'reportChart'],
+    queryFn: ({ signal }) => readAllPages(
+      (params) => getEvents({ ...params, sort: 'start_time', direction: 'desc' }), signal,
+    ),
     enabled: clientNeeded,
   });
 
@@ -236,14 +249,15 @@ export function useReportChart(filterId: number | null): ReportChartState {
     return parsed.ok ? evaluateFilter(parsed.query, eventsQ.data.items, { timeZone }) : [];
   }, [ast, serverQ.data, parsed, eventsQ.data, timeZone]);
 
-  const buckets = useMemo(() => bucketEventsByHour(matchedEvents), [matchedEvents]);
+  const buckets = useMemo(() => bucketEventsByHour(matchedEvents, timeZone), [matchedEvents, timeZone]);
 
+  const source = ast ? serverQ.data : eventsQ.data;
   return {
     isLoading: filterQ.isLoading || (ast ? serverQ.isLoading : clientNeeded && eventsQ.isLoading),
-    filterError: filterQ.isError || serverQ.isError,
+    filterError: filterQ.isError || serverQ.isError || eventsQ.isError,
     buckets,
     mode: ast ? 'server' : 'client',
-    charted: matchedEvents.length,
-    matched: ast ? serverQ.data?.total ?? 0 : matchedEvents.length,
+    read: source?.items.length ?? 0,
+    available: source?.total ?? 0,
   };
 }

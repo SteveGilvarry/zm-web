@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { SkinPage } from '@/skins/SkinPage';
+import { parseGroupSearch } from '@/features/monitors/groupSearch';
 
 /**
  * Legacy `?view=montage` request params:
@@ -10,7 +11,7 @@ import { SkinPage } from '@/skins/SkinPage';
  * - `header` `0` / `hidden` hides the control band (kiosk).
  */
 interface MontageSearchParams {
-  group?: number;
+  group?: number | string;
   layout?: number;
   show_zones?: 0 | 1;
   status_position?: string;
@@ -20,7 +21,7 @@ interface MontageSearchParams {
 export const Route = createFileRoute('/montage/')({
   component: () => <SkinPage page="montage" />,
   validateSearch: (search: Record<string, unknown>): MontageSearchParams => ({
-    group: toInt(search.group),
+    group: parseGroupSearch(search.group),
     layout: toInt(search.layout),
     show_zones: search.show_zones === 1 || search.show_zones === '1' ? 1
       : search.show_zones === 0 || search.show_zones === '0' ? 0 : undefined,

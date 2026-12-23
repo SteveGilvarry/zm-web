@@ -1,7 +1,9 @@
 import { useRef, type MouseEvent } from 'react';
+import { clsx } from 'clsx';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Maximize2, Minus, Pencil, Plus } from 'lucide-react';
+import { useInViewport } from '@/hooks/useInViewport';
 import { usePinchZoom } from '@/features/events/usePinchZoom';
 import type { Zone } from '@/api/zones';
 import type { Monitor } from '@/types';
@@ -18,19 +20,28 @@ interface ZonesPictureProps {
   onZoneClick: (id: number) => void;
   /** Edit monitor needs Monitors edit; legacy hides nothing, the editor refuses. */
   canEditMonitor?: boolean;
+  /**
+   * One of many on the page: stills only, whatever the Default Player, and
+   * only while on screen. Every picture spends the API's request allowance.
+   */
+  oneOfMany?: boolean;
+  /** The rate the video plays at, for the status line; null for stills. */
+  onViewingFps?: (fps: number | null) => void;
 }
 
 /**
  * Legacy's zones-page stream (`getStreamHTML` with `zones => true`): the
- * camera with every zone drawn over it in its type's colour, and the three
- * hover buttons in the middle — full screen, open the watch page, edit the
- * monitor. Pan-zoom works as legacy's `zmPanZoom`: Shift+Click zooms in,
- * drag pans, Ctrl+Click zooms out and Ctrl+Shift+Click zooms all the way
+ * camera with every zone drawn over it in its type's colour, the three hover
+ * buttons in the middle (full screen, open the watch page, edit the monitor)
+ * and zoom in and out in the corner. Pan-zoom works as legacy's `zmPanZoom`:
+ * Shift+Click zooms in, drag pans, Ctrl+Click zooms out and Ctrl+Shift+Click
+ * zooms all the way
  * out; pinch and double-click work too.
  */
-export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonitor = true }: ZonesPictureProps) {
+export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonitor = true, oneOfMany = false, onViewingFps }: ZonesPictureProps) {
   const { t } = useTranslation();
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const inView = useInViewport(boxRef, '200px');
   // Destructured up front: reading the result object in JSX counts as a
   // ref read during render (react-hooks/refs).
   const { ref: zoomRef, style: zoomStyle, zoomed, zoomIn, zoomOut, reset } = usePinchZoom<HTMLDivElement>();
@@ -45,6 +56,8 @@ export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonito
   };
   const overlayButton =
     'inline-flex items-center justify-center w-10 h-10 rounded bg-black/60 text-white hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-white';
+
+  const hoverOnly = 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100';
 
   return (
     <div
@@ -69,7 +82,9 @@ export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonito
         // this page); with no preference that is stills.
         <ZoneLiveView
           monitorId={monitor.id}
-          player={resolveZonePlayer('', monitor.default_player)}
+          player={oneOfMany ? 'stills' : resolveZonePlayer('', monitor.default_player)}
+          active={!oneOfMany || inView}
+          onViewingFps={onViewingFps}
           frame={frame}
           orientation={monitor.orientation}
         />
@@ -114,17 +129,24 @@ export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonito
         </svg>
       )}
       </div>
-      {zoomed && (
-        <div className="absolute top-2 end-2 flex gap-1">
-          <button type="button" className={overlayButton} title={t('Zoom IN')} aria-label={t('Zoom IN')} onClick={zoomIn}>
-            <Plus size={20} aria-hidden />
-          </button>
-          <button type="button" className={overlayButton} title={t('Zoom OUT')} aria-label={t('Zoom OUT')} onClick={zoomOut}>
-            <Minus size={20} aria-hidden />
-          </button>
-        </div>
-      )}
-      <div className="absolute inset-0 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity pointer-events-none">
+      {/* Legacy shows both on hover (`Monitor.php` `.button_zoom`); they stay
+          up while zoomed, so there is always a way back out. */}
+      <div className={clsx('absolute top-2 end-2 flex gap-1 transition-opacity', !zoomed && hoverOnly)}>
+        <button type="button" className={overlayButton} title={t('Zoom IN')} aria-label={t('Zoom IN')} onClick={zoomIn}>
+          <Plus size={20} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className={`${overlayButton} disabled:opacity-50`}
+          title={t('Zoom OUT')}
+          aria-label={t('Zoom OUT')}
+          onClick={zoomOut}
+          disabled={!zoomed}
+        >
+          <Minus size={20} aria-hidden />
+        </button>
+      </div>
+      <div className={clsx('absolute inset-0 flex items-center justify-center gap-2 transition-opacity pointer-events-none', hoverOnly)}>
         <button
           type="button"
           className={`${overlayButton} pointer-events-auto`}

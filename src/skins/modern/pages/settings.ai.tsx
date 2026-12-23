@@ -196,6 +196,7 @@ export default function SettingsAiPage({ section }: { section: AiSection }) {
                           <th className={th}>{t('Class Index')}</th>
                           <th className={th}>{t('Dataset')}</th>
                           <th className={th}>{t('Description')}</th>
+                          <th className={th}>{t('Aliases')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -206,6 +207,7 @@ export default function SettingsAiPage({ section }: { section: AiSection }) {
                             <td className={num}>{c.class_index}</td>
                             <td className={td}>{a.datasetName(c.dataset_id)}</td>
                             <td className={clsx(td, 'text-fg-dim')}>{c.description}</td>
+                            <td className={clsx(td, 'text-fg-dim')}>{c.aliases}</td>
                           </tr>
                         ))}
                       </tbody>

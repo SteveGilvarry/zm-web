@@ -5,16 +5,16 @@ import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft, RefreshCw, Archive, ArchiveRestore, Pencil, ExternalLink, Download, Trash2,
   Film, Info, Layers, LayoutGrid, SkipBack, SkipForward, Rewind, FastForward, Play, Pause,
-  Maximize2, Volume2, VolumeX, ChevronsLeft, ChevronsRight, Tag, Tv, FileVideo,
+  Maximize2, ChevronsLeft, ChevronsRight, Tag, Tv, FileVideo,
 } from 'lucide-react';
 
+import { classifyApiError } from '@/api/client';
 import { AppShell } from '@/skins/AppShell';
 import { QueryState } from '@/components/common/QueryState';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { EventKeyFrames } from '@/features/events/EventKeyFrames';
 import { EventEditForm } from '@/features/events/EventEditForm';
-import { ExportEventsModal } from '@/features/events/ExportEventsModal';
 import { GenerateVideoModal } from '@/features/events/GenerateVideoModal';
 import { maxScoreFrameParams } from '@/features/events/maxScoreLink';
 import { useEventFileCheck } from '@/features/events/useEventFileCheck';
@@ -32,18 +32,20 @@ import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import { formatBytes } from '@/lib/format';
 import { useCanGoBack } from '@/features/nav/useCanGoBack';
 import { useDocumentTitle } from '@/skins/modern/layouts/useDocumentTitle';
+import { ClassicPlayerBar } from '../components/events/ClassicPlayerBar';
 import { ClassicButton, ClassicLinkButton } from '../components/events/primitives';
 import { classicSelect, classicLink } from '../components/events/styles';
 
 const barSelect = clsx(classicSelect, 'py-0.5 text-xs');
+/** A toolbar link drawn as the ClassicButton beside it. */
+const barLink = 'inline-flex items-center px-3 py-1.5 text-sm border rounded-sm font-medium bg-[#e9ecef] border-[#adb5bd] text-zinc-800 hover:bg-[#dde1e5]';
 /** Legacy's small `btn-normal` icon buttons beside the monitor name. */
 const statsBtn = 'inline-flex items-center p-1 border rounded-sm bg-[#e9ecef] border-[#adb5bd] text-zinc-800 hover:bg-[#dde1e5]';
 const dvrBtn = 'p-1.5 rounded-sm text-zinc-700 hover:bg-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed';
 
 /**
- * Event view — classic skin, after legacy 1.39.41 `?view=event`: dark
- * control bar (back/refresh, title, Replay / Scale / Codec), toolbar (Archive, Edit, Export, Download, Delete, Frames, Stats,
- * Zones, Montage Review), the tag input heading the stats column beside the
+ * Event view — classic skin, after legacy 1.39.59 `?view=event`: one dark
+ * header line (icon toolbar, title, Replay / Scale / Codec), the tag input heading the stats column beside the
  * player, the level graph under it, and one row holding the monitor name,
  * the DVR buttons and the replay status with its Rate select.
  */
@@ -54,19 +56,20 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
   const rateOptions = useRateOptions();
   const codecOptions = useCodecOptions();
   // Event stamps render through ZoneMinder's own patterns / server zone.
-  const { formatDateTime } = useDateTimeFormat();
+  const { formatDateTime, formatTime } = useDateTimeFormat();
   const s = useEventDetailPage(eventId);
   // Legacy greys Back with no referrer to go back to (event.js:1541).
   const canGoBack = useCanGoBack();
   // Click, pinch or trackpad-pinch to zoom into the picture, as legacy's
   // panzoom does; the overlay buttons drive the same state.
   const { ref: zoomRef, style: zoomStyle, scale: zoomScale, zoomIn, zoomOut } =
-    usePinchZoom<HTMLDivElement>(true, true);
+    usePinchZoom<HTMLDivElement>(true, true, { memory: s.zoomMemory });
   // Pull the refs out so the remaining `s.*` reads are plain values.
   const { event, monitor, videoRef, playerRef, tagApiRef } = s;
+  const noAccess = s.eventMissing || classifyApiError(s.eventError) === 'forbidden';
   // Legacy's `file_exists($Event->Path())` warning (event.php:207).
   const { missingPath } = useEventFileCheck(event);
-  const [mediaOpen, setMediaOpen] = useState<'export' | 'video' | null>(null);
+  const [mediaOpen, setMediaOpen] = useState<'video' | null>(null);
   useDocumentTitle(event ? t('Event {{id}}', { id: event.id }) : t('Event'));
 
   if (!s.isAuthenticated) return null;
@@ -76,7 +79,7 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
       <main className="flex-1 overflow-auto bg-white text-zinc-900">
         {/* Dark control bar */}
         <div className="flex flex-wrap items-center gap-3 px-3 py-1.5 bg-[#485563] text-white">
-          <div className="flex items-center gap-1">
+          <div role="toolbar" aria-label={t('Event')} className="flex flex-wrap items-center gap-1">
             {/* Legacy's Back is `history.back()`, not a link to the list —
                 it returns to wherever the operator came from. */}
             <ClassicButton onClick={() => window.history.back()} disabled={!canGoBack} title={t('Back')} aria-label={t('Back')}>
@@ -85,6 +88,64 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
             <ClassicButton tone="primary" onClick={() => window.location.reload()} title={t('Refresh')} aria-label={t('Refresh')}>
               <RefreshCw size={14} />
             </ClassicButton>
+            {/* Legacy's `#toolbar`: icons only, in its order (event.php:214-236). */}
+            {event && (
+              <>
+                <RequirePerm feature="events" level="Edit">
+                  {/* Two buttons, each live in one state (event.js:1532). */}
+                  <ClassicButton onClick={s.toggleArchived} disabled={s.archivePending || event.archived === 1} title={t('Archive')} aria-label={t('Archive')}>
+                    <Archive size={14} />
+                  </ClassicButton>
+                  <ClassicButton onClick={s.toggleArchived} disabled={s.archivePending || event.archived !== 1} title={t('Unarchive')} aria-label={t('Unarchive')}>
+                    <ArchiveRestore size={14} />
+                  </ClassicButton>
+                  <ClassicButton onClick={s.openEdit} title={t('Edit')} aria-label={t('Edit')}>
+                    <Pencil size={14} />
+                  </ClassicButton>
+                </RequirePerm>
+                <Link to="/events/export" search={{ eids: event.id }} title={t('Export')} aria-label={t('Export')} className={barLink}>
+                  <ExternalLink size={14} />
+                </Link>
+                {/* No stored video file, no download (legacy hides it). */}
+                {s.downloadFileName && (
+                  <ClassicLinkButton href={s.downloadUrl} download title={t('Download {{file}}', { file: s.downloadFileName })} aria-label={t('Download {{file}}', { file: s.downloadFileName })}>
+                    <Download size={14} />
+                  </ClassicLinkButton>
+                )}
+                {/* Legacy's videoBtn: the `?view=video` page, here a dialog. */}
+                <ClassicButton onClick={() => setMediaOpen('video')} title={t('Generate Video')} aria-label={t('Generate Video')}>
+                  <FileVideo size={14} />
+                </ClassicButton>
+                <ClassicButton onClick={() => s.setShowStats(!s.showStats)} aria-pressed={s.showStats} title={t('Stats')} aria-label={t('Stats')}>
+                  <Info size={14} />
+                </ClassicButton>
+                <Link to="/events/$eventId/frames" params={{ eventId: String(event.id) }} title={t('Frames')} aria-label={t('Frames')} className={barLink}>
+                  <Film size={14} />
+                </Link>
+                <RequirePerm feature="events" level="Edit">
+                  <ClassicButton
+                    tone="danger"
+                    onClick={(e) => s.requestDelete(e.shiftKey)}
+                    disabled={s.deletePending || !s.canDelete}
+                    title={s.deleteBlockedReason ?? t('Delete')}
+                    aria-label={t('Delete')}
+                  >
+                    <Trash2 size={14} />
+                  </ClassicButton>
+                </RequirePerm>
+                {s.reviewAtStartSearch && (
+                  <Link to="/montagereview" search={s.reviewAtStartSearch} title={t('Montage Review')} aria-label={t('Montage Review')} className={barLink}>
+                    <LayoutGrid size={14} />
+                  </Link>
+                )}
+                {/* Zones are a System-permission view in legacy. */}
+                <RequirePerm feature="system" level="View">
+                  <ClassicButton onClick={() => s.setShowZones(!s.showZones)} aria-pressed={s.showZones} title={s.showZones ? t('Hide Zones') : t('Show Zones')} aria-label={s.showZones ? t('Hide Zones') : t('Show Zones')}>
+                    <Layers size={14} />
+                  </ClassicButton>
+                </RequirePerm>
+              </>
+            )}
           </div>
           <h1 className="flex-1 text-center text-base font-semibold">
             {event ? t('Event {{id}}', { id: event.id }) : t('Event')}
@@ -120,7 +181,16 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
           </div>
         </div>
 
-        <QueryState isLoading={s.eventLoading} isError={!!s.eventError} error={s.eventError} empty={!s.eventLoading && !event} emptyMessage={t('Event was not found.')}>
+        {/* Legacy sends an event that is not there, or not yours, to its
+            error view (event.php:37, views/error.php). */}
+        {noAccess && (
+          <div role="alert" data-testid="event-error" className="px-3 py-4 space-y-2 text-sm">
+            <h2 className="text-base font-semibold">ZoneMinder {t('Error')}</h2>
+            <p>{t('You do not have permissions to access this resource.')}</p>
+            <p>{t('Please contact your administrator for details.')}</p>
+          </div>
+        )}
+        <QueryState isLoading={s.eventLoading} isError={!!s.eventError && !noAccess} error={s.eventError} empty={!s.eventLoading && !event && !noAccess} emptyMessage={t('Event was not found.')}>
           {event && (
             <div className="px-3 py-2 space-y-2">
               {missingPath && (
@@ -128,73 +198,6 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
                   {t('Event was not found at {{path}}. It is unlikely that playback will be possible.', { path: missingPath })}
                 </div>
               )}
-              {/* Toolbar */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <RequirePerm feature="events" level="Edit">
-                  {/* Two buttons, each live in one state (event.js:1532). */}
-                  <ClassicButton onClick={s.toggleArchived} disabled={s.archivePending || event.archived === 1} title={t('Archive')}>
-                    <Archive size={14} />
-                    {t('Archive')}
-                  </ClassicButton>
-                  <ClassicButton onClick={s.toggleArchived} disabled={s.archivePending || event.archived !== 1} title={t('Unarchive')}>
-                    <ArchiveRestore size={14} />
-                    {t('Unarchive')}
-                  </ClassicButton>
-                  <ClassicButton onClick={s.openEdit} title={t('Edit')}>
-                    <Pencil size={14} />
-                    {t('Edit')}
-                  </ClassicButton>
-                </RequirePerm>
-                <ClassicButton onClick={() => setMediaOpen('export')} title={t('Export')}>
-                  <ExternalLink size={14} />
-                  {t('Export')}
-                </ClassicButton>
-                {/* No stored video file, no download (legacy hides it). */}
-                {s.downloadFileName && (
-                  <ClassicLinkButton href={s.downloadUrl} download title={t('Download {{file}}', { file: s.downloadFileName })}>
-                    <Download size={14} />
-                    {t('Download')}
-                  </ClassicLinkButton>
-                )}
-                {/* Legacy's videoBtn: the `?view=video` page, here a dialog. */}
-                <ClassicButton onClick={() => setMediaOpen('video')} title={t('Generate Video')}>
-                  <FileVideo size={14} />
-                  {t('Generate Video')}
-                </ClassicButton>
-                <RequirePerm feature="events" level="Edit">
-                  <ClassicButton
-                    tone="danger"
-                    onClick={(e) => s.requestDelete(e.shiftKey)}
-                    disabled={s.deletePending || !s.canDelete}
-                    title={s.deleteBlockedReason ?? t('Delete')}
-                  >
-                    <Trash2 size={14} />
-                    {t('Delete')}
-                  </ClassicButton>
-                </RequirePerm>
-                <Link to="/events/$eventId/frames" params={{ eventId: String(event.id) }} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border rounded-sm font-medium bg-[#e9ecef] border-[#adb5bd] text-zinc-800 hover:bg-[#dde1e5]">
-                  <Film size={14} />
-                  {t('Frames')}
-                </Link>
-                <ClassicButton onClick={() => s.setShowStats(!s.showStats)} aria-pressed={s.showStats} title={t('Stats')}>
-                  <Info size={14} />
-                  {t('Stats')}
-                </ClassicButton>
-                {/* Zones are a System-permission view in legacy. */}
-                <RequirePerm feature="system" level="View">
-                  <ClassicButton onClick={() => s.setShowZones(!s.showZones)} aria-pressed={s.showZones} title={s.showZones ? t('Hide Zones') : t('Show Zones')}>
-                    <Layers size={14} />
-                    {t('Zones')}
-                  </ClassicButton>
-                </RequirePerm>
-                {s.reviewSearch && (
-                  <Link to="/montagereview" search={s.reviewSearch} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border rounded-sm font-medium bg-[#e9ecef] border-[#adb5bd] text-zinc-800 hover:bg-[#dde1e5]">
-                    <LayoutGrid size={14} />
-                    {t('Montage Review')}
-                  </Link>
-                )}
-              </div>
-
               {/* Legacy's `#eventStats` column keeps the tag input at its top
                   and stays when the stats are hidden, spanning the width
                   above the video (`showEventStats`, 710c6f07e). */}
@@ -295,7 +298,7 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
                         </tr>
                       </tbody>
                     </table>
-                    <EventKeyFrames eventId={event.id} />
+                    <EventKeyFrames eventId={event.id} alarmFrames={event.alarm_frames ?? 0} onOpenChange={s.onStillsOpenChange} />
                   </div>
                 )}
                 </div>
@@ -338,6 +341,7 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
                         onFullscreen={s.handleToggleFullscreen}
                       />
                     )}
+                    {s.playbackMode !== 'unsupported' && <ClassicPlayerBar page={s} />}
                     {/* Legacy's `.vjsMessage`: the replay run has nowhere
                         left to go, or is waiting out the real gap. */}
                     {(s.noMoreEvents || s.gapCountdown) && (
@@ -383,8 +387,6 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
                     </button>
                     <button type="button" onClick={s.stepForward} disabled={!s.canStep} className={dvrBtn} title={t('Step Forward')} aria-label={t('Step Forward')}><ChevronsRight size={18} /></button>
                     <button type="button" onClick={s.scanForward} disabled={!s.canScan} className={dvrBtn} title={t('Fast Forward')} aria-label={t('Fast Forward')}><FastForward size={18} /></button>
-                    <button type="button" onClick={s.handleToggleMute} className={dvrBtn} aria-label={s.isMuted ? t('Unmute') : t('Mute')}>{s.isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
-                    <input type="range" min={0} max={1} step={0.05} value={s.isMuted ? 0 : s.volume} onChange={(e) => s.setVolume(Number(e.target.value))} aria-label={t('Volume')} className="w-16 accent-[#337ab7]" />
                     <button type="button" onClick={s.handleToggleFullscreen} className={dvrBtn} title={t('Fullscreen')} aria-label={t('Fullscreen')}><Maximize2 size={18} /></button>
                     <button type="button" onClick={s.navNext} className={dvrBtn} title={t('Next')} aria-label={t('Next event')}><SkipForward size={18} /></button>
                   </div>
@@ -401,7 +403,7 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
                       </select>
                     </label>
                     <span>{t('Progress')}: <b>{Math.floor(s.currentTime)}</b>s</span>
-                    <span>{t('Time')}: <b>{s.startTime ? new Date(s.startTime.getTime() + s.currentTime * 1000).toLocaleTimeString() : '—'}</b></span>
+                    <span>{t('Time')}: <b>{s.startTime ? formatTime(new Date(s.startTime.getTime() + s.currentTime * 1000)) : '—'}</b></span>
                     <span>{t('Zoom')}: <b>{zoomScale.toFixed(1)}</b>x</span>
                   </div>
                   </div>
@@ -428,14 +430,6 @@ export default function ClassicEventDetailPage({ eventId }: { eventId: number })
                 </table>
               )}
 
-              <ExportEventsModal
-                isOpen={mediaOpen === 'export'}
-                onClose={() => setMediaOpen(null)}
-                ids={[event.id]}
-                events={[event]}
-                monitorName={() => monitor?.name ?? String(event.monitor_id)}
-                variant="classic"
-              />
               <GenerateVideoModal
                 isOpen={mediaOpen === 'video'}
                 onClose={() => setMediaOpen(null)}

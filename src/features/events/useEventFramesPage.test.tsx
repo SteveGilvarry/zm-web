@@ -118,6 +118,20 @@ describe('useEventFramesPage', () => {
     await waitFor(() => expect(result.current.event?.name).toBe('Event 42'));
   });
 
+  it('lists every frame with pagination switched off, and pages again when it is back on', async () => {
+    stub([frame(1)], undefined, 60);
+    const { result } = renderHook(() => useEventFramesPage(42), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.frames).toHaveLength(25));
+
+    act(() => result.current.togglePagination());
+    await waitFor(() => expect(result.current.frames).toHaveLength(60));
+    expect(result.current.paginated).toBe(false);
+    expect(result.current.totalPages).toBe(1);
+
+    act(() => result.current.togglePagination());
+    await waitFor(() => expect(result.current.frames).toHaveLength(25));
+  });
+
   it('reads page and page_size from the URL', async () => {
     mockSearch = { page: 3, page_size: 50 };
     stub(undefined, undefined, 200);

@@ -1,11 +1,15 @@
-import type { RolePermission } from '@/api/roles';
+/** Which table a row belongs to: the owner's group rows or its monitor rows. */
+export type PermissionKind = 'group' | 'monitor';
 
-/** Which table a row belongs to: `Role_Groups_Permissions` or `Role_Monitors_Permissions`. */
-export type RolePermissionKind = 'group' | 'monitor';
+/** The part of a stored row these rules need, whoever owns it (a role or a user). */
+export interface StoredPermission {
+  target_id: number;
+  permission: string;
+}
 
 /** One request the save sends: PUT a level, or DELETE the row to go back to Inherit. */
-export interface RolePermissionWrite {
-  kind: RolePermissionKind;
+export interface PermissionWrite {
+  kind: PermissionKind;
   targetId: number;
   op: 'put' | 'delete';
   /** The level the row ends at; `Inherit` for a delete. */
@@ -13,11 +17,11 @@ export interface RolePermissionWrite {
 }
 
 /** target id → stored row. A target with no row is `Inherit`. */
-export function rowsByTarget(rows: readonly RolePermission[] | undefined): Map<number, RolePermission> {
+export function rowsByTarget<R extends StoredPermission>(rows: readonly R[] | undefined): Map<number, R> {
   return new Map((rows ?? []).map((r) => [r.target_id, r]));
 }
 
-export function storedLevel(stored: Map<number, RolePermission>, targetId: number): string {
+export function storedLevel(stored: ReadonlyMap<number, StoredPermission>, targetId: number): string {
   return stored.get(targetId)?.permission || 'Inherit';
 }
 
@@ -29,11 +33,11 @@ export function storedLevel(stored: Map<number, RolePermission>, targetId: numbe
  * effect is the same and the table stays free of rows that say nothing.
  */
 export function permissionWrites(
-  kind: RolePermissionKind,
-  stored: Map<number, RolePermission>,
+  kind: PermissionKind,
+  stored: ReadonlyMap<number, StoredPermission>,
   draft: Readonly<Record<number, string>>,
-): RolePermissionWrite[] {
-  const out: RolePermissionWrite[] = [];
+): PermissionWrite[] {
+  const out: PermissionWrite[] = [];
   for (const [key, level] of Object.entries(draft)) {
     const targetId = Number(key);
     if (level === storedLevel(stored, targetId)) continue;
@@ -44,10 +48,10 @@ export function permissionWrites(
 }
 
 /** `rows` after the writes that went through: PUT replaces or adds, DELETE drops. */
-export function applyWrites(
-  rows: readonly RolePermission[] | undefined,
-  done: ReadonlyArray<{ write: RolePermissionWrite; saved?: RolePermission }>,
-): RolePermission[] {
+export function applyWrites<R extends StoredPermission>(
+  rows: readonly R[] | undefined,
+  done: ReadonlyArray<{ write: PermissionWrite; saved?: R }>,
+): R[] {
   const byTarget = rowsByTarget(rows);
   for (const { write, saved } of done) {
     if (write.op === 'delete') byTarget.delete(write.targetId);

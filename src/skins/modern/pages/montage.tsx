@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,7 +13,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
-import { StreamCell } from '@/components/common/StreamCell';
+import { StreamCell, type StreamStats } from '@/components/common/StreamCell';
 import { Button } from '@/components/common/Button';
 import { Modal } from '@/components/common/Modal';
 import { useMontageIdle } from '@/features/montage/useMontageIdle';
@@ -42,7 +42,7 @@ import {
 } from '@/features/monitors/useMonitorStatuses';
 import { MAX_LIVE_TILES_OPTIONS } from '@/stores/ui';
 import type { MontageStatusPosition } from '@/stores/montage';
-import type { Monitor } from '@/types';
+import type { Monitor, StreamProtocol } from '@/types';
 import { ToolbarDisclosure } from '../components/ToolbarDisclosure';
 import { useDocumentTitle } from '../layouts/useDocumentTitle';
 
@@ -80,7 +80,7 @@ const noop = () => {};
  * rather than spread over two permanent rows (docs/DESIGN.md).
  */
 export default function MontagePage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const page = useMontagePage();
   const presets = useMontagePresets();
   useDocumentTitle(t('Montage'));
@@ -138,9 +138,6 @@ export default function MontagePage() {
       case 'hover': return t('Show on hover');
     }
   };
-
-  const captionFor = (runtime: MonitorRuntime | undefined): string | undefined =>
-    runtime ? `${runtime.status} · ${formatFps(runtime.captureFps, i18n.language)}` : undefined;
 
   if (!page.isAuthenticated) return null;
 
@@ -354,64 +351,20 @@ export default function MontagePage() {
               if (idle.prompted || page.paused) {
                 return <div className="absolute inset-0 bg-bg-sunken" data-testid={`montage-stopped-${m.id}`} />;
               }
-              const runtime = runtimeById[m.id];
-              const zones = showZones ? (
-                <ZonesOverlay
-                  key={`zones-${m.id}`}
-                  monitorId={m.id}
-                  monitorWidth={displayDimensions(m).width}
-                  monitorHeight={displayDimensions(m).height}
-                />
-              ) : null;
-              const cell = isWebsiteMonitor(m) ? (
-                // A WebSite monitor is a page, not a camera.
-                <WebsiteTile key={`${m.id}-site`} monitor={m} />
-              ) : (
-                <StreamCell
-                  key={`${m.id}-${protocol}-${streamGeneration}`}
+              return (
+                <MonitorTile
+                  key={m.id}
+                  monitor={m}
+                  runtime={runtimeById[m.id]}
                   protocol={protocol}
-                  monitorId={m.id}
-                  monitorName={m.name}
-                  statusText={statusPosition === 'inside' ? captionFor(runtime) : undefined}
-                  showName={statusPosition === 'inside'}
-                  orientation={m.orientation}
-                  autoStart
-                  gated
-                  releaseNow={tilesPerMonitor.get(m.id) === 1}
-                  compact
-                  // rotationFit defaults to 'auto' — it measures the
-                  // cell's actual shape and picks fill when the cell
-                  // ends up portrait, fit otherwise.
-                />
-              );
-              // A WebSite monitor has no camera shape and, as in legacy, no Ratio.
-              const framed = isWebsiteMonitor(m) ? (
-                <TileFrame monitorId={m.id}>{cell}{zones}</TileFrame>
-              ) : (
-                <TileFrame
-                  monitorId={m.id}
-                  monitorName={m.name}
+                  streamGeneration={streamGeneration}
+                  statusPosition={statusPosition}
+                  showZones={showZones}
+                  soleTile={tilesPerMonitor.get(m.id) === 1}
                   aspectRatio={ratios.aspectFor(m)}
                   ratio={ratios.ratioFor(m.id)}
                   onRatioChange={(r) => ratios.setRatioFor(m.id, r)}
-                >
-                  {cell}{zones}
-                </TileFrame>
-              );
-              if (statusPosition === 'hover') {
-                return (
-                  <>
-                    {framed}
-                    <HoverCaption monitor={m} caption={captionFor(runtime)} />
-                  </>
-                );
-              }
-              if (statusPosition !== 'outside') return framed;
-              return (
-                <div className="absolute inset-0 flex flex-col">
-                  <div className="relative flex-1 min-h-0">{framed}</div>
-                  <OutsideCaption monitor={m} runtime={runtime} caption={captionFor(runtime)} />
-                </div>
+                />
               );
             }}
             onSplit={page.split}
@@ -437,6 +390,101 @@ export default function MontagePage() {
         </Modal>
       </main>
     </AppShell>
+  );
+}
+
+/**
+ * One monitor on the wall: its stream, zones and controls, and the caption
+ * where the operator put it. The caption gives the state, the rate this
+ * browser is painting and the rate the camera delivers; the first is left out
+ * until it has been measured. A component of its own because that rate is per
+ * tile state.
+ */
+function MonitorTile({
+  monitor: m, runtime, protocol, streamGeneration, statusPosition, showZones, soleTile,
+  aspectRatio, ratio, onRatioChange,
+}: {
+  monitor: Monitor;
+  runtime: MonitorRuntime | undefined;
+  protocol: StreamProtocol;
+  streamGeneration: number;
+  statusPosition: MontageStatusPosition;
+  showZones: boolean;
+  /** No other cell shows this monitor, so its stream may go at once. */
+  soleTile: boolean;
+  aspectRatio: string | undefined;
+  ratio: string;
+  onRatioChange: (ratio: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [stats, setStats] = useState<StreamStats | null>(null);
+  const website = isWebsiteMonitor(m);
+  const viewingFps = website ? null : stats?.viewingFps;
+
+  let caption: string | undefined;
+  if (runtime) {
+    const capture = formatFps(runtime.captureFps, i18n.language);
+    caption = viewingFps == null
+      ? `${runtime.status} · ${capture}`
+      : [
+          runtime.status,
+          t('View: {{fps}}', { fps: formatFps(viewingFps, i18n.language) }),
+          t('Capture: {{fps}}', { fps: capture }),
+        ].join(' · ');
+  }
+
+  const zones = showZones ? (
+    <ZonesOverlay
+      monitorId={m.id}
+      monitorWidth={displayDimensions(m).width}
+      monitorHeight={displayDimensions(m).height}
+    />
+  ) : null;
+  // A WebSite monitor is a page, not a camera: no camera shape and, as in
+  // legacy, no Ratio.
+  const framed = website ? (
+    <TileFrame monitorId={m.id}><WebsiteTile monitor={m} />{zones}</TileFrame>
+  ) : (
+    <TileFrame
+      monitorId={m.id}
+      monitorName={m.name}
+      aspectRatio={aspectRatio}
+      ratio={ratio}
+      onRatioChange={onRatioChange}
+    >
+      <StreamCell
+        key={`${protocol}-${streamGeneration}`}
+        protocol={protocol}
+        monitorId={m.id}
+        monitorName={m.name}
+        statusText={statusPosition === 'inside' ? caption : undefined}
+        showName={statusPosition === 'inside'}
+        orientation={m.orientation}
+        onStats={setStats}
+        autoStart
+        gated
+        releaseNow={soleTile}
+        compact
+        // rotationFit defaults to 'auto': it measures the cell's actual shape
+        // and picks fill when the cell ends up portrait, fit otherwise.
+      />
+      {zones}
+    </TileFrame>
+  );
+  if (statusPosition === 'hover') {
+    return (
+      <>
+        {framed}
+        <HoverCaption monitor={m} caption={caption} />
+      </>
+    );
+  }
+  if (statusPosition !== 'outside') return framed;
+  return (
+    <div className="absolute inset-0 flex flex-col">
+      <div className="relative flex-1 min-h-0">{framed}</div>
+      <OutsideCaption monitor={m} runtime={runtime} caption={caption} />
+    </div>
   );
 }
 

@@ -194,6 +194,7 @@ export default function ClassicSettingsAiPage({ section }: { section: AiSection 
                             <th className={classicTh}>{t('Class Name')}</th>
                             <th className={classicTh}>{t('Class Index')}</th>
                             <th className={classicTh}>{t('Description')}</th>
+                            <th className={classicTh}>{t('Aliases')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -205,6 +206,7 @@ export default function ClassicSettingsAiPage({ section }: { section: AiSection 
                               <td className={classicTd}>{rowLink(c.class_name, () => a.openClass(c))}</td>
                               <td className={clsx(classicTd, 'font-mono tabular-nums')}>{c.class_index}</td>
                               <td className={classicTd}>{c.description}</td>
+                              <td className={classicTd}>{c.aliases}</td>
                             </tr>
                           ))}
                         </tbody>

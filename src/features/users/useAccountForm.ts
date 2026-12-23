@@ -1,23 +1,21 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
-import { createUser, updateUser } from '@/api/users';
+import { createUser, updateUser, type UserPermissionsInput } from '@/api/users';
 import { useToast } from '@/components/common/toastStore';
-import { LANGUAGES } from '@/i18n/languages';
+import { zmLanguageOptions } from '@/i18n/zmLanguages';
 import { useZmConfig } from '@/features/config/useZmConfig';
 import type { User } from '@/types';
+import { userHomeViewOptions } from './homeViews';
+import { PERMISSION_NAMES, type PermissionName } from './permissions';
 
 /** Legacy `user.php` input pattern for Username. */
-export const USERNAME_PATTERN = /^[A-Za-z0-9 .@]+$/;
-export const USERNAME_PATTERN_SOURCE = '[A-Za-z0-9 .@]+';
+export const USERNAME_PATTERN = /^[A-Za-z0-9_ .@]+$/;
+export const USERNAME_PATTERN_SOURCE = '[A-Za-z0-9_ .@]+';
 
 export function isValidUsername(username: string): boolean {
   return USERNAME_PATTERN.test(username);
 }
-
-/** Legacy `user.php` `$homeview_options`, in its order. */
-export const HOME_VIEWS = ['console', 'events', 'map', 'montage', 'montagereview', 'watch'] as const;
-export type HomeView = (typeof HOME_VIEWS)[number];
 
 export interface SelectOption {
   value: string;
@@ -26,12 +24,12 @@ export interface SelectOption {
 
 /**
  * The Language picker: ZoneMinder stores the `web/lang/<file>` name, so the
- * values are `zmFile`s from the app's own language list. '' is the site
+ * values are those file names. '' is the site
  * default (legacy's blank option). A stored value the list does not know
  * is kept as its own option rather than silently rewritten.
  */
 export function languageOptions(current: string | null | undefined, defaultLabel: string): SelectOption[] {
-  const known = LANGUAGES.filter((l) => l.zmFile).map((l) => ({ value: l.zmFile as string, label: l.nativeName }));
+  const known = zmLanguageOptions();
   const options = [{ value: '', label: defaultLabel }, ...known];
   if (current && !known.some((o) => o.value === current)) options.push({ value: current, label: current });
   return options;
@@ -47,6 +45,7 @@ export interface AccountFormData {
   enabled: number;
   /** ZoneMinder language file name, '' for the site default. */
   language: string;
+  /** '' is the site's `ZM_WEB_HOMEVIEW`. */
   homeView: string;
   apiEnabled: number;
   /** `Roles.Id` as select value; '' is legacy's "NoRole". */
@@ -71,6 +70,23 @@ export interface AccountFormOptions {
    * Edit. Legacy saves password, language and home view and nothing else.
    */
   selfEdit?: boolean;
+  /**
+   * The form's global levels, sent in the same request as the account: all
+   * of them for a new user, the changed ones for an edit, none on self-edit.
+   */
+  levels?: Readonly<Record<PermissionName, string>>;
+  /**
+   * Runs once the account is saved, with its id: the rows other routes
+   * store. Rows that fail do not undo the account, so the form stays open
+   * on it and says what was saved and what was not.
+   */
+  saveRest?: (userId: number) => Promise<PartialSave>;
+}
+
+/** Labels of the rows {@link AccountFormOptions.saveRest} saved and of those it could not. */
+export interface PartialSave {
+  saved: string[];
+  failed: string[];
 }
 
 type UpdatePayload = Parameters<typeof updateUser>[1];
@@ -78,13 +94,14 @@ type UpdatePayload = Parameters<typeof updateUser>[1];
 /**
  * The fields that differ from the stored row, as an `UpdateUserRequest`.
  * A blank password means "leave it"; self-edit drops everything legacy
- * would not save.
+ * would not save. A cleared language is '', since zm-api reads null as
+ * "leave unchanged".
  */
 export function editPatch(editing: User, form: AccountFormData, selfEdit: boolean): UpdatePayload {
   const patch: UpdatePayload = {};
   if (form.password) patch.password = form.password;
-  if ((editing.language ?? '') !== form.language) patch.language = form.language || null;
-  if ((editing.home_view || 'console') !== form.homeView) patch.home_view = form.homeView;
+  if ((editing.language ?? '') !== form.language) patch.language = form.language;
+  if ((editing.home_view ?? '') !== form.homeView) patch.home_view = form.homeView;
   if (selfEdit) return patch;
   if (editing.name !== form.name) patch.name = form.name;
   if (editing.email !== form.email) patch.email = form.email;
@@ -96,14 +113,24 @@ export function editPatch(editing: User, form: AccountFormData, selfEdit: boolea
   return patch;
 }
 
+/** The global levels that differ from the stored row. */
+export function levelPatch(editing: User, levels: Readonly<Record<PermissionName, string>>): UserPermissionsInput {
+  return Object.fromEntries(PERMISSION_NAMES.filter((k) => levels[k] !== editing[k]).map((k) => [k, levels[k]]));
+}
+
 /**
  * Form state + create/update mutation for the user editor's Account tab.
- * `editing === null` means "create"; otherwise username is fixed and only
+ * `target === null` means "create"; otherwise username is fixed and only
  * the fields that changed are sent (`editPatch`).
  */
-export function useAccountForm(editing: User | null, onSaved: () => void, options: AccountFormOptions = {}) {
+export function useAccountForm(target: User | null, onSaved: () => void, options: AccountFormOptions = {}) {
   const { t } = useTranslation();
   const toast = useToast();
+  // Set when the account was saved but some of its rows were not: from then
+  // on the form edits that row, so a retry neither creates a second user nor
+  // sends the account again.
+  const [partlySaved, setPartlySaved] = useState<User | null>(null);
+  const editing = partlySaved ?? target;
   const selfEdit = !!options.selfEdit && editing !== null;
   const [formData, setFormData] = useState<AccountFormData>({
     username: editing?.username || '',
@@ -114,7 +141,7 @@ export function useAccountForm(editing: User | null, onSaved: () => void, option
     phone: editing?.phone || '',
     enabled: editing?.enabled ?? 1,
     language: editing?.language ?? '',
-    homeView: editing?.home_view || 'console',
+    homeView: editing?.home_view ?? '',
     apiEnabled: editing?.api_enabled ?? 1,
     roleId: editing?.role_id != null ? String(editing.role_id) : '',
   });
@@ -124,31 +151,59 @@ export function useAccountForm(editing: User | null, onSaved: () => void, option
   const passwordMinLength = Math.max(0, useZmConfig('ZM_PASSWORD_MIN_LENGTH', 0));
   const passwordTooShort = !!formData.password && formData.password.length < passwordMinLength;
 
-  const createMutation = useMutation({
-    mutationFn: createUser,
-    onSuccess: () => {
-      toast.success(t('User created'));
+  const pendingPatch = (row: User): UpdatePayload => ({
+    ...editPatch(row, formData, selfEdit),
+    ...(options.levels && !selfEdit ? levelPatch(row, options.levels) : {}),
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      let user: User;
+      if (editing) {
+        const patch = pendingPatch(editing);
+        user = Object.keys(patch).length > 0 ? await updateUser(editing.id, patch) : editing;
+      } else {
+        const roleId = parseRoleId(formData.roleId);
+        user = await createUser({
+          username: formData.username,
+          password: formData.password,
+          name: formData.name,
+          email: formData.email,
+          enabled: formData.enabled,
+          phone: formData.phone || undefined,
+          language: formData.language || undefined,
+          home_view: formData.homeView,
+          api_enabled: formData.apiEnabled,
+          ...(roleId != null ? { role_id: roleId } : {}),
+          ...options.levels,
+        });
+      }
+      const rest = await options.saveRest?.(user.id);
+      return { user, rest };
+    },
+    onSuccess: ({ user, rest }) => {
+      if (rest && rest.failed.length > 0) {
+        setPartlySaved(user);
+        setFormData((f) => ({ ...f, password: '', confirmPassword: '' }));
+        const message = t('Saved: {{saved}}. Not saved: {{failed}}. Save again to retry what was not saved.', {
+          saved: [t('the account and its global permissions'), ...rest.saved].join(', '),
+          failed: rest.failed.join(', '),
+        });
+        setError(message);
+        toast.error(message);
+        return;
+      }
+      toast.success(editing ? t('User saved') : t('User created'));
       onSaved();
     },
     onError: (e: Error) => {
-      setError(e.message);
+      // The account goes first, so when it fails nothing after it was sent.
+      setError(options.saveRest ? t('Nothing was saved: {{message}}', { message: e.message }) : e.message);
       toast.apiError(e);
     },
   });
 
-  const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: UpdatePayload }) => updateUser(id, data),
-    onSuccess: () => {
-      toast.success(t('User saved'));
-      onSaved();
-    },
-    onError: (e: Error) => {
-      setError(e.message);
-      toast.apiError(e);
-    },
-  });
-
-  const isSaving = createMutation.isPending || updateMutation.isPending;
+  const isSaving = saveMutation.isPending;
 
   const setField = <K extends keyof AccountFormData>(key: K, value: AccountFormData[K]) =>
     setFormData((f) => ({ ...f, [key]: value }));
@@ -160,7 +215,7 @@ export function useAccountForm(editing: User | null, onSaved: () => void, option
 
   const usernameError =
     !editing && formData.username && !isValidUsername(formData.username)
-      ? t('Username may only contain letters, digits, spaces, dots and @')
+      ? t('Username may only contain letters, digits, underscores, spaces, dots and @')
       : null;
 
   const submit = () => {
@@ -177,27 +232,11 @@ export function useAccountForm(editing: User | null, onSaved: () => void, option
       setError(t('Passwords do not match.'));
       return;
     }
-    if (editing) {
-      const patch = editPatch(editing, formData, selfEdit);
-      if (Object.keys(patch).length === 0) {
-        onSaved();
-        return;
-      }
-      updateMutation.mutate({ id: editing.id, data: patch });
-    } else {
-      createMutation.mutate({
-        username: formData.username,
-        password: formData.password,
-        name: formData.name,
-        email: formData.email,
-        enabled: formData.enabled,
-        phone: formData.phone || undefined,
-        language: formData.language || undefined,
-        home_view: formData.homeView,
-        api_enabled: formData.apiEnabled,
-        ...(parseRoleId(formData.roleId) != null ? { role_id: parseRoleId(formData.roleId) } : {}),
-      });
+    if (editing && !options.saveRest && Object.keys(pendingPatch(editing)).length === 0) {
+      onSaved();
+      return;
     }
+    saveMutation.mutate();
   };
 
   const submitDisabled =
@@ -208,9 +247,11 @@ export function useAccountForm(editing: User | null, onSaved: () => void, option
     field === 'username' ? editing === null : !selfEdit || SELF_EDIT_FIELDS.has(field);
 
   return {
+    /** The row being edited; a user just created whose permissions partly failed counts. */
+    current: editing,
     formData, setField, toggleEnabled, toggleApiEnabled, error, usernameError, isSaving, submitDisabled, submit,
     canChange, selfEdit, passwordMinLength: passwordMinLength || undefined,
     languages: languageOptions(editing?.language, t('Default')),
-    homeViews: HOME_VIEWS,
+    homeViews: userHomeViewOptions(t, editing?.home_view),
   };
 }

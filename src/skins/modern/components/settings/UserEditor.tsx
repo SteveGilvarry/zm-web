@@ -11,7 +11,7 @@ import { TextField } from '@/components/common/TextField';
 import { fieldClasses, LABEL } from '@/components/common/styles';
 import { PermissionMatrix } from '@/features/users/PermissionMatrix';
 import { MobileAppQr } from '@/features/users/MobileAppQr';
-import { USERNAME_PATTERN_SOURCE, useAccountForm, type HomeView } from '@/features/users/useAccountForm';
+import { USERNAME_PATTERN_SOURCE, useAccountForm } from '@/features/users/useAccountForm';
 import { useGlobalPermissions } from '@/features/users/useGlobalPermissions';
 import { useRoleOptions } from '@/features/users/useRoleOptions';
 import { useZmConfig } from '@/features/config/useZmConfig';
@@ -123,14 +123,6 @@ function AccountForm({ editing, onSaved, onCancel, selfEdit = false, onChangePas
   const lockedCls = 'opacity-60 cursor-not-allowed';
   const adminOnly = t('Only an administrator can change this');
   const useApi = useZmConfig('ZM_OPT_USE_API', true);
-  const homeViewLabel: Record<HomeView, string> = {
-    console: t('Console'),
-    events: t('Events'),
-    map: t('Map'),
-    montage: t('Montage'),
-    montagereview: t('Montage Review'),
-    watch: t('Watch'),
-  };
   /** Props for a text field an admin may edit but a self-editor may only see (legacy shows them). */
   const lockable = (field: 'name' | 'email' | 'phone') =>
     canChange(field)
@@ -239,7 +231,7 @@ function AccountForm({ editing, onSaved, onCancel, selfEdit = false, onChangePas
           value={formData.homeView}
           onChange={(e) => setField('homeView', e.target.value)}
         >
-          {homeViews.map((v) => <option key={v} value={v}>{homeViewLabel[v]}</option>)}
+          {homeViews.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
         {!selfEdit && (
           <div className="flex flex-col justify-end gap-3 pb-2">
@@ -402,7 +394,8 @@ function MonitorPermissionsTab({ user }: { user: User }) {
 
   const matrixRows = rows.map(({ effective, ...row }) => ({
     ...row,
-    trailing: <PermPill value={effective} />,
+    // Unknown until the role's own rows have loaded.
+    trailing: effective === null ? '—' : <PermPill value={effective} />,
   }));
 
   return (
@@ -410,8 +403,8 @@ function MonitorPermissionsTab({ user }: { user: User }) {
       <p className="text-xs text-fg-muted">
         <Shield size={12} className="inline -mt-0.5 me-1" aria-hidden />
         <Trans>
-          Per-monitor overrides. The <strong>Effective</strong> column shows the level after
-          combining global Monitors → group → monitor.
+          Per-monitor overrides. The <strong>Effective</strong> column shows the level that applies:
+          the monitor, then its groups, then the role, then the global Monitors level.
         </Trans>
       </p>
       <div ref={scrollRef} className="max-h-[420px] overflow-auto border border-border-subtle rounded">

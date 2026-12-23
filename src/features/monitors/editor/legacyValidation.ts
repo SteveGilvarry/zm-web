@@ -21,12 +21,15 @@ export interface OtherMonitors {
 
 const text = (v: FieldValue | undefined) => (v == null ? '' : String(v).trim());
 
+/** The characters `validateName` refuses, each once. */
+export const badNameCharacters = (name: FieldValue | undefined): string[] => [...new Set(text(name).match(BAD_NAME_CHARS) ?? [])];
+
 export function legacyErrors(draft: Record<string, FieldValue>, others: OtherMonitors, t: Translate): FieldErrors {
   const errors: FieldErrors = {};
   const type = String(draft.type ?? '');
 
   const name = text(draft.name);
-  const bad = [...new Set(name.match(BAD_NAME_CHARS) ?? [])];
+  const bad = badNameCharacters(name);
   if (bad.length) {
     errors.name = `${t('The monitor name contains invalid characters, such as:')} "${bad.join('","')}". ${t('Names may only contain letters, numbers, parentheses, slashes, and the space, period, minus, colon, and underscore characters.')}`;
   } else if (name && others.names.has(name)) {
@@ -38,7 +41,12 @@ export function legacyErrors(draft: Record<string, FieldValue>, others: OtherMon
   if (type === 'Local') {
     if (!/^\/dev\/[\w/.-]+$/.test(text(draft.device))) errors.device = t('Device must be set to a valid value');
   }
-  if (type === 'Ffmpeg' && !path) errors.path = t('Source -> Path must be set to a valid value');
+  if (type === 'Ffmpeg') {
+    if (!path) errors.path = t('Source -> Path must be set to a valid value');
+    else if (!path.includes('://') && !path.startsWith('/') && !/^v4l2:/i.test(path)) {
+      errors.path = t('Source -> Path must start with a protocol such as rtsp://, or be an absolute file path.');
+    }
+  }
   if (type === 'File' && !path) errors.path = t('Source -> Path must be set to a valid value');
   if (type === 'WebSite' && !/^https?:\/\//i.test(path)) {
     errors.path = t('Please enter a complete website url, including the http:// or https:// prefix.');

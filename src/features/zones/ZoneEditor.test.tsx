@@ -114,10 +114,10 @@ describe('ZoneEditor — New zone', () => {
     expect(screen.getByText(/new zone/i)).toBeInTheDocument();
     expect(screen.getByText(/4 vertices/i)).toBeInTheDocument();
     expect(screen.getByDisplayValue('New')).toBeInTheDocument();
-    expect(screen.getByTestId('zone-area-readout')).toHaveTextContent('Zone Area 99.86% · 2,070,601 px');
+    expect(screen.getByTestId('zone-area-readout')).toHaveTextContent('Zone Area 100.00% · 2,073,600 px');
   });
 
-  it('POSTs /monitors/{id}/zones with pixel coords and Units fixed at Percent', async () => {
+  it('POSTs /monitors/{id}/zones in percent, as legacy creates one', async () => {
     const user = userEvent.setup();
     let body: Record<string, unknown> = {};
 
@@ -136,17 +136,16 @@ describe('ZoneEditor — New zone', () => {
 
     await user.click(screen.getByRole('button', { name: /new/i }));
     await fillMinimums(user);
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(body.name).toBe('New'));
-    // Legacy's hidden `newZone[Units]` is always Percent (zone.php:278).
     expect(body.units).toBe('Percent');
     expect(body.num_coords).toBe(4);
-    // Coords stay integer pixels (plan F-3), so the daemon reads the
-    // thresholds as pixel counts.
-    expect(body.coords).toBe('0,0 1919,0 1919,1079 0,1079');
-    expect(body.min_alarm_pixels).toBe(400);
-    expect(body.min_blob_pixels).toBe(200);
+    // The decimal point makes the daemon read the coords as percent of the
+    // frame and the thresholds as percent of the zone: 400 px of 2,073,600.
+    expect(body.coords).toBe('0.00,0.00 100.00,0.00 100.00,100.00 0.00,100.00');
+    expect(body.min_alarm_pixels).toBe(0.02);
+    expect(body.min_blob_pixels).toBe(0.01);
   });
 
   it('offers no Units control, as legacy hides it', async () => {
@@ -175,7 +174,7 @@ describe('ZoneEditor — Save validation', () => {
     await user.click(screen.getByRole('button', { name: /new/i }));
     const nameInput = screen.getByDisplayValue('New');
     await user.clear(nameInput);
-    expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled();
   });
 
   it('refuses a blank new zone with legacy\'s messages, and sends nothing', async () => {
@@ -191,7 +190,7 @@ describe('ZoneEditor — Save validation', () => {
     await waitFor(() => screen.getByText(/no zones yet/i));
 
     await user.click(screen.getByRole('button', { name: /new/i }));
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     const list = screen.getByRole('alert', { name: 'Cannot save the zone' });
     expect(list).toHaveTextContent('You must specify a minimum pixel threshold');
@@ -219,7 +218,7 @@ describe('ZoneEditor — Save validation', () => {
     await waitFor(() => screen.getByText(/no zones yet/i));
     await user.click(screen.getByRole('button', { name: /new/i }));
     await user.selectOptions(screen.getByLabelText('Type'), 'Inactive');
-    await user.click(screen.getByRole('button', { name: /save/i }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(body.type).toBe('Inactive'));
   });
 });
@@ -350,7 +349,7 @@ describe('ZoneEditor — type hint', () => {
 });
 
 describe('ZoneEditor — zone presets', () => {
-  it('does NOT render the preset dropdown when no presets are configured', async () => {
+  it('offers no preset to apply or delete when none are configured', async () => {
     const user = userEvent.setup();
     server.use(http.get('/api/v3/monitors/1/zones', () =>
       HttpResponse.json({ items: [], total: 0, per_page: 50, current_page: 1, last_page: 1 }),
@@ -359,7 +358,11 @@ describe('ZoneEditor — zone presets', () => {
     await waitFor(() => screen.getByText(/no zones yet/i));
 
     await user.click(screen.getByRole('button', { name: /new/i }));
-    expect(screen.queryByText(/apply preset/i)).toBeNull();
+    // Save as preset still works, so the row stays.
+    expect(screen.getByLabelText('Preset')).toHaveDisplayValue('Choose Preset');
+    expect(screen.getByRole('button', { name: 'Apply preset' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Delete preset' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save as preset' })).toBeEnabled();
   });
 
   it('applies the preset\'s check method and leaves the name and type alone, as legacy does', async () => {
@@ -387,8 +390,8 @@ describe('ZoneEditor — zone presets', () => {
     expect(screen.getByLabelText('Check Method')).toHaveValue('AlarmedPixels');
     expect(screen.getByLabelText('Type')).toHaveValue('Active');
     expect(screen.getByLabelText('Name')).toHaveValue('New');
-    // Back to "Choose Preset", ready for another pick.
-    expect(presetSelect).toHaveDisplayValue('Choose Preset');
+    // The select keeps the choice, as legacy's does: Delete acts on it.
+    expect(presetSelect).toHaveDisplayValue('Backyard Privacy');
   });
 
   it('applies the thresholds too when the preset carries them, percent of the zone into pixels', async () => {
@@ -408,8 +411,8 @@ describe('ZoneEditor — zone presets', () => {
         HttpResponse.json({ items: [], total: 0, per_page: 50, current_page: 1, last_page: 1 }),
       ),
     );
-    // A 101×101 frame makes the new zone exactly 100×100 = 10,000 px.
-    renderWithProviders(<ZoneEditor monitorId={1} width={101} height={101} />);
+    // The new zone is the whole frame: 100×100 = 10,000 px.
+    renderWithProviders(<ZoneEditor monitorId={1} width={100} height={100} />);
     await waitFor(() => screen.getByText(/no zones yet/i));
     await user.click(screen.getByRole('button', { name: /new/i }));
     await user.selectOptions(await screen.findByLabelText('Preset'), '3');

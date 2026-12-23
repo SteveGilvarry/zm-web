@@ -1,14 +1,15 @@
+import { zonedParts } from '@/lib/timezone';
 import type { ZmEvent } from '@/types';
 
 /**
  * Per-day bucket of total event seconds, indexed by hour-of-day (0..23).
  * Each entry's `seconds` array has length 24; entry i holds the sum of
- * `event.length` for events that started in that local hour on that date.
+ * `event.length` for events that started in that hour on that date.
  */
 export interface DailyBucket {
-  /** Local calendar date in `YYYY-MM-DD` form. */
+  /** Calendar date in `YYYY-MM-DD` form. */
   date: string;
-  /** 24-element array; index = local hour, value = sum of length (seconds). */
+  /** 24-element array; index = hour, value = sum of length (seconds). */
   seconds: number[];
 }
 
@@ -22,11 +23,11 @@ export interface DailyBucket {
  * - Skips events with no parseable `start_date_time`.
  * - `length` is a DECIMAL column the API serialises as a string
  *   ("579.93"); it is parsed, and null/undefined/NaN count as 0.
- * - Uses the host's local timezone for hour-of-day + date bucketing,
- *   matching how the legacy PHP chart renders against the server clock.
+ * - Dates and hours are the server's wall clock (`timeZone`), as legacy's
+ *   are. Without a zone they are the viewer's.
  * - Returned buckets are sorted by `date` ascending.
  */
-export function bucketEventsByHour(events: ZmEvent[] | undefined): DailyBucket[] {
+export function bucketEventsByHour(events: ZmEvent[] | undefined, timeZone?: string): DailyBucket[] {
   if (!events?.length) return [];
 
   const byDate = new Map<string, number[]>();
@@ -37,8 +38,9 @@ export function bucketEventsByHour(events: ZmEvent[] | undefined): DailyBucket[]
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) continue;
 
-    const dateKey = localDateKey(d);
-    const hour = d.getHours();
+    const at = zonedParts(d.getTime(), timeZone);
+    const dateKey = `${at.year}-${pad(at.month)}-${pad(at.day)}`;
+    const hour = at.hour;
     const len = eventLengthSeconds(e.length);
 
     let row = byDate.get(dateKey);
@@ -66,17 +68,13 @@ export function eventLengthSeconds(length: ZmEvent['length'] | null | undefined)
   return n;
 }
 
-/** `YYYY-MM-DD` in the host's local timezone. */
-function localDateKey(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
+const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Format a `YYYY-MM-DD` key as e.g. `Jun 3` for chart legend labels. */
+/** Format a `YYYY-MM-DD` key as e.g. `Jun 3, 2026` for chart legend labels: a filter with no date can match the same day of two years. */
 export function formatDateLabel(dateKey: string): string {
   // Append a fixed local time so the date parses in the host TZ rather
   // than shifting by UTC offset.
   const d = new Date(`${dateKey}T12:00:00`);
   if (Number.isNaN(d.getTime())) return dateKey;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }

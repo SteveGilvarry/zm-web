@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiDelete } from './client';
+import { apiGet, apiPatch, apiPost, apiDelete } from './client';
 import type { PaginatedResponse } from '@/types';
 
 export interface Tag {
@@ -27,6 +27,10 @@ export async function listTags(
 
 export async function createTag(name: string): Promise<Tag> {
   return apiPost<{ name: string }, Tag>('/tags', { name });
+}
+
+export async function renameTag(id: number, name: string): Promise<Tag> {
+  return apiPatch<{ name: string }, Tag>(`/tags/${id}`, { name });
 }
 
 export async function deleteTag(id: number): Promise<void> {

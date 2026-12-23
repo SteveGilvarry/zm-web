@@ -1,12 +1,11 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/common/Modal';
-import { exportEvents, type ExportPart } from '@/api/eventVideos';
 import { useDateTimeFormat } from '@/features/config/useDateTimeFormat';
 import type { ZmEvent } from '@/types';
 import { formatDurationHms } from './duration';
 import { capExportIds, EXPORT_MAX_EVENTS, EXPORT_PART_KEYS, saveBlob, mediaSize, type MediaDialogVariant } from './eventMedia';
 import { MediaButton, MediaStatus } from './mediaDialogParts';
+import { useEventExport } from './useEventExport';
 
 export interface ExportEventsModalProps {
   isOpen: boolean;
@@ -26,7 +25,7 @@ export interface ExportEventsModalProps {
 
 /**
  * Legacy's Export view (`views/export.php` + `views/js/export.js`) as a
- * dialog: "Export the following N events", the five part checkboxes, the
+ * dialog (modern; classic opens the page, `events.export`): "Export the following N events", the five part checkboxes, the
  * archive format, Export, then the progress line and a Download button.
  * zm-api builds the zip in one request (zm-api#30); tar and compression are
  * not served, so Tar shows disabled and Use Compression is left out.
@@ -36,47 +35,14 @@ export function ExportEventsModal({ isOpen, ...rest }: ExportEventsModalProps) {
   return <ExportForm {...rest} />;
 }
 
-type Status =
-  | { kind: 'idle' }
-  | { kind: 'running' }
-  | { kind: 'done'; blob: Blob; filename: string }
-  | { kind: 'error'; message: string };
-
 function ExportForm({
   onClose, ids, events, monitorName, totalMatches, variant = 'modern',
 }: Omit<ExportEventsModalProps, 'isOpen'>) {
   const { t } = useTranslation();
   const { formatDateTime } = useDateTimeFormat();
-  // Legacy starts with every part ticked (export.php, no session values).
-  const [parts, setParts] = useState<Record<ExportPart, boolean>>({
-    details: true, frames: true, images: true, video: true, misc: true,
-  });
-  const [status, setStatus] = useState<Status>({ kind: 'idle' });
-
   const cap = capExportIds(ids);
   const matched = Math.max(totalMatches ?? 0, cap.total);
-  const include = EXPORT_PART_KEYS.filter((p) => parts[p]);
-  const canExport = cap.ids.length > 0 && include.length > 0 && status.kind !== 'running';
-
-  const labels: Record<ExportPart, string> = {
-    details: t('Export Event Details'),
-    frames: t('Export Frame Details'),
-    images: t('Export Image Files'),
-    video: t('Export Video Files (if present)'),
-    misc: t('Export Other Files (if present)'),
-  };
-
-  const run = async () => {
-    setStatus({ kind: 'running' });
-    try {
-      const { blob, filename } = await exportEvents({ ids: cap.ids, include });
-      const name = filename || 'zmExport.zip';
-      saveBlob(blob, name);
-      setStatus({ kind: 'done', blob, filename: name });
-    } catch (err) {
-      setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
-    }
-  };
+  const { parts, togglePart, labels, status, canExport, run } = useEventExport(cap.ids);
 
   const rows = events ? events.filter((e) => cap.ids.includes(e.id)) : [];
   const diskTotal = rows.reduce((sum, e) => sum + (e.disk_space ?? 0), 0);
@@ -135,7 +101,7 @@ function ExportForm({
               <input
                 type="checkbox"
                 checked={parts[p]}
-                onChange={(e) => setParts((prev) => ({ ...prev, [p]: e.target.checked }))}
+                onChange={() => togglePart(p)}
                 disabled={status.kind === 'running'}
               />
               {labels[p]}

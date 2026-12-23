@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Video, VideoOff, AlertTriangle, Circle } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import type { Monitor, StreamProtocol } from '@/types';
-import { isOrientationRotated } from '@/types';
+import { isDeleted, isOrientationRotated } from '@/types';
 import { StreamCell } from '@/components/common/StreamCell';
 import type { EventSummary } from '@/api/eventSummaries';
 import { formatBytes } from '@/lib/format';
@@ -161,6 +161,7 @@ export function MonitorThumbnail({
           />
           <span className="text-xs text-fg truncate flex-1">
             {monitor.name}
+            {isDeleted(monitor) && <span className="ms-1 text-danger">{t('(deleted)')}</span>}
           </span>
           {isEnabled && runtime && (
             <span

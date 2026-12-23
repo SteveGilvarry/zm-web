@@ -103,6 +103,7 @@ function stubOk(zones = ZONES, monitor: Record<string, unknown> = MONITOR) {
     http.get('/api/v3/monitor-status', () => HttpResponse.json(paged([
       { monitor_id: 7, status: 'Connected', capture_fps: '39.62', analysis_fps: '0', capture_bandwidth: 0, updated_on: '2026-10-18T00:00:00Z' },
     ]))),
+    http.get('/api/v3/monitor-status/:id', () => HttpResponse.json({ monitor_id: 7, status: 'Connected', alarm_state: null })),
     http.delete('/api/v3/zones/:id', ({ params }) => {
       deleted.push(String(params.id));
       return new HttpResponse(null, { status: 204 });
@@ -165,8 +166,8 @@ describe('ClassicMonitorZonesPage — the zones list', () => {
     expect(within(table).getByText('Exclusive')).toBeInTheDocument();
 
     // The polygon's area, plus its share of the 1920x1080 frame.
-    expect(within(table).getByText('2,073,600 / 100.00')).toBeInTheDocument();
-    expect(within(table).getByText('518,400 / 25.00')).toBeInTheDocument();
+    expect(within(table).getByText('2073600 / 100.00')).toBeInTheDocument();
+    expect(within(table).getByText('518400 / 25.00')).toBeInTheDocument();
 
     // The picture carries one polygon per zone, titled with the zone name.
     const svg = screen.getByRole('img', { name: 'Zone outlines' });
@@ -188,17 +189,19 @@ describe('ClassicMonitorZonesPage — the zones list', () => {
     await mount();
     const status = await screen.findByTestId('zones-stream-status');
     expect(status).toHaveTextContent('Front Door (id=7)');
-    await waitFor(() => expect(status).toHaveTextContent('State: Connected'));
+    await waitFor(() => expect(status).toHaveTextContent('State:Connected'));
     expect(status).toHaveTextContent('39.62 fps');
   });
 
-  it('puts legacy\'s three buttons over the picture', async () => {
+  it('puts legacy\'s buttons over the picture', async () => {
     stubOk();
     await mount();
     const picture = await screen.findByTestId('zones-picture');
     expect(within(picture).getByRole('button', { name: 'Open full screen' })).toBeInTheDocument();
     expect(within(picture).getByRole('link', { name: 'Open watch page' })).toBeInTheDocument();
     expect(within(picture).getByRole('link', { name: 'Edit monitor' })).toBeInTheDocument();
+    expect(within(picture).getByRole('button', { name: 'Zoom IN' })).toBeEnabled();
+    expect(within(picture).getByRole('button', { name: 'Zoom OUT' })).toBeDisabled();
   });
 
   it('heads the page as legacy does: Back, Refresh, then "Zones"', async () => {
@@ -437,7 +440,7 @@ describe('ClassicMonitorZonesPage — legacy\'s zone page', () => {
     expect(within(tables[1]).getByLabelText('Point 2 X')).toBeInTheDocument();
   });
 
-  it('puts Save, Reset and Cancel in the header; Reset waits for a change and undoes it', async () => {
+  it('puts Save, Undo, Reset and Cancel in the header; Reset waits for a change and undoes it', async () => {
     stubOk();
     const user = userEvent.setup();
     const settings = await openZone(user, 'Porch');
@@ -493,14 +496,15 @@ describe('ClassicMonitorZonesPage — legacy\'s zone page', () => {
     expect(sent[0]).toMatchObject({
       method: 'PUT',
       url: '/zones/12',
-      body: { name: 'Front porch', type: 'Exclusive', units: 'Percent', coords: '0,0 960,0 960,540 0,540', min_alarm_pixels: 3456 },
+      body: { name: 'Front porch', type: 'Exclusive', units: 'Pixels', coords: '0,0 960,0 960,540 0,540', min_alarm_pixels: 3456 },
     });
     expect(await screen.findByRole('table', { name: 'Zones' })).toBeInTheDocument();
   });
 
-  it('refuses to save what validateForm refuses, listing why', async () => {
+  it('alerts what validateForm refuses, as legacy does, and sends nothing', async () => {
     stubOk();
     const sent = captureSave();
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const user = userEvent.setup();
     const settings = await openZone(user, 'Porch');
     const min = within(settings).getByLabelText('Min/Max Filtered Area (min) (px)');
@@ -508,9 +512,9 @@ describe('ClassicMonitorZonesPage — legacy\'s zone page', () => {
     await user.type(min, '5000');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(screen.getByRole('alert', { name: 'Cannot save the zone' })).toHaveTextContent(
-      'Minimum filter area should be less than or equal to minimum alarm area',
-    );
+    expect(alert).toHaveBeenCalledOnce();
+    expect(alert.mock.calls[0][0]).toContain('Minimum filter area should be less than or equal to minimum alarm area');
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(sent).toHaveLength(0);
   });
 
@@ -527,7 +531,7 @@ describe('ClassicMonitorZonesPage — legacy\'s zone page', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
       method: 'POST',
-      body: { name: 'New', type: 'Inactive', units: 'Percent', coords: '0,0 1919,0 1919,1079 0,1079' },
+      body: { name: 'New', type: 'Inactive', units: 'Percent', coords: '0.00,0.00 100.00,0.00 100.00,100.00 0.00,100.00' },
     });
   });
 
@@ -599,5 +603,95 @@ describe('ClassicMonitorZonesPage — legacy\'s zone page', () => {
       name: 'Drag a box around the smallest object that should trigger an alarm, or type its size below',
     }));
     expect(screen.getByRole('alert')).toHaveTextContent('Object measuring does not apply to Inactive or Privacy zones');
+  });
+
+  it('shows the points in percent of the frame and saves the ones nobody moved as they were', async () => {
+    stubOk();
+    const sent = captureSave();
+    const user = userEvent.setup();
+    await openZone(user, 'Porch');
+    // 960×540 of 1920×1080.
+    expect(screen.getByLabelText('Point 3 X')).toHaveValue(50);
+    expect(screen.getByLabelText('Point 3 Y')).toHaveValue(50);
+    const x2 = screen.getByLabelText('Point 2 X');
+    await user.clear(x2);
+    await user.type(x2, '33.33');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // 33.33% of 1920 is 639.94: a pixel zone stays in whole pixels.
+    expect(sent[0].body).toMatchObject({ units: 'Pixels', coords: '0,0 640,0 960,540 0,540' });
+  });
+
+  it('orders the header Save, Undo, Reset, Cancel, and Undo takes back a point move', async () => {
+    stubOk();
+    const user = userEvent.setup();
+    await openZone(user, 'Porch');
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    const order = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+      .filter((l) => ['Save', 'Undo', 'Reset', 'Cancel'].includes(l ?? ''));
+    expect(order).toEqual(['Save', 'Undo', 'Reset', 'Cancel']);
+    expect(undo).toBeDisabled();
+    const x2 = screen.getByLabelText('Point 2 X');
+    await user.clear(x2);
+    await user.type(x2, '10');
+    await user.click(undo);
+    expect(x2).toHaveValue(50);
+    expect(undo).toBeDisabled();
+  });
+
+  it('alerts that the edges cross when Save is pressed, as legacy does', async () => {
+    stubOk([{ ...ZONES[1], coords: '0,0 960,540 960,0 0,540' }]);
+    const sent = captureSave();
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const user = userEvent.setup();
+    await openZone(user, 'Porch');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(alert.mock.calls[0][0]).toContain('Polygon edges must not intersect');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('gives each zone type legacy\'s tooltip and its own colour', async () => {
+    stubOk();
+    const user = userEvent.setup();
+    await openZone(user, 'Porch');
+    const select = screen.getByLabelText<HTMLSelectElement>('Type');
+    const options = [...select.options];
+    expect(options.every((o) => o.title.length > 0)).toBe(true);
+    expect(new Set(options.map((o) => o.title)).size).toBe(6);
+    expect(new Set(options.map((o) => o.style.color)).size).toBe(6);
+    const exclusive = options.find((o) => o.value === 'Exclusive')!;
+    // The closed select carries the chosen type's tooltip and colour.
+    expect(select.title).toBe(exclusive.title);
+    expect(select.style.color).toBe(exclusive.style.color);
+    await user.selectOptions(select, 'Privacy');
+    expect(select.title).toBe(options.find((o) => o.value === 'Privacy')!.title);
+  });
+
+  it('has legacy\'s Load and Save preset buttons, and Delete only for the operator\'s own', async () => {
+    stubOk();
+    server.use(http.get('/api/v3/zone-presets', () => HttpResponse.json(paged([
+      { id: 1, name: 'Default', type: 'Active', units: 'Percent', check_method: 'Blobs' },
+      { id: 9, name: 'Night', type: 'Active', units: 'Percent', check_method: 'FilteredPixels' },
+    ]))));
+    const user = userEvent.setup();
+    await openZone(user, 'Porch');
+    await screen.findByRole('option', { name: 'Night' });
+    const load = screen.getByRole('button', { name: 'Apply selected preset values to the zone' });
+    expect(load).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save current zone detection settings as a preset' })).toBeEnabled();
+    await user.selectOptions(screen.getByLabelText('Preset'), '1');
+    expect(load).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Delete selected user preset' })).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Preset'), '9');
+    expect(screen.getByRole('button', { name: 'Delete selected user preset' })).toBeEnabled();
+  });
+
+  it('prints the alarm state in the status line when capture is running', async () => {
+    stubOk();
+    server.use(http.get('/api/v3/monitor-status/:id', () =>
+      HttpResponse.json({ monitor_id: 7, status: 'Connected', alarm_state: 'Idle' })));
+    const user = userEvent.setup();
+    await openZone(user, 'Porch');
+    await waitFor(() => expect(screen.getByTestId('zones-stream-status')).toHaveTextContent('State:Idle'));
   });
 });

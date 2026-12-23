@@ -16,7 +16,7 @@ import {
   type GroupMonitor,
 } from '@/api/groups';
 import type { Monitor } from '@/types';
-import { buildGroupTree, getDescendantGroups } from './tree';
+import { buildGroupTree, getDescendantGroups, getDescendantIds } from './tree';
 
 /** What the edit dialog hands back on Save. */
 interface SaveInput {
@@ -71,7 +71,10 @@ export interface GroupsPageState {
   cancelDeleteMarked: () => void;
   /** Monitor ids in a group, for the edit dialog's multi-select. */
   monitorIdsOf: (groupId: number) => number[];
-  /** Monitor names in a group, joined the way legacy's Monitors column is. */
+  /**
+   * Names of the monitors in a group and in the groups below it, joined the
+   * way legacy's Monitors column is (`Group::MonitorIds()`).
+   */
   monitorNamesOf: (groupId: number) => string;
   attach: (monitorId: number) => void;
   detach: (gm: GroupMonitor) => void;
@@ -278,7 +281,7 @@ export function useGroupsPage(): GroupsPageState {
   const monitorIdsOf = (groupId: number) =>
     groupMonitors.filter((gm) => gm.group_id === groupId).map((gm) => gm.monitor_id);
   const monitorNamesOf = (groupId: number) =>
-    monitorIdsOf(groupId)
+    [...new Set([groupId, ...getDescendantIds(groups, groupId)].flatMap(monitorIdsOf))]
       .map((id) => monitors.find((m) => m.id === id)?.name ?? String(id))
       .join(', ');
 

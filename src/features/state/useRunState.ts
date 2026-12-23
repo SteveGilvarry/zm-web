@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getSystemStatus } from '@/api/system';
 import { listStates, type State } from '@/api/states';
+import { useNavbarRefresh } from '@/features/nav/useNavbarRefresh';
 import { useAuthStore } from '@/stores/auth';
 
 /**
@@ -30,11 +31,12 @@ export interface RunState {
 export function useRunState(): RunState {
   const { t } = useTranslation();
   const { isAuthenticated } = useAuthStore();
+  const navbarRefresh = useNavbarRefresh();
   const statusQ = useQuery({
     queryKey: ['systemStatus'],
     queryFn: getSystemStatus,
     enabled: isAuthenticated,
-    refetchInterval: 10_000,
+    refetchInterval: navbarRefresh,
   });
   // Same key and shape as the run-state chooser, which invalidates it on Apply.
   const statesQ = useQuery({

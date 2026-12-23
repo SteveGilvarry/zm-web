@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeAll, afterAll, afterEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
@@ -63,7 +63,7 @@ describe('SavedLayoutsMenu — listing', () => {
         // Our format, both generations.
         { id: 4, name: 'Front of house', positions: sampleSerialised, user_id: 1 },
         { id: 5, name: 'Older wall', positions: oldDashboardSerialised, user_id: 1 },
-        // Junk never renders.
+        // From before May 2024: listed, and says so when chosen (below).
         { id: 6, name: 'Broken', positions: 'not json', user_id: 1 },
       ]),
     );
@@ -76,7 +76,25 @@ describe('SavedLayoutsMenu — listing', () => {
     expect(select).toHaveTextContent('Older wall');
     expect(select).not.toHaveTextContent('Auto');
     expect(select).not.toHaveTextContent('4 Wide');
-    expect(select).not.toHaveTextContent('Broken');
+    expect(select).toHaveTextContent('Broken');
+  });
+
+  it('choosing a pre-2024 row says it cannot be read and leaves the wall alone', async () => {
+    const user = userEvent.setup();
+    const onLoad = vi.fn();
+    server.use(listResponse([{ id: 6, name: 'Old wall', positions: '{"mon_1":{"float":"left"}}', user_id: 1 }]));
+    renderMenu({ onLoad });
+    const select = await screen.findByRole('combobox', { name: /saved layouts/i });
+    await waitFor(() => expect(select).toHaveTextContent('Old wall'));
+    await user.selectOptions(select, '6');
+    const dialog = await screen.findByRole('dialog', { name: 'Error reading Layout' });
+    expect(dialog).toHaveTextContent('It is necessary to place monitors again and resave the Layout.');
+    expect(onLoad).not.toHaveBeenCalled();
+    // The modal has its own × called Close.
+    await user.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // It stays chosen, so it can be saved over, renamed or deleted.
+    expect(screen.getByRole('button', { name: /^delete$/i })).toBeEnabled();
   });
 });
 

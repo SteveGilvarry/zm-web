@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import { Modal } from '@/components/common/Modal';
 import { exportEvents } from '@/api/eventVideos';
 import { getEventVideoUrl } from '@/api/events';
+import { getStorageList } from '@/api/storage';
 import { useAuthStore } from '@/stores/auth';
 import type { ZmEvent } from '@/types';
 import { capExportIds, EXPORT_MAX_EVENTS, saveBlob, mediaSize, type MediaDialogVariant } from './eventMedia';
@@ -27,10 +29,16 @@ type Status =
   | { kind: 'done'; blob: Blob | null; filename: string; href?: string }
   | { kind: 'error'; message: string };
 
+/** Legacy's `pattern` on the file name box (download.php). */
+const FILE_NAME = /^[A-Za-z0-9 ().:-]+$/;
+
+/** Legacy's `zmDownload-<connkey>`: a number so two downloads do not collide. */
+const defaultFileName = () => `zmDownload-${Math.floor(Math.random() * 999_999) + 1}`;
+
 /**
  * Legacy's Download Video dialog (`ajax/modals/download.php`, driven by
  * `skins/classic/js/export.js`): what is being downloaded and roughly how
- * big, the archive format, Generate Download, then a link to the result.
+ * big, the room on the disk, the file name, the archive format, Generate Download, then a link to the result.
  * Opened from the events list on the ticked rows and from Montage Review on
  * the events in the window.
  *
@@ -55,24 +63,43 @@ function DownloadForm({ onClose, ids, events, totalMatches, variant = 'modern' }
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
 
   const known = events?.filter((e) => cap.ids.includes(e.id)) ?? [];
-  const approx = mediaSize(variant, known.reduce((sum, e) => sum + (e.disk_space ?? 0), 0));
+  const approxBytes = known.reduce((sum, e) => sum + (e.disk_space ?? 0), 0);
+  const approx = mediaSize(variant, approxBytes);
+
+  // Legacy prints the free space of ZM_DIR_EXPORTS, for several events only.
+  // zm-api does not serve that directory; the storage the events are on is
+  // the nearest disk it reports.
+  const { data: storages } = useQuery({
+    queryKey: ['storage'],
+    queryFn: () => getStorageList({ page: 1, page_size: 100 }),
+    enabled: cap.ids.length > 1,
+    staleTime: 5 * 60_000,
+  });
+  const disk = known.length > 1
+    ? storages?.items.find((s) => s.id === known[0].storage_id && s.filesystem) ?? null
+    : null;
+  const freeBytes = disk?.filesystem?.available_bytes ?? 0;
+  const remaining = freeBytes - approxBytes;
+
+  const [fileName, setFileName] = useState(defaultFileName);
+  const nameOk = FILE_NAME.test(fileName);
 
   const run = async () => {
     if (format === 'mp4' && single) {
       const href = getEventVideoUrl(cap.ids[0], token ?? undefined);
       const a = document.createElement('a');
       a.href = href;
-      a.download = '';
+      a.download = `${fileName}.mp4`;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setStatus({ kind: 'done', blob: null, filename: known[0]?.default_video || `${cap.ids[0]}.mp4`, href });
+      setStatus({ kind: 'done', blob: null, filename: `${fileName}.mp4`, href });
       return;
     }
     setStatus({ kind: 'running' });
     try {
-      const { blob, filename } = await exportEvents({ ids: cap.ids, include: ['video'] });
-      const name = filename || 'zmDownload.zip';
+      const { blob } = await exportEvents({ ids: cap.ids, include: ['video'] });
+      const name = `${fileName}.zip`;
       saveBlob(blob, name);
       setStatus({ kind: 'done', blob, filename: name });
     } catch (err) {
@@ -91,11 +118,42 @@ function DownloadForm({ onClose, ids, events, totalMatches, variant = 'modern' }
           ) : (
             <p>{t('Downloading {{count}} events. Resulting file should be approximately {{size}}', { count: cap.ids.length, size: approx })}</p>
           )}
+          {disk && (
+            <>
+              <p title={t("The disk the events are stored on. zm-api does not report the export folder's disk.")}>
+                {t("Free space on disk '{{path}}': {{size}}", { path: disk.path, size: mediaSize(variant, freeBytes) })}
+              </p>
+              <p>
+                {t('Will remain free: {{size}}', {
+                  size: `${remaining < 0 ? '-' : ''}${mediaSize(variant, Math.abs(remaining))}`,
+                })}
+              </p>
+            </>
+          )}
           {matched > cap.ids.length && (
             <p role="note" className="text-warn" data-testid="download-cap-notice">
               {t('Warning: Too many recordings specified. Only the first {{max}} of {{total}} will be downloaded.', {
                 max: EXPORT_MAX_EVENTS, total: matched,
               })}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">{t('Download File Name')}</span>
+            <input
+              type="text"
+              value={fileName}
+              onChange={(e) => setFileName(e.target.value)}
+              aria-invalid={!nameOk}
+              aria-describedby={nameOk ? undefined : 'download-name-hint'}
+              className="flex-1 min-w-48 px-2 py-1 bg-surface border border-border-subtle rounded text-fg focus:outline-none focus:border-accent"
+            />
+          </label>
+          {!nameOk && (
+            <p id="download-name-hint" className="mt-1 text-danger">
+              {t('Use letters, digits, spaces and ( ) . : - only.')}
             </p>
           )}
         </div>
@@ -124,7 +182,7 @@ function DownloadForm({ onClose, ids, events, totalMatches, variant = 'modern' }
             variant={variant}
             primary
             onClick={() => void run()}
-            disabled={cap.ids.length === 0 || status.kind === 'running'}
+            disabled={cap.ids.length === 0 || !nameOk || status.kind === 'running'}
           >
             {t('Generate Download')}
           </MediaButton>
@@ -137,7 +195,7 @@ function DownloadForm({ onClose, ids, events, totalMatches, variant = 'modern' }
           <div className="space-y-1">
             <MediaStatus tone="ok">{t('Export Succeeded')}</MediaStatus>
             {status.href ? (
-              <a href={status.href} download className="text-accent underline">
+              <a href={status.href} download={status.filename} className="text-accent underline">
                 {t('Download "{{file}}"', { file: status.filename })}
               </a>
             ) : status.blob && (

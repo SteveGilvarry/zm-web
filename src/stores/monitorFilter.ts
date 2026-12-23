@@ -1,16 +1,16 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist, type PersistStorage } from 'zustand/middleware';
+import { filterStorage } from './filterStorage';
 
 /**
  * State for the shared <MonitorFilterBar/> mounted on Console, Montage, and
  * Montage Review. Each chip stores the SELECTED option set; an empty array
  * means "no filter applied" (i.e. every value passes).
  *
- * Selections persist in sessionStorage so refining a filter on Console and
- * navigating to Montage carries the choices over without forcing the
- * operator to redo them. We deliberately use sessionStorage (not
- * localStorage) — the filter is a transient working set, not a permanent
- * preference, and survives only the current browser tab session.
+ * Selections persist across pages and browser sessions, as legacy's
+ * `zmFilter_*` cookies do (see `filterStorage`). A stored id can outlive the
+ * group or monitor it names; `useMonitorFilter` and `useMonitorFilterRow`
+ * ignore those, so a leftover pick cannot hide cameras.
  */
 export interface MonitorFilterState {
   /** Selected group ids. Empty = "all groups". */
@@ -81,8 +81,7 @@ export const useMonitorFilterStore = create<MonitorFilterState>()(
     }),
     {
       name: 'zm-monitor-filter',
-      // sessionStorage — the filter is per-session, not per-user-forever.
-      storage: createJSONStorage(() => sessionStorage),
+      storage: filterStorage as PersistStorage<Partial<MonitorFilterState>>,
       // Version 1: Status holds runtime states and Source is text. A tab
       // still holding the old config-state tokens or driver types drops them.
       version: 1,

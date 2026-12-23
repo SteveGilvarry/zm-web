@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Page, Response } from '@playwright/test';
-import { test, expect, eventLink, gotoSkin, SKINS, seededOnly, type Skin } from './fixtures';
+import { test, expect, eventLink, gotoSkin, SKINS, seededOnly, apiFetch, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
 import { expectNoRequest } from './helpers/requests';
 import { expectPath } from './helpers/url';
@@ -325,5 +325,135 @@ test.describe('Events list', () => {
       await row.locator('td').filter({ hasNot: page.locator('a, button, input') }).first().dblclick();
       await expectPath(page, `/events/${SEED.events.last}`);
     });
+
+    test(`${skin}: a filter's terms fill the strip and an edit takes them over @flow:events.terms-in-strip @skin:${skin} @route:events.list`, async ({
+      loggedInPage: page,
+    }) => {
+      const terms = JSON.stringify([{ attr: 'MonitorId', op: '=', val: String(SEED.monitors.driveway) }]);
+      const listed = eventsList(page, (q) => q.has('monitor_id'));
+      await gotoSkin(page, `/events?terms=${encodeURIComponent(terms)}`, skin);
+      expect(await total(await listed)).toBe(8);
+      await expect(page.getByTestId('events-terms-banner')).toHaveCount(0);
+
+      const narrowed = eventsList(page, (q) => q.has('archived'));
+      await UI[skin].archivedOnly(page);
+      expect(new URL((await narrowed).url()).searchParams.get('monitor_id')).toBe(String(SEED.monitors.driveway));
+      await expect(page).toHaveURL(new RegExp(`monitor_id=${SEED.monitors.driveway}`));
+      await expect(page).not.toHaveURL(/terms=/);
+    });
+
+    test(`${skin}: the paging switch lists every event @flow:events.show-all-rows @skin:${skin} @route:events.list`, async ({
+      loggedInPage: page,
+    }) => {
+      await openAllEvents(page, skin);
+      await expect(UI[skin].perPage(page).locator('option').last()).toHaveText('All');
+      const checkboxes = page.getByRole('checkbox', { name: /^Select event \d+$/ });
+      await page.getByRole('button', { name: skin === 'classic' ? 'Hide pagination' : 'Show all rows' }).click();
+      await expect(checkboxes).toHaveCount(SEED.events.count);
+      await expect(page).toHaveURL(/page_size=0/);
+      await page.getByRole('button', { name: skin === 'classic' ? 'Show pagination' : 'Show all rows' }).click();
+      await expect(page).not.toHaveURL(/page_size=0/);
+    });
+
+    test(`${skin}: hovering a thumbnail opens the large preview @flow:events.hover-preview @skin:${skin} @route:events.list`, async ({
+      loggedInPage: page,
+    }) => {
+      // The seed has no image files; a one-pixel stand-in keeps the
+      // thumbnail on screen, where a missing one hides itself.
+      await page.route(/\/api\/v3\/events\/\d+\/thumbnail/, (route) => route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90"/></svg>',
+      }));
+      await openAllEvents(page, skin);
+      const id = SEED.events.last;
+      await page.getByTestId(`event-thumb-${id}`).hover();
+      const popup = page.getByTestId(`event-thumb-popup-${id}`);
+      await expect(popup).toBeVisible();
+      // The last event is from a camera mounted on its side, which modern turns
+      // upright: whichever way round, the still fills its frame and no more.
+      const still = popup.locator('img');
+      const box = (await still.boundingBox())!;
+      const frame = (await still.locator('..').boundingBox())!;
+      expect(Math.max(box.width, box.height)).toBeGreaterThan(page.viewportSize()!.height * 0.6);
+      expect(Math.abs(box.width - frame.width)).toBeLessThan(2);
+      expect(Math.abs(box.height - frame.height)).toBeLessThan(2);
+      await page.mouse.move(0, 0);
+      await expect(popup).toHaveCount(0);
+    });
   }
+});
+
+test.describe('Manage Tags and the Export page', () => {
+  test.skip(seededOnly.condition, seededOnly.reason);
+
+  for (const skin of SKINS) {
+    test(`${skin}: Manage Tags renames a tag and deletes an unused one @flow:events.manage-tags @skin:${skin} @route:events.tags`, async ({
+      loggedInPage: page,
+    }, testInfo) => {
+      // Its own tag, so no other test sees the change.
+      const name = `e2e-tmp-${testInfo.project.name}-${skin}-${Date.now()}`.slice(0, 60);
+      const renamed = `${name}-b`;
+      const made = await apiFetch(page, '/api/v3/tags', { method: 'POST', body: { name } });
+      expect(made.status).toBeLessThan(300);
+      const { id } = made.body as { id: number };
+      try {
+        await gotoSkin(page, '/events', skin);
+        await page.getByRole('link', { name: 'Manage Tags' }).click();
+        await expectPath(page, '/events/tags');
+        // Seeded tags carry events, so they link to them and cannot be deleted.
+        await expect(page.getByRole('link', { name: /events tagged e2e-person$/ })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Delete tag e2e-person' })).toHaveCount(0);
+
+        await page.getByRole('textbox', { name: `Name of tag ${name}`, exact: true }).fill(renamed);
+        await page.getByRole('button', { name: `Save tag ${name}`, exact: true }).click();
+        await expect(page.getByRole('textbox', { name: `Name of tag ${renamed}`, exact: true })).toHaveValue(renamed);
+
+        page.once('dialog', (dialog) => void dialog.accept());
+        await page.getByRole('button', { name: `Delete tag ${renamed}`, exact: true }).click();
+        await expect(page.getByRole('textbox', { name: `Name of tag ${renamed}`, exact: true })).toHaveCount(0);
+      } finally {
+        await apiFetch(page, `/api/v3/tags/${id}`, { method: 'DELETE' });
+      }
+    });
+
+    test(`${skin}: the Export page lists the picked events and asks for the ticked parts @flow:events.export-page @skin:${skin} @route:events.export`, async ({
+      loggedInPage: page,
+    }) => {
+      const id = SEED.events.withFrames[0];
+      if (skin === 'classic') {
+        // Legacy's way in: Export on the event itself.
+        await gotoSkin(page, `/events/${id}`, skin);
+        await page.getByRole('link', { name: 'Export', exact: true })
+          .or(page.getByRole('button', { name: 'Export', exact: true })).first().click();
+        await expectPath(page, '/events/export');
+      } else {
+        await gotoSkin(page, `/events/export?eids=${id}`, skin);
+      }
+      await expect(page.getByTestId('export-events').locator(`a[href^="/events/${id}"]`).first()).toBeVisible();
+
+      // The seed has no media, so the archive itself is stood in for.
+      let sent: { ids: number[]; include: string[] } | null = null;
+      await page.route('**/api/v3/events/export', async (route) => {
+        sent = route.request().postDataJSON() as typeof sent;
+        await route.fulfill({ contentType: 'application/zip', body: 'PK' });
+      });
+      await page.getByRole('checkbox', { name: 'Export Image Files' }).uncheck();
+      await page.getByRole('button', { name: 'Export', exact: true }).click();
+      await expect(page.getByText(/Export Succeeded/)).toBeVisible();
+      expect(sent!.ids).toEqual([id]);
+      expect(sent!.include).not.toContain('images');
+    });
+  }
+});
+
+test('modern: the toolbar keeps to one line on a 1280 px laptop @skin:modern @route:events.list', async ({
+  loggedInPage: page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await gotoSkin(page, '/events', 'modern');
+  const search = page.getByRole('searchbox', { name: 'Search events' });
+  const refresh = page.getByRole('button', { name: 'Refresh events' });
+  await expect(refresh).toBeVisible();
+  const top = async (l: typeof search) => { const b = (await l.boundingBox())!; return b.y + b.height / 2; };
+  expect(Math.abs((await top(refresh)) - (await top(search)))).toBeLessThan(8);
 });

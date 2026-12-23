@@ -40,6 +40,9 @@ const VIEWER = {
   },
 } as unknown as UserClaims;
 
+const downloadRows = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tableExport', async (original) => ({ ...(await original<object>()), downloadRows }));
+
 const paged = <T,>(items: T[]) => ({
   items, total: items.length, per_page: 200, current_page: 1, last_page: 1,
 });
@@ -84,6 +87,8 @@ afterEach(() => {
   server.resetHandlers();
   created.length = 0;
   deleted.length = 0;
+  downloadRows.mockClear();
+  localStorage.clear();
   useToastStore.getState().clear();
   vi.restoreAllMocks();
 });
@@ -234,5 +239,54 @@ describe('ClassicReportsListPage — extra paths', () => {
 
     expect(await screen.findByText('Cannot reach the server.')).toBeInTheDocument();
     expect(screen.queryByText('No matching records found')).toBeNull();
+  });
+});
+
+describe('Classic reports list: bootstrap-table tools', () => {
+  const MANY = Array.from({ length: 12 }, (_, i) => ({ ...REPORTS[0], id: i + 1, name: `Report ${i + 1}` }));
+  const rows = () => screen.getAllByTestId(/^report-row-/);
+
+  async function mountMany() {
+    stub(MANY);
+    const { default: Page } = await import('./reports.list');
+    renderWithProviders(<Page />);
+    await screen.findByTestId('report-row-1');
+    return userEvent.setup();
+  }
+
+  it('switches pagination off and on', async () => {
+    const user = await mountMany();
+    expect(rows()).toHaveLength(10);
+    await user.click(screen.getByRole('button', { name: 'Hide pagination' }));
+    expect(rows()).toHaveLength(12);
+    expect(screen.queryByLabelText('Rows per page')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show pagination' }));
+    expect(rows()).toHaveLength(10);
+  });
+
+  it('hides a column and exports the rows and columns on screen, dated as legacy dates them', async () => {
+    const user = await mountMany();
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Ending' }));
+    expect(screen.queryByRole('columnheader', { name: 'Ending' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Export data' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV' }));
+    const [out, columns, format] = downloadRows.mock.calls[0];
+    expect(format).toBe('csv');
+    expect(columns.map((c: { label: string }) => c.label)).toEqual(['Id', 'Name', 'Starting', 'Interval']);
+    expect(out).toHaveLength(10);
+    expect(out[0]).toMatchObject({ id: 1, name: 'Report 1', interval: 60 });
+    expect(out[0].start).toMatch(/^5\/2[45]\/26, \d{1,2}:00:00 [AP]M \S+/);
+    expect(screen.getByTestId('report-row-1')).toHaveTextContent(out[0].start);
+  });
+
+  it('puts the table in fullscreen', async () => {
+    const user = await mountMany();
+    const request = vi.fn(() => Promise.resolve());
+    Element.prototype.requestFullscreen = request;
+    await user.click(screen.getByRole('button', { name: 'Toggle fullscreen' }));
+    expect((request.mock.contexts[0] as unknown as Element).contains(screen.getByTestId('reports-table'))).toBe(true);
+    Reflect.deleteProperty(Element.prototype, 'requestFullscreen');
   });
 });

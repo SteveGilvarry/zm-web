@@ -21,7 +21,7 @@ import { DEFAULT_STAGE_SIZE } from '@/features/monitors/watchStage';
 setupMockServer();
 
 beforeEach(() => {
-  // The filter bar is shared with Console / Montage through sessionStorage.
+  // The filter bar is shared with Console / Montage through localStorage.
   useMonitorFilterStore.getState().reset();
   window.sessionStorage.clear();
   window.localStorage.clear();

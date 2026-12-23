@@ -72,12 +72,14 @@ describe('useAccountForm — edit', () => {
     expect(hits).toBe(0);
   });
 
-  it('editPatch: blank password is "keep", cleared language goes over as null', () => {
+  it('editPatch: blank password is "keep", a cleared language or home view goes over as empty', () => {
     const form = {
       username: 'ops', password: '', confirmPassword: '', name: 'Ops', email: 'ops@example.com', phone: '555',
       enabled: 1, language: '', homeView: 'console', apiEnabled: 1, roleId: '',
     };
-    expect(editPatch({ ...existing, language: 'fr_fr', home_view: 'console' }, form, false)).toEqual({ language: null });
+    expect(editPatch({ ...existing, language: 'fr_fr', home_view: 'console' }, form, false)).toEqual({ language: '' });
+    // zm-api reads null as "leave unchanged", so '' is what clears.
+    expect(editPatch({ ...existing, home_view: 'montage' }, { ...form, homeView: '' }, false)).toEqual({ home_view: '' });
     expect(editPatch({ ...existing, home_view: 'console' }, { ...form, phone: '' }, false)).toEqual({ phone: '' });
   });
 
@@ -118,7 +120,7 @@ describe('useAccountForm — edit', () => {
     expect(values).toContain('en_gb');
     expect(values).toContain('de_de');
     expect(values.at(-1)).toBe('xx_yy');
-    expect(result.current.homeViews).toEqual(['console', 'events', 'map', 'montage', 'montagereview', 'watch']);
+    expect(result.current.homeViews.map((o) => o.value)).toEqual(['', 'console', 'events', 'map', 'montage', 'montagereview', 'watch']);
   });
 
   it('create still sends the full account', async () => {
@@ -141,7 +143,7 @@ describe('useAccountForm — edit', () => {
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toMatchObject({
       username: 'new', password: 'pw', email: 'n@example.com', enabled: 1,
-      language: 'en_gb', home_view: 'console', api_enabled: 1,
+      language: 'en_gb', home_view: '', api_enabled: 1,
     });
   });
 });
@@ -149,7 +151,7 @@ describe('useAccountForm — edit', () => {
 describe('username pattern and self-edit', () => {
   it('rejects usernames outside [A-Za-z0-9 .@]+ before any request', async () => {
     const { isValidUsername } = await import('./useAccountForm');
-    expect(isValidUsername('ops.user@site 2')).toBe(true);
+    expect(isValidUsername('ops_user@site 2.x')).toBe(true);
     expect(isValidUsername('bad/name')).toBe(false);
     expect(isValidUsername('')).toBe(false);
 

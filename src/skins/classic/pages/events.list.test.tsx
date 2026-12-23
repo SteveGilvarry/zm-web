@@ -433,7 +433,7 @@ describe('ClassicEventsListPage — filters', () => {
     await waitFor(() => expect(JSON.stringify(previewBody)).toContain('"value":[1,2]'));
   });
 
-  it('totals Duration and DiskSpace over the whole result, not the page', async () => {
+  it('totals Duration and DiskSpace over the rows on the page, as 1.39.59 does', async () => {
     stub();
     server.use(http.get('/api/v3/events', ({ request }) => {
       eventRequests.push(new URL(request.url).searchParams);
@@ -442,9 +442,9 @@ describe('ClassicEventsListPage — filters', () => {
       }));
     }));
     await mountAndSettle();
-    expect(eventRequests.at(-1)?.get('totals')).toBe('true');
-    expect(screen.getByTestId('events-total-duration')).toHaveTextContent('01:02:05');
-    expect(screen.getByTestId('events-total-disk-space')).toHaveTextContent('3.00GB');
+    // The one row listed, not the 400 matches.
+    expect(screen.getByTestId('events-total-duration')).toHaveTextContent('00:00:30');
+    expect(screen.getByTestId('events-total-disk-space')).toHaveTextContent('1.00MB');
   });
 
   it('links the Timeline button to /timeline with the filters', async () => {
@@ -459,9 +459,20 @@ describe('ClassicEventsListPage — filters', () => {
     expect(url.searchParams.has('page')).toBe(false);
   });
 
-  it('shows a term list from the filter editor in place of the strip', async () => {
-    const user = userEvent.setup();
+  it('shows a filter\'s terms in the strip, ready to edit', async () => {
     initialSearch = { terms: JSON.stringify([{ attr: 'MonitorId', op: '=', val: '2' }]) };
+    stub();
+    await mountAndSettle();
+    expect(chosenChips('Monitor')).toHaveLength(1);
+    expect(screen.getByTestId('events-filter-bar')).not.toHaveClass('hidden');
+    expect(screen.queryByTestId('events-terms-banner')).toBeNull();
+    expect(screen.queryByTestId('default-hour-hint')).toBeNull();
+    expect(eventRequests.at(-1)?.get('monitor_id')).toBe('2');
+  });
+
+  it('shows a term list the strip cannot hold in place of the strip', async () => {
+    const user = userEvent.setup();
+    initialSearch = { terms: JSON.stringify([{ attr: 'MonitorId', op: '!=', val: '2' }]) };
     stub();
     let previewBody: Record<string, unknown> | null = null;
     server.use(http.post('/api/v3/filters/preview', async ({ request }) => {
@@ -470,10 +481,10 @@ describe('ClassicEventsListPage — filters', () => {
     }));
     await mount();
     expect(await screen.findByRole('link', { name: 'Event-9' })).toBeInTheDocument();
-    expect(JSON.stringify(previewBody)).toContain('"field":"monitor_id","op":"eq","value":2');
+    expect(JSON.stringify(previewBody)).toContain('"field":"monitor_id","op":"ne","value":2');
 
     const banner = screen.getByTestId('events-terms-banner');
-    expect(banner).toHaveTextContent('Monitor Id equal to 2');
+    expect(banner).toHaveTextContent('Monitor Id not equal to 2');
     expect(screen.getByTestId('events-filter-bar')).toHaveClass('hidden');
     // No last-hour seed: the operator asked for the filter's matches.
     expect(screen.queryByTestId('default-hour-hint')).toBeNull();
@@ -732,8 +743,8 @@ describe('ClassicEventsListPage: legacy toolbar and export cells (EV-3)', () => 
     await mountAndSettle();
     const left = screen.getByTestId('events-left-buttons');
     const titles = Array.from(left.querySelectorAll('a, button')).map((el) => el.getAttribute('title'));
-    // Manage Tags (#tagsBtn) needs the tags page, which does not exist yet: no slot.
-    expect(titles).toEqual(['Back', 'Refresh', 'Show Timeline', 'Filter', 'Hide filter bar']);
+    expect(titles).toEqual(['Back', 'Refresh', 'Show Timeline', 'Filter', 'Manage Tags', 'Hide filter bar']);
+    expect(within(left).getByRole('link', { name: 'Manage Tags' })).toHaveAttribute('href', '/events/tags');
     // Reset filters is not a legacy button; it stays, at the end of the filter bar.
     expect(within(screen.getByTestId('events-filter-bar')).getByRole('button', { name: 'Reset filters' })).toBeInTheDocument();
   });

@@ -3,7 +3,7 @@ import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
 import {
-  Pause, Play, Radio, Calendar, FastForward, Filter,
+  Pause, Play, Radio, Calendar, FastForward, Filter, Maximize,
   ZoomIn, ZoomOut, ChevronLeft, ChevronRight, Maximize2, Download, List,
 } from 'lucide-react';
 import { AppShell } from '@/skins/AppShell';
@@ -12,9 +12,11 @@ import { StreamCell } from '@/components/common/StreamCell';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { MontageReviewCell } from '@/features/montagereview/MontageReviewCell';
 import { MontageReviewTimeline } from '@/features/montagereview/MontageReviewTimeline';
+import { fitPlacements, scaledCells } from '@/features/montagereview/reviewWall';
 import { ReviewDownloadVideo } from '@/features/montagereview/ReviewDownloadVideo';
 import { Chip, MonitorFilterBar } from '@/features/monitors/MonitorFilterBar';
 import { REVIEW_ANY_TAG, REVIEW_NO_TAG } from '@/features/montagereview/useReviewEvents';
+import { useMeasuredBox } from '@/features/monitors/useStageFit';
 import { useMonitorFilter } from '@/features/monitors/useMonitorFilter';
 import {
   useReviewRangePresets,
@@ -37,6 +39,9 @@ const selectField = clsx(
 // The bar reports through the shared filter store, which the page reads for
 // itself (useMonitorFilter below), so its callback has nothing left to do.
 const noop = () => {};
+
+/** The wall's `p-2`, in pixels. */
+const WALL_PADDING = 8;
 
 /**
  * Montage Review — the modern frame.
@@ -87,6 +92,14 @@ export default function MontageReviewPage() {
 
   const fmt = (d: Date) => d.toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
 
+  // Fit packs the wall into the region it has; before the region is measured,
+  // or when nothing fits, the cells fall back to an even grid.
+  const [wallRef, wallBox] = useMeasuredBox<HTMLDivElement>();
+  const fitted = page.fit
+    ? fitPlacements(selectedMonitors, wallBox.width - 2 * WALL_PADDING, wallBox.height - 2 * WALL_PADDING, page.monitorZoom)
+    : null;
+  const cellStyles = fitted ?? (page.fit ? null : scaledCells(selectedMonitors, page.scale, page.monitorZoom));
+
   if (!page.isAuthenticated) return null;
 
   const chip = (active: boolean) =>
@@ -99,7 +112,7 @@ export default function MontageReviewPage() {
     <AppShell title={t('Montage Review')}>
       <main className="flex-1 min-h-0 min-w-0 flex flex-col">
         {/* Window + transport, in one line. */}
-        <div className="flex items-center gap-2 px-3 h-11 shrink-0 border-b border-border-subtle bg-surface">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-11 shrink-0 border-b border-border-subtle bg-surface">
           <div className="flex items-center gap-0.5 shrink-0" role="group" aria-label={t('Range')}>
             {rangePresets.map((r) => (
               <button
@@ -237,6 +250,36 @@ export default function MontageReviewPage() {
               </>
             )}
 
+            {/* Legacy's Fit button and Scale slider; Fit is the default and
+                hides the slider. */}
+            <ToolbarDisclosure label={t('Size')} icon={Maximize} count={page.fit ? 0 : 1} align="end">
+              <div className="flex flex-col gap-3 min-w-[12rem] text-xs text-fg-dim">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={page.fit}
+                    onChange={(e) => page.setFit(e.target.checked)}
+                    className="accent-accent"
+                  />
+                  {t('Fit all monitors on screen')}
+                </label>
+                {!page.fit && (
+                  <label className="flex items-center gap-2">
+                    {t('Scale')}
+                    <input
+                      type="range" min={0.1} max={1} step={0.1}
+                      value={page.scale}
+                      onChange={(e) => page.setScale(Number(e.target.value))}
+                      aria-label={t('Scale')}
+                      aria-valuetext={t('{{scale}} x', { scale: page.scale.toFixed(2) })}
+                      className="flex-1 min-w-0 accent-accent"
+                    />
+                    <span className="tabular-nums">{t('{{scale}} x', { scale: page.scale.toFixed(2) })}</span>
+                  </label>
+                )}
+              </div>
+            </ToolbarDisclosure>
+
             <ToolbarDisclosure
               label={t('Filters')}
               icon={Filter}
@@ -322,55 +365,70 @@ export default function MontageReviewPage() {
           <div className="flex-1 min-h-0 flex flex-col">
             <RequirePerm feature={isLive ? 'stream' : 'events'} level="View" fallback="message">
               <div
+                ref={wallRef}
                 dir="ltr"
-                // `auto-rows-max`: inside this fixed-height scroller Chrome
-                // sizes auto rows to fit the box, not the cells, and cells
-                // with an aspect ratio (portrait cameras especially) then
-                // overlap the row below. Max-content rows let the wall scroll.
-                className="flex-1 min-h-0 overflow-auto p-2 grid gap-2 content-start auto-rows-max"
+                className="flex-1 min-h-0 overflow-auto p-2"
                 data-testid="review-modern-grid"
+                data-fit={fitted ? 'true' : undefined}
                 // Focusable and named, so a keyboard can scroll the wall.
                 tabIndex={0}
                 role="group"
                 aria-label={t('Review grid')}
-                style={{
-                  gridTemplateColumns: `repeat(${reviewGridColumns(selectedMonitors.length)}, minmax(0, 1fr))`,
-                }}
               >
-                {selectedMonitors.map((m) =>
-                  isLive ? (
-                    <div key={m.id} className="relative aspect-video">
-                      <StreamCell
-                        protocol="hls"
-                        monitorId={m.id}
-                        monitorName={m.name}
-                        orientation={m.orientation}
-                        autoStart
-                        compact
-                      />
-                    </div>
-                  ) : (
-                    <MontageReviewCell
+                <div
+                  // `auto-rows-max`: with auto rows Chrome sizes them to the
+                  // box, not the cells, and cells with an aspect ratio
+                  // (portrait cameras especially) then overlap the row below.
+                  className={fitted
+                    ? 'relative h-full'
+                    : cellStyles
+                      ? 'flex flex-wrap gap-2 justify-center'
+                      : 'grid gap-2 content-start auto-rows-max'}
+                  style={cellStyles ? undefined : {
+                    gridTemplateColumns: `repeat(${reviewGridColumns(selectedMonitors.length)}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {selectedMonitors.map((m) => (
+                    <div
                       key={m.id}
-                      monitor={m}
-                      currentTime={clock.currentTime}
-                      rangeStart={clock.rangeStart}
-                      rangeEnd={clock.rangeEnd}
-                      isPlaying={clock.isPlaying}
-                      speed={clock.speed}
-                      filters={page.filters}
-                    />
-                  ),
-                )}
+                      title={`${m.id} ${m.name}`}
+                      className={clsx('relative border border-border-subtle', !cellStyles && isLive && 'aspect-video')}
+                      style={{ ...cellStyles?.get(m.id), borderColor: m.web_colour || undefined }}
+                    >
+                      {isLive ? (
+                        <StreamCell
+                          protocol="hls"
+                          monitorId={m.id}
+                          monitorName={m.name}
+                          orientation={m.orientation}
+                          autoStart
+                          compact
+                        />
+                      ) : (
+                        <MontageReviewCell
+                          monitor={m}
+                          currentTime={clock.currentTime}
+                          rangeStart={clock.rangeStart}
+                          rangeEnd={clock.rangeEnd}
+                          isPlaying={clock.isPlaying}
+                          speed={clock.speed}
+                          filters={page.filters}
+                          fill={!!cellStyles}
+                          onZoom={cellStyles ? (factor) => page.zoomMonitor(m.id, factor) : undefined}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             </RequirePerm>
 
             {/* Legacy's `#fps` line under the wall. */}
             {!isLive && (
               <p className="shrink-0 px-3 py-1 text-xs text-fg-faint tabular-nums" data-testid="review-fps">
-                {clock.displayRate == null
+                {page.displayRate == null
                   ? t('evaluating fps')
-                  : t('Display refresh rate is {{rate}} per second', { rate: clock.displayRate.toFixed(1) })}
+                  : t('Display refresh rate is {{rate}} per second', { rate: page.displayRate.toFixed(1) })}
               </p>
             )}
 

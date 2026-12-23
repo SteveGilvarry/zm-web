@@ -150,4 +150,21 @@ describe('Classic Options page', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(useUiStore.getState().skin).toBe('modern');
   });
+
+  it('This Session sets the Navbar Type on Save and remembers it', async () => {
+    seed();
+    const user = userEvent.setup();
+    mockSearch.category = 'display';
+    useUiStore.setState({ skin: 'classic', classicNavbar: 'normal' });
+    renderWithProviders(<ClassicOptionsPage />);
+    const group = await screen.findByRole('radiogroup', { name: 'Navbar Type' });
+    expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['normal', 'collapsed', 'left']);
+    expect(within(group).getByRole('radio', { name: 'Normal' })).toBeChecked();
+    await user.click(within(group).getByRole('radio', { name: 'Left' }));
+    expect(useUiStore.getState().classicNavbar).toBe('normal');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(useUiStore.getState().classicNavbar).toBe('left');
+    expect(JSON.parse(localStorage.getItem('zm-ui')!).state.classicNavbar).toBe('left');
+    useUiStore.setState({ classicNavbar: 'normal' });
+  });
 });

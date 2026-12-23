@@ -59,13 +59,13 @@ describe('RuleBuilder — existing terms', () => {
     expect(screen.getByDisplayValue('50')).toBeInTheDocument();
   });
 
-  it('groups server-side-only attributes separately and lists all 43', () => {
+  it('groups server-side-only attributes separately and lists all 47', () => {
     mount(query);
     const attr = within(screen.getAllByTestId('filter-term')[0]).getByLabelText('Attribute');
     const groups = attr.querySelectorAll('optgroup');
     expect(groups).toHaveLength(2);
     expect(groups[1].getAttribute('label')).toMatch(/server-side evaluation only/i);
-    expect(attr.querySelectorAll('option')).toHaveLength(43);
+    expect(attr.querySelectorAll('option')).toHaveLength(47);
     expect(within(groups[1]).getByText('Disk Percent')).toBeInTheDocument();
     expect(within(groups[0]).getByText('Archive Status')).toBeInTheDocument();
   });

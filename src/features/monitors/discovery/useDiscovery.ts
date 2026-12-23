@@ -27,6 +27,8 @@ export interface DiscoveryState {
   setUsername: (v: string) => void;
   setPassword: (v: string) => void;
   inspect: () => void;
+  /** Inspect this address now, without the sign-in step (classic asks for both on one page). */
+  inspectAt: (xaddr: string, candidate?: CameraCandidate) => void;
   /** One-shot add: the backend inspects and creates the monitor itself. */
   onboard: (profileToken: string) => void;
   back: () => void;
@@ -52,7 +54,7 @@ export function useDiscovery(onCreated?: (monitor: Monitor) => void): DiscoveryS
     onError: toast.apiError,
   });
   const inspect = useMutation({
-    mutationFn: () => inspectCamera({ xaddr: xaddr.trim(), username, password }),
+    mutationFn: (address: string) => inspectCamera({ xaddr: address.trim(), username, password }),
     onSuccess: () => setStep('profiles'),
     onError: toast.apiError,
   });
@@ -85,7 +87,12 @@ export function useDiscovery(onCreated?: (monitor: Monitor) => void): DiscoveryS
     setXaddr: (v) => { setXaddr(v); if (step === 'scan' && v.trim()) setStep('inspect'); },
     setUsername,
     setPassword,
-    inspect: () => { if (xaddr.trim()) inspect.mutate(); },
+    inspect: () => { if (xaddr.trim()) inspect.mutate(xaddr); },
+    inspectAt: (address, candidate) => {
+      setSelected(candidate ?? null);
+      setXaddr(address);
+      inspect.mutate(address);
+    },
     onboard: (profileToken) => { if (xaddr.trim()) onboard.mutate(profileToken); },
     back: () => {
       if (step === 'profiles') { inspect.reset(); setStep('inspect'); }

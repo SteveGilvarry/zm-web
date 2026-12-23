@@ -66,6 +66,8 @@ export function useDateTimeFormat(defaults?: {
   date?: string;
   time?: string;
   dateTime?: string;
+  /** Intl options instead of a pattern. Pass a constant, not a new object. */
+  dateTimeOptions?: Intl.DateTimeFormatOptions;
 }): DateTimeFormatters {
   const { i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language ?? undefined;
@@ -79,7 +81,8 @@ export function useDateTimeFormat(defaults?: {
         dateTimePattern: data?.datetime_format || defaults?.dateTime,
         timeZone: data?.timezone,
         locale,
+        dateTimeOptions: defaults?.dateTimeOptions,
       }),
-    [data, locale, defaults?.date, defaults?.time, defaults?.dateTime],
+    [data, locale, defaults?.date, defaults?.time, defaults?.dateTime, defaults?.dateTimeOptions],
   );
 }

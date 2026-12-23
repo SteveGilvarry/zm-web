@@ -1,4 +1,5 @@
-import { test, expect, gotoSkin, SKINS, seededOnly } from './fixtures';
+import type { Page } from '@playwright/test';
+import { test, expect, gotoSkin, SKINS, seededOnly, type Skin } from './fixtures';
 import { SEED } from './seed/seed-data';
 
 /**
@@ -12,6 +13,18 @@ import { SEED } from './seed/seed-data';
  * loads" is a regression test, not a formality.
  */
 const MON = SEED.monitors.frontDoor;
+const MON_NAME = SEED.monitors.names[MON];
+
+/** Opens the seeded zone in the editor. */
+async function openZone(page: Page, skin: Skin) {
+  await gotoSkin(page, `/monitors/${MON}/zones`, skin);
+  // Both skins list the zones in a table whose name cell opens the editor.
+  await page
+    .getByRole('table', { name: 'Zones' })
+    .getByRole('button', { name: 'e2e-All', exact: true })
+    .click();
+  await expect(page.getByLabel('Point 1 X', { exact: true })).toBeVisible({ timeout: 10_000 });
+}
 
 test.describe('Zones', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
@@ -45,18 +58,13 @@ test.describe('Zones', () => {
     test(`${skin}: opening a zone keeps its pixel coordinates and saves them unchanged @flow:zones.save @skin:${skin} @route:monitors.zones`, async ({
       loggedInPage: page,
     }) => {
-      await gotoSkin(page, `/monitors/${MON}/zones`, skin);
+      await openZone(page, skin);
 
-      // Both skins list the zones in a table whose name cell opens the editor.
-      await page
-        .getByRole('table', { name: 'Zones' })
-        .getByRole('button', { name: 'e2e-All', exact: true })
-        .click();
-
-      // The seeded polygon is full-frame in pixels; the point table must hold
-      // those integers, not a percentage rewrite of them (the shape that once
-      // corrupted four zones on the dev box).
-      const seeded = [[0, 0], [1919, 0], [1919, 1079], [0, 1079]];
+      // The seeded polygon is full-frame in pixels. Modern's point table shows
+      // those integers; classic's shows percent of the frame, as legacy's does.
+      const seeded = skin === 'classic'
+        ? [['0.00', '0.00'], ['99.95', '0.00'], ['99.95', '99.91'], ['0.00', '99.91']]
+        : [[0, 0], [1919, 0], [1919, 1079], [0, 1079]];
       for (const [i, [x, y]] of seeded.entries()) {
         await expect(page.getByLabel(`Point ${i + 1} X`, { exact: true })).toHaveValue(String(x), {
           timeout: 10_000,
@@ -64,10 +72,9 @@ test.describe('Zones', () => {
         await expect(page.getByLabel(`Point ${i + 1} Y`, { exact: true })).toHaveValue(String(y));
       }
 
-      // Saving sends the same integer pixels back. Units goes out as Percent,
-      // the hidden input legacy posts (zone.php:278); ZoneMinder reads the
-      // coordinates as pixels regardless. The PUT is answered here so the
-      // seed row keeps its stored Units for the other specs.
+      // Saving sends the same integer pixels back, labelled as pixels,
+      // whichever way the table shows them. The PUT is answered here so the
+      // seed row stays as it is for the other specs.
       let sent: { coords?: string; units?: string } | null = null;
       await page.route(`**/api/v3/zones/9001`, async (route) => {
         if (route.request().method() !== 'PUT') return route.fallback();
@@ -76,7 +83,73 @@ test.describe('Zones', () => {
       });
       await page.getByRole('button', { name: /^save$/i }).first().click();
       await expect.poll(() => sent, { timeout: 10_000 }).not.toBeNull();
-      expect(sent).toMatchObject({ coords: '0,0 1919,0 1919,1079 0,1079', units: 'Percent' });
+      expect(sent).toMatchObject({ coords: '0,0 1919,0 1919,1079 0,1079', units: 'Pixels' });
+    });
+
+    test(`${skin}: arrow keys move the selected point and Undo takes it back @flow:zones.undo @skin:${skin} @route:monitors.zones`, async ({
+      loggedInPage: page,
+    }) => {
+      await openZone(page, skin);
+      const x1 = page.getByLabel('Point 1 X', { exact: true });
+      const loaded = await x1.inputValue();
+      const undo = page.getByRole('button', { name: 'Undo', exact: true });
+      await expect(undo).toBeDisabled();
+
+      // 1% of the 1920 px frame, 10% with Shift.
+      await page.getByRole('button', { name: 'Point 1', exact: true }).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(x1).toHaveValue(skin === 'classic' ? '1.00' : '19.2');
+      await page.keyboard.press('Shift+ArrowRight');
+      await expect(x1).toHaveValue(skin === 'classic' ? '11.00' : '211.2');
+      await page.keyboard.press('Control+z');
+      await expect(x1).toHaveValue(loaded);
+
+      // Adding a point, then the button.
+      await page.getByRole('button', { name: 'Add a point after point 1' }).click();
+      await expect(page.getByLabel('Point 5 X', { exact: true })).toBeVisible();
+      await undo.click();
+      await expect(page.getByLabel('Point 5 X', { exact: true })).toHaveCount(0);
+      await expect(undo).toBeDisabled();
+    });
+
+    test(`${skin}: saves the settings as a preset and deletes it again @flow:zones.presets @skin:${skin} @route:monitors.zones`, async ({
+      loggedInPage: page,
+    }) => {
+      const name = `e2e-preset-${skin}-${Date.now()}`;
+      const answers: string[] = [];
+      page.on('dialog', (dialog) => {
+        answers.push(dialog.type());
+        void dialog.accept(dialog.type() === 'prompt' ? name : undefined);
+      });
+      await openZone(page, skin);
+
+      await page
+        .getByRole('button', { name: skin === 'classic' ? 'Save current zone detection settings as a preset' : 'Save as preset' })
+        .click();
+      const preset = page.getByLabel('Preset', { exact: true });
+      const option = preset.locator('option', { hasText: name });
+      await expect(option).toHaveCount(1);
+      // The new preset is the chosen one, so Delete acts on it.
+      await expect(preset).toHaveValue((await option.getAttribute('value')) ?? '');
+
+      await page.getByRole('button', { name: skin === 'classic' ? 'Delete selected user preset' : 'Delete preset' }).click();
+      await expect(option).toHaveCount(0);
+      expect(answers).toEqual(['prompt', 'confirm']);
+    });
+
+    test(`${skin}: every monitor's zones are on one page and open on their own monitor @flow:zones.all-open-zone @skin:${skin} @route:zones.all`, async ({
+      loggedInPage: page,
+    }) => {
+      await gotoSkin(page, '/zones', skin);
+      for (const id of SEED.monitors.all) {
+        await expect(page.getByRole('region', { name: SEED.monitors.names[id], exact: true })).toBeVisible();
+      }
+      await page
+        .getByRole('table', { name: `Zones of ${MON_NAME}` })
+        .getByRole('button', { name: 'e2e-All', exact: true })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`/monitors/${MON}/zones\\?.*zid=9001`));
+      await expect(page.getByLabel('Point 1 X', { exact: true })).toBeVisible({ timeout: 10_000 });
     });
   }
 });

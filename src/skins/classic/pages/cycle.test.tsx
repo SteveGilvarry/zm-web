@@ -325,13 +325,11 @@ describe('ClassicCyclePage', () => {
     expect(screen.getByTestId('cycle-stage')).toHaveStyle({ width: '320px' });
   });
 
-  it('on all-auto fits the stage to the window height, like legacy scaleToFit', async () => {
+  it('on all-auto opens at the full column width, as legacy does', async () => {
     stub();
     await mount();
     await pills();
-    // jsdom: the stage area's top is 0 and the window 768 px tall, less the
-    // 64 px transport row → 704 px, so a 16:9 camera is at most 1251 px wide.
-    await waitFor(() => expect(screen.getByTestId('cycle-stage')).toHaveStyle({ width: '1251px', maxWidth: '100%' }));
+    expect(screen.getByTestId('cycle-stage')).toHaveStyle({ width: '100%', maxWidth: '100%' });
   });
 
   it('narrows the rotation with the legacy filter row', async () => {

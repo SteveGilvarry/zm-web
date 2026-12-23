@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
+import type { TFunction } from 'i18next';
 
 import { AppShell } from '@/skins/AppShell';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -9,8 +10,8 @@ import { QueryState } from '@/components/common/QueryState';
 import { usePerms } from '@/features/auth/usePerms';
 import type { Server } from '@/api/servers';
 import { useServersPage, type ServerRow } from '@/features/servers/useServersPage';
-import { SERVER_PROTOCOLS, SERVER_STATUSES, useServerForm } from '@/features/servers/useServerForm';
-import { SERVER_DAEMONS, serverDaemonLabels } from '@/features/servers/serverFields';
+import { useServerForm, type ServerTextField } from '@/features/servers/useServerForm';
+import { SERVER_DAEMONS, type ServerDaemon } from '@/features/servers/serverFields';
 import { CPU_LOAD_ERROR, serverStatusTone, type LoadTone, type ServerLoadSummary } from '@/features/servers/serverStats';
 import { humanFilesize } from '@/lib/format';
 import { useOptionsTabs } from '@/features/settings/useOptionsTabs';
@@ -19,6 +20,16 @@ import { OptionsRail } from '../components/settings/OptionsRail';
 import { ClassicButton, ClassicTable, classicInput, classicLink, classicTd, classicTh } from '../components/settings/primitives';
 
 const input = classicInput;
+
+/** `RunStats` … `RunEventNotification` in `lang/en_gb.php`. */
+function classicDaemonLabels(t: TFunction): Record<ServerDaemon, string> {
+  return {
+    zmstats: t('Run Stats Process'),
+    zmaudit: t('Run Audit Process'),
+    zmtrigger: t('Run Trigger Process'),
+    zmeventnotification: t('Run Event Notification Process'),
+  };
+}
 
 /** Mark, Id, Name, Url, three paths, Status, Monitors, load, memory, swap, four daemon flags. */
 const COLUMN_COUNT = 16;
@@ -35,7 +46,7 @@ export default function ClassicSettingsServersPage() {
   const { can } = usePerms();
   useSiteTitle(t('Servers'));
   const canEdit = can('system', 'Edit');
-  const daemonLabels = serverDaemonLabels(t);
+  const daemonLabels = classicDaemonLabels(t);
 
   if (!s.isAuthenticated) return null;
 
@@ -84,9 +95,9 @@ export default function ClassicSettingsServersPage() {
                       <th className={clsx(classicTh, 'text-end')}>{t('Id')}</th>
                       <th className={classicTh}>{t('Name')}</th>
                       <th className={classicTh}>{t('Url')}</th>
-                      <th className={classicTh}>{t('Path to index')}</th>
-                      <th className={classicTh}>{t('Path to ZMS')}</th>
-                      <th className={classicTh}>{t('Path to API')}</th>
+                      <th className={classicTh}>{t('Path To Index')}</th>
+                      <th className={classicTh}>{t('Path To ZMS')}</th>
+                      <th className={classicTh}>{t('Path To Api')}</th>
                       <th className={classicTh}>{t('Status')}</th>
                       <th className={clsx(classicTh, 'text-end')}>{t('Monitors')}</th>
                       <th className={clsx(classicTh, 'text-end')}>{t('CPU Load')}</th>
@@ -249,60 +260,51 @@ function StatusText({ status }: { status: string }) {
 function ServerForm({ editing, onSaved, onCancel }: { editing: Server | null; onSaved: () => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const f = useServerForm(editing, onSaved);
-  const daemonLabels = serverDaemonLabels(t);
+  const daemonLabels = classicDaemonLabels(t);
 
-  /* Legacy's Servers modal, row for row (`web/ajax/modals/server.php`):
-     Name, Protocol, Hostname, Port, PathToIndex, PathToZMS, PathToApi and the
-     four Yes/No daemon flags. Status and the coordinates are extra — the row
-     carries them and the API accepts them, legacy's modal just omits them. */
+  /* Legacy's Servers modal, row for row (`web/ajax/modals/server.php`). It
+     has no Status and no coordinates: zmstats owns the first, and an edit
+     leaves both as they are. */
+  const textRow = (field: ServerTextField, label: string) => (
+    <>
+      <label htmlFor={`srv-${field}`} className="font-semibold">{label}</label>
+      <input id={`srv-${field}`} type="text" value={f.text[field]} onChange={(e) => f.setTextField(field, e.target.value)} className={input} />
+    </>
+  );
   return (
     <form onSubmit={f.submit} className="space-y-2">
-      <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center text-sm max-w-xl">
-        <label htmlFor="srv-name" className="text-zinc-700">{t('Name')}</label>
-        <input id="srv-name" value={f.name} onChange={(e) => f.setName(e.target.value)} className={input} placeholder={t('e.g. zm-edge-01')} />
+      <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center text-sm text-zinc-800 max-w-xl">
+        <label htmlFor="srv-name" className="font-semibold">{t('Name')}</label>
+        <input id="srv-name" type="text" maxLength={64} value={f.name} onChange={(e) => f.setName(e.target.value)} className={input} />
 
-        <label htmlFor="srv-protocol" className="text-zinc-700">{t('Protocol')}</label>
-        <select id="srv-protocol" value={f.protocol} onChange={(e) => f.setProtocol(e.target.value)} className={input}>
-          <option value="">{t('Not set')}</option>
-          {SERVER_PROTOCOLS.map((p) => <option key={p} value={p}>{p}</option>)}
-        </select>
+        <label htmlFor="srv-protocol" className="font-semibold">{t('Protocol')}</label>
+        <input id="srv-protocol" type="text" value={f.protocol} onChange={(e) => f.setProtocol(e.target.value)} className={input} />
 
-        <label htmlFor="srv-host" className="text-zinc-700">{t('Hostname')}</label>
-        <div className="flex gap-2">
-          <input id="srv-host" value={f.text.hostname} onChange={(e) => f.setTextField('hostname', e.target.value)} className={clsx(input, 'flex-1 font-mono')} placeholder={t('hostname or IP')} />
-          <input aria-label={t('Port')} value={f.port} onChange={(e) => f.setPort(e.target.value)} className={clsx(input, 'w-20 font-mono')} placeholder={t('port')} />
-        </div>
+        {textRow('hostname', t('Hostname'))}
 
-        <label htmlFor="srv-index" className="text-zinc-700">{t('Path to index')}</label>
-        <input id="srv-index" value={f.text.path_to_index} onChange={(e) => f.setTextField('path_to_index', e.target.value)} className={clsx(input, 'font-mono')} placeholder="/zm/index.php" />
+        <label htmlFor="srv-port" className="font-semibold">{t('Port')}</label>
+        <input id="srv-port" type="number" step={1} min={1} max={65535} value={f.port} onChange={(e) => f.setPort(e.target.value)} className={input} />
 
-        <label htmlFor="srv-zms" className="text-zinc-700">{t('Path to ZMS')}</label>
-        <input id="srv-zms" value={f.text.path_to_zms} onChange={(e) => f.setTextField('path_to_zms', e.target.value)} className={clsx(input, 'font-mono')} placeholder="/zm/cgi-bin/nph-zms" />
-
-        <label htmlFor="srv-api" className="text-zinc-700">{t('Path to API')}</label>
-        <input id="srv-api" value={f.text.path_to_api} onChange={(e) => f.setTextField('path_to_api', e.target.value)} className={clsx(input, 'font-mono')} placeholder="/zm/api" />
-
-        <label htmlFor="srv-status" className="text-zinc-700">{t('Status')}</label>
-        <select id="srv-status" value={f.status} onChange={(e) => f.setStatus(e.target.value)} className={input}>
-          {SERVER_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
-        </select>
-
-        <span className="text-zinc-700">{t('Coordinates')}</span>
-        <div className="flex gap-2">
-          <input aria-label={t('Latitude')} value={f.latitude} onChange={(e) => f.setLatitude(e.target.value)} className={clsx(input, 'w-28 font-mono')} placeholder={t('latitude')} />
-          <input aria-label={t('Longitude')} value={f.longitude} onChange={(e) => f.setLongitude(e.target.value)} className={clsx(input, 'w-28 font-mono')} placeholder={t('longitude')} />
-        </div>
+        {textRow('path_to_index', t('Path To Index'))}
+        {textRow('path_to_zms', t('Path To ZMS'))}
+        {textRow('path_to_api', t('Path To Api'))}
 
         {SERVER_DAEMONS.map((daemon) => (
           <Fragment key={daemon}>
-            <label htmlFor={`srv-${daemon}`} className="text-zinc-700">{daemonLabels[daemon]}</label>
-            <input
-              id={`srv-${daemon}`}
-              type="checkbox"
-              checked={f.daemons[daemon]}
-              onChange={(e) => f.setDaemon(daemon, e.target.checked)}
-              className="justify-self-start"
-            />
+            <span id={`srv-${daemon}`} className="font-semibold">{daemonLabels[daemon]}</span>
+            <span role="radiogroup" aria-labelledby={`srv-${daemon}`} className="inline-flex items-center gap-3">
+              {([[true, t('Yes')], [false, t('No')]] as const).map(([on, label]) => (
+                <label key={label} className="inline-flex items-center gap-1">
+                  <input
+                    type="radio"
+                    name={`newServer[${daemon}]`}
+                    checked={f.daemons[daemon] === on}
+                    onChange={() => f.setDaemon(daemon, on)}
+                  />
+                  {label}
+                </label>
+              ))}
+            </span>
           </Fragment>
         ))}
       </div>

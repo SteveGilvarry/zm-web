@@ -1,8 +1,8 @@
 /**
  * `useMonitorPermissions` — the per-monitor override matrix for one user.
  *
- * The interesting behaviour is the three-layer effective level (monitor
- * override → most permissive group → global `monitors`) and the fact that
+ * The interesting behaviour is the layered effective level (monitor row,
+ * then groups with None winning, then the role, then `monitors`) and the fact that
  * `Inherit` is *the absence of a row*, so picking it DELETEs rather than
  * PATCHing.
  */
@@ -70,6 +70,12 @@ function stubAll(over: {
   groupMonitors?: unknown[];
 } = {}) {
   server.use(
+    http.get('/api/v3/groups', () => paged([
+      { id: 10, name: 'Outside', parent_id: null }, { id: 11, name: 'Front', parent_id: 10 },
+    ])),
+    http.get('/api/v3/roles', () => paged([{ id: 4, name: 'Ops', monitors: 'Edit' }])),
+    http.get('/api/v3/roles/4/monitors-permissions', () => HttpResponse.json([{ id: 1, role_id: 4, target_id: 3, permission: 'None' }])),
+    http.get('/api/v3/roles/4/groups-permissions', () => HttpResponse.json([])),
     http.get('/api/v3/monitors', () => paged(over.monitors ?? [
       mon(1, 'Front Door'), mon(2, 'Driveway'), mon(3, 'Garage'),
     ])),
@@ -126,13 +132,29 @@ describe('useMonitorPermissions — rows', () => {
     expect(front).toMatchObject({
       key: 'monitor-1', label: 'Front Door', sublabel: '#1', value: 'Edit', effective: 'Edit',
     });
-    // No monitor row, so the most permissive of groups 10 (None) / 11 (Edit).
-    expect(drive).toMatchObject({ key: 'monitor-2', value: 'Inherit', effective: 'Edit' });
+    // No monitor row: groups 10 (None) and 11 (Edit) hold it, and None wins.
+    expect(drive).toMatchObject({ key: 'monitor-2', value: 'Inherit', effective: 'None' });
     // Nothing anywhere — falls back to the user's global `monitors` level.
     expect(garage).toMatchObject({ key: 'monitor-3', value: 'Inherit', effective: 'View' });
 
     // Every row offers the four Inherit-capable levels.
     expect(front.options).toEqual(['Inherit', 'None', 'View', 'Edit']);
+  });
+
+  it('applies a grant on a parent group to monitors that sit in its child group', async () => {
+    stubAll({
+      groupPerms: [{ id: 201, group_id: 10, user_id: 7, permission: 'Edit' }],
+      groupMonitors: [{ id: 1, group_id: 11, monitor_id: 2 }],
+    });
+    const { result } = await mount();
+    await waitFor(() => expect(result.current.rows).toHaveLength(3));
+    expect(result.current.rows[1].effective).toBe('Edit');
+  });
+
+  it("adds the role: its monitor row, then the higher Monitors level", async () => {
+    stubAll({ groupPerms: [] });
+    const { result } = await mount(testUser({ role_id: 4 }));
+    await waitFor(() => expect(result.current.rows.map((r) => r.effective)).toEqual(['Edit', 'Edit', 'None']));
   });
 
   it('ignores permission rows belonging to other users', async () => {
