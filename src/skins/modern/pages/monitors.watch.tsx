@@ -36,7 +36,9 @@ import { useMonitorEvents } from '@/features/monitors/useMonitorEvents';
 import { ColumnChooser } from '@/features/events/ColumnChooser';
 import { ExportMenu } from '@/components/common/ExportMenu';
 import { useZmConfig } from '@/features/config/useZmConfig';
+import { Row } from '../components/Row';
 import { ToolbarDisclosure } from '../components/ToolbarDisclosure';
+import { ZmNextPanel } from '../components/ZmNextPanel';
 import { WatchEventsTable } from '../components/WatchEventsTable';
 import { useWatchArrowKeys } from '@/features/monitors/useWatchArrowKeys';
 import { ZonesOverlay } from '@/features/events/ZonesOverlay';
@@ -1089,6 +1091,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
             {detailsPanel}
             {controlsPanel}
             {statusPanel}
+            <ZmNextPanel monitor={monitor} />
             {connectionPanel}
             {zonesPanel}
           </aside>
@@ -1125,37 +1128,3 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
     </AppShell>
   );
 }
-
-/* ------------------------------------------------------------------------ */
-/*  Small pieces                                                            */
-/* ------------------------------------------------------------------------ */
-
-/** One label/value line in a rail panel. */
-function Row({
-  label, value, mono, truncate, tone,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-  truncate?: boolean;
-  tone?: 'ok' | 'warn' | 'danger';
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-xs text-fg-dim shrink-0">{label}</dt>
-      <dd
-        className={clsx(
-          'text-sm text-end min-w-0',
-          mono && 'font-mono tabular-nums',
-          truncate && 'truncate',
-          tone === 'ok' ? 'text-ok' : tone === 'warn' ? 'text-warn' : tone === 'danger' ? 'text-danger' : 'text-fg',
-        )}
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-/** The live size of an element, tracked through a ResizeObserver. */
-

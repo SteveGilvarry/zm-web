@@ -2,7 +2,7 @@ import { describe, expect, it, beforeAll, afterAll, afterEach, beforeEach } from
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import {
-  apiGet, apiPost, apiDelete, ApiClientError, apiErrorMessage, classifyApiError,
+  apiGet, apiPost, apiDelete, apiEventStream, ApiClientError, apiErrorMessage, classifyApiError,
   isBackendUnreachable, shouldRetryQuery,
 } from './client';
 import { useAuthStore } from '@/stores/auth';
@@ -254,5 +254,48 @@ describe('authedFetch — network failure', () => {
     expect(err).toBeInstanceOf(ApiClientError);
     expect((err as ApiClientError).isForbidden).toBe(true);
     expect((err as ApiClientError).message).toBe('System:View required');
+  });
+});
+
+describe('apiEventStream', () => {
+  /** Serve `chunks` as separate writes, so events can be cut anywhere. */
+  function serve(chunks: string[]) {
+    let request: Request | null = null;
+    server.use(http.get('/api/v3/stream', (info) => {
+      request = info.request;
+      const encoder = new TextEncoder();
+      return new HttpResponse(new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+          controller.close();
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } });
+    }));
+    return () => request as Request | null;
+  }
+  async function read() {
+    const events: Array<{ event: string; data: string }> = [];
+    await apiEventStream('/stream', new AbortController().signal, (e) => events.push(e));
+    return events;
+  }
+
+  it('sends the token in the header, not the URL', async () => {
+    const request = serve(['data: x\n\n']);
+    await read();
+    expect(request()?.headers.get('authorization')).toMatch(/^Bearer /);
+    expect(request()?.url).not.toContain('token');
+  });
+
+  it('puts together events cut across chunks and skips keep-alives', async () => {
+    serve(['event: sta', 'tus\r', '\ndata: {"a":', '1}\r\n\r\n: keep-alive\n\n', 'data: one\ndata: two\n\ndata: unfinished']);
+    expect(await read()).toEqual([
+      { event: 'status', data: '{"a":1}' },
+      { event: 'message', data: 'one\ntwo' },
+    ]);
+  });
+
+  it('rejects a refused stream with its status', async () => {
+    server.use(http.get('/api/v3/stream', () => HttpResponse.json({ error: 'gone' }, { status: 404 })));
+    await expect(read()).rejects.toMatchObject({ status: 404 });
   });
 });

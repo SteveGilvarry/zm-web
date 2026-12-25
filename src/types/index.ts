@@ -248,6 +248,16 @@ export interface Monitor {
   object_detection_nms_threshold?: number;
   /** Confidence threshold, 0–1. */
   object_detection_object_threshold?: number;
+  /**
+   * Which capture engine runs this monitor. Absent on a zm-api without
+   * zm-next support; read it through `usesZmNext()`.
+   */
+  capture_engine?: string | null;
+  /**
+   * This monitor could be switched to zm-next now. Absent on an older zm-api,
+   * and for a monitor another server runs.
+   */
+  zmnext_available?: boolean | null;
 }
 
 export interface MonitorRuntimeStatus {

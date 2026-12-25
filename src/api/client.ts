@@ -326,6 +326,60 @@ export async function apiPost<T, R = T>(endpoint: string, data?: T): Promise<R> 
   return handleResponse<R>(response);
 }
 
+export interface ServerSentEvent {
+  /** The event's name; `message` when the server sent none. */
+  event: string;
+  data: string;
+}
+
+/**
+ * Read a server-sent event stream until it ends or `signal` aborts.
+ *
+ * Not an `EventSource`: that cannot send a header, so the session token
+ * would ride in the URL, and it retries a 404 or 403 for ever without saying
+ * why. This goes through the same gate, refresh and error type as every
+ * other call. Reconnecting is the caller's business (`useEventStream`).
+ */
+export async function apiEventStream(
+  endpoint: string,
+  signal: AbortSignal,
+  onEvent: (event: ServerSentEvent) => void,
+): Promise<void> {
+  const response = await authedFetch(`${API_BASE}${endpoint}`, {
+    method: 'GET',
+    headers: { Accept: 'text/event-stream' },
+    signal,
+  });
+  if (!response.ok) await handleResponse<never>(response);
+  if (!response.body) return;
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let event = '';
+  let data: string[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    // The last piece is an unfinished line, or empty after a newline.
+    buffer = lines.pop() ?? '';
+    for (const line of lines) {
+      if (line === '') {
+        if (data.length > 0 && !signal.aborted) onEvent({ event: event || 'message', data: data.join('\n') });
+        event = '';
+        data = [];
+      } else if (line.startsWith('event:')) {
+        event = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        data.push(line.slice(5).replace(/^ /, ''));
+      }
+      // Anything else is a comment (the keep-alive) or a field we don't use.
+    }
+  }
+}
+
 /**
  * POST and take the body back as a file (`application/zip`, video). Errors
  * come through `handleResponse` like every other call; a 2xx is returned as

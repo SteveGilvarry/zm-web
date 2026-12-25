@@ -24,6 +24,9 @@ silently doing nothing.
   on narrow screens.
 - Links to the PHP UI's zones, multi-monitor, export and frames pages open
   the matching page here.
+- **zm-next worker status** on the watch page: whether it runs, which camera
+  streams are failing and why, and what it is running without. Only monitors
+  on zm-next show it, and it needs a zm-api that reports `capture_engine`.
 
 ### Changed
 

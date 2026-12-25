@@ -301,6 +301,10 @@ const CALLS: Record<string, Record<string, Call>> = {
     getMonitorStatus: { args: [1] },
     getAudioLevel: { args: [1] },
   },
+  zmnext: {
+    getZmNextStatus: { args: [1] },
+    streamMonitorEvents: { args: [1, new AbortController().signal, () => {}] },
+  },
   monitorsPermissions: {
     listMonitorsPermissions: { args: [] },
     getMonitorPermission: { args: [1] },
