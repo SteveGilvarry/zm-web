@@ -46,8 +46,9 @@ describe('workerHealth', () => {
     expect(workerHealth(status({ live: live(pipeline) })).state).toBe(expected);
   });
 
-  it('gives the reason the pipeline is not up yet', () => {
-    expect(workerHealth(status({ live: live('unconfigured', { reason: 'bad config' }) })).reason).toBe('bad config');
+  it('leaves out the code a worker gives for a state that is no fault', () => {
+    expect(workerHealth(status({ live: live('unconfigured', { reason: 'command_line' }) })).reason).toBeNull();
+    expect(workerHealth(status({ live: live('running', { reason: 'configured' }) })).reason).toBeNull();
   });
 
   it('says why the pipeline would not start in a process that stayed up', () => {
