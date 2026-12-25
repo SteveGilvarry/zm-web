@@ -9,7 +9,10 @@ export type WorkerState = 'running' | 'starting' | 'stopping' | 'stopped' | 'fai
 
 export interface WorkerHealth {
   state: WorkerState;
-  /** Why it is not running, or why its pipeline is not up, in zm-api's words. */
+  /**
+   * Why it is not running, or why its pipeline would not start, as reported.
+   * In any other state the worker's `reason` is a code such as `command_line`.
+   */
   reason: string | null;
   /** Failed or recovered streams. Empty while the worker is down: what it said last is out of date. */
   streams: Array<StreamHealth & { id: string }>;
@@ -53,7 +56,7 @@ export function workerHealth(status: ZmNextStatus): WorkerHealth {
   const live = up ? status.live : null;
   return {
     state,
-    reason: status.worker?.failure_reason ?? (state === 'starting' || state === 'failed' ? live?.reason : null) ?? null,
+    reason: status.worker?.failure_reason ?? (state === 'failed' ? live?.reason : null) ?? null,
     streams: Object.entries(live?.streams ?? {}).map(([id, stream]) => ({ ...stream, id })),
     degraded: Object.entries(live?.degraded ?? {}).map(([component, effect]) => ({ component, effect })),
     restarts: status.worker?.restart_count ?? 0,
