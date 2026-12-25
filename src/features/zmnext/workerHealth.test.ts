@@ -40,6 +40,7 @@ describe('workerHealth', () => {
     ['configuring', 'starting'],
     ['unconfigured', 'starting'],
     ['stopping', 'stopping'],
+    ['failed', 'failed'],
     [null, 'running'],
   ])('a running process whose pipeline says %s is %s', (pipeline, expected) => {
     expect(workerHealth(status({ live: live(pipeline) })).state).toBe(expected);
@@ -47,6 +48,11 @@ describe('workerHealth', () => {
 
   it('gives the reason the pipeline is not up yet', () => {
     expect(workerHealth(status({ live: live('unconfigured', { reason: 'bad config' }) })).reason).toBe('bad config');
+  });
+
+  it('says why the pipeline would not start in a process that stayed up', () => {
+    expect(workerHealth(status({ live: live('failed', { reason: 'no recorder started' }) })))
+      .toMatchObject({ state: 'failed', reason: 'no recorder started' });
   });
 
   it('says why zm-api gave up, and drops what the dead worker said last', () => {
