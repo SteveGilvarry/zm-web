@@ -27,6 +27,8 @@ silently doing nothing.
 - **zm-next worker status** on the watch page: whether it runs, which camera
   streams are failing and why, and what it is running without. Only monitors
   on zm-next show it, and it needs a zm-api that reports `capture_engine`.
+- **Live detection boxes** over a zm-next monitor's WebRTC picture. Off until
+  you turn them on from the watch toolbar; each browser remembers its choice.
 
 ### Changed
 
