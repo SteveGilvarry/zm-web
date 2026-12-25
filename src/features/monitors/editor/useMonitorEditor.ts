@@ -18,6 +18,7 @@ import { useMonitorActions } from './useMonitorActions';
 import { useEncoderTemplates } from './useEncoderTemplates';
 import { copyZones } from './copyZones';
 import { extractEditableFields, sameValue, sameIdSet, isUnsetSecret } from './editorState';
+import { withoutFields } from '@/features/zmnext/ignoredSettings';
 import { badNameCharacters, legacyErrors, legacyWarnings, splitPathCredentials, type OtherMonitors } from './legacyValidation';
 import { resolveManufacturer, resolveModel } from './relationLookups';
 
@@ -67,8 +68,19 @@ export interface UseMonitorEditorOptions {
    * announces them (legacy's `alert()`). The fields are marked either way.
    */
   onRefused?: (messages: string[]) => void;
+  /**
+   * Fields this monitor's capture engine doesn't use. They are not shown,
+   * checked or saved, so their stored values stay as they are.
+   */
+  ignored?: ReadonlySet<string>;
   /** Tab to open on (legacy `?tab=`); unknown ids fall back to the first tab. */
   initialTab?: string;
+}
+
+const NOTHING_IGNORED: ReadonlySet<string> = new Set();
+
+function omitKeys<T>(record: Record<string, T>, keys: ReadonlySet<string>): Record<string, T> {
+  return keys.size === 0 ? record : Object.fromEntries(Object.entries(record).filter(([k]) => !keys.has(k)));
 }
 
 /**
@@ -85,8 +97,9 @@ export interface UseMonitorEditorOptions {
  * edit in progress alone.
  */
 export function useMonitorEditor({
-  tabs, monitor, seed, onClose, onDeleted, onCreated, onRefused, initialTab,
+  tabs: allTabs, monitor, seed, onClose, onDeleted, onCreated, onRefused, initialTab, ignored = NOTHING_IGNORED,
 }: UseMonitorEditorOptions) {
+  const tabs = useMemo(() => withoutFields(allTabs, ignored), [allTabs, ignored]);
   const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
@@ -152,10 +165,12 @@ export function useMonitorEditor({
   });
 
   // Field bounds win over legacy's form-wide checks when both flag a key.
-  const validate = (d: Record<string, FieldValue>) => ({ ...legacyErrors(d, others, t), ...validateDraft(tabs, d, t) });
+  const validate = (d: Record<string, FieldValue>): FieldErrors =>
+    omitKeys({ ...legacyErrors(omitKeys(d, ignored), others, t), ...validateDraft(tabs, d, t) }, ignored);
 
   // Fields the user may not change never reach the PATCH, whatever the draft says.
-  const locked = useMemo(() => lockedKeys(tabs, can), [tabs, can]);
+  // Nor do the ones the engine ignores: a preset or a change of Type can touch those unseen.
+  const locked = useMemo(() => new Set([...lockedKeys(tabs, can), ...ignored]), [tabs, can, ignored]);
 
   // Write-only fields (`pass`, `onvif_password`) are dropped while blank:
   // the API never sends them back, so blank means "keep what is stored".
@@ -366,7 +381,7 @@ export function useMonitorEditor({
       return;
     }
     // Legacy asks before saving something that will not work as expected.
-    const warnings = legacyWarnings(draft, t);
+    const warnings = legacyWarnings(omitKeys(draft, ignored), t);
     if (warnings.length > 0 && !confirm(warnings.join('\n'))) return;
     setSaveError(null);
     if (isNew) createMutation.mutate();

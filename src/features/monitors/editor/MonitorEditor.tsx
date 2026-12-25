@@ -20,6 +20,9 @@ import type { MonitorActionsState } from './useMonitorActions';
 import { GroupsMembership } from './RelationSelects';
 import { FieldInput } from './FieldInput';
 import { sameValue, isUnsetSecret, storedOnly } from './editorState';
+import { DetectionSettings } from '@/features/zmnext/DetectionSettings';
+import { usesZmNext } from '@/features/zmnext/engine';
+import { ZMNEXT_IGNORED_FIELDS } from '@/features/zmnext/ignoredSettings';
 import { useMonitorEditor, type MonitorEditorSeed } from './useMonitorEditor';
 import { PresetDialog } from '../presets/PresetDialog';
 import { DiscoveryDialog } from '../discovery/DiscoveryDialog';
@@ -72,7 +75,11 @@ export function MonitorEditor(props: MonitorEditorProps) {
 function MonitorEditorBody({ monitor, seed, onCreated, onClose, onDeleted, initialTab, onTabChange }: MonitorEditorProps) {
   const { t } = useTranslation();
   const tabs = useMonitorTabs();
-  const ed = useMonitorEditor({ tabs, monitor, seed, onClose, onDeleted, onCreated, initialTab });
+  const onZmNext = usesZmNext(monitor);
+  const ed = useMonitorEditor({
+    tabs, monitor, seed, onClose, onDeleted, onCreated, initialTab,
+    ignored: onZmNext ? ZMNEXT_IGNORED_FIELDS : undefined,
+  });
   const { activeTabDef, diffCount, busy, isNew } = ed;
   const monitorId = String(monitor?.id ?? '');
 
@@ -178,6 +185,12 @@ function MonitorEditorBody({ monitor, seed, onCreated, onClose, onDeleted, initi
         </div>
       )}
 
+      {onZmNext && (
+        <p className="px-5 py-2 border-b border-border-subtle bg-surface text-xs text-fg-muted">
+          {t("This monitor runs on zm-next. Settings it doesn't use are hidden and keep their saved values.")}
+        </p>
+      )}
+
       {/* Body — two-pane: rail + form */}
       <div className="flex-1 flex min-h-0">
         {/* Left rail — tabs */}
@@ -251,6 +264,11 @@ function MonitorEditorBody({ monitor, seed, onCreated, onClose, onDeleted, initi
             onUpdate={ed.updateField}
             tools={activeTabDef.id === 'source' ? sourceTools : undefined}
           />
+          {monitor && onZmNext && activeTabDef.id === 'analysis' && (
+            <div className="max-w-4xl mx-auto px-6 pb-6">
+              <DetectionSettings monitor={monitor} />
+            </div>
+          )}
           {activeTabDef.id === 'general' && (
             <div className="max-w-4xl mx-auto px-6 pb-6">
               <h4 className="text-label font-medium text-fg-muted pt-2 pb-1 mb-3 border-b border-border-subtle">

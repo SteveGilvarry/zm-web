@@ -9,6 +9,7 @@ import type { PagePropsMap } from '@/skins/types';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { usePerms } from '@/features/auth/usePerms';
 import { ZoneEditor } from '@/features/zones/ZoneEditor';
+import { useIgnoredZoneSettings } from '@/features/zmnext/usePipeline';
 import { useZonesListPage } from '@/features/zones/useZonesListPage';
 import { zoneArea } from '@/features/zones/zoneArea';
 import { zoneSettingRows } from '@/features/zones/zoneSettings';
@@ -30,6 +31,7 @@ export default function MonitorZonesPage({ monitorId }: PagePropsMap['monitors.z
   const canEdit = can('monitors', 'Edit');
   const { monitor, isLoading, view, hasDimensions, zones, marked } = page;
   useDocumentTitle(t('Zones'));
+  const ignoredSettings = useIgnoredZoneSettings(monitor);
 
   // The zone whose settings the panel below the editor describes.
   const selectedZone = zones.find((z) => z.id === page.editing) ?? null;
@@ -127,6 +129,7 @@ export default function MonitorZonesPage({ monitorId }: PagePropsMap['monitors.z
                       onSelectionChange={(id) => (id == null ? page.closeEditor() : page.openEditor(id))}
                       defaultPlayer={monitor.default_player}
                       orientation={monitor.orientation}
+                      ignored={ignoredSettings}
                     />
                   </div>
                 </RequirePerm>
@@ -141,7 +144,7 @@ export default function MonitorZonesPage({ monitorId }: PagePropsMap['monitors.z
                       {t('The zone as the backend has it — the form beside the canvas is what changes it.')}
                     </p>
                     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8" data-testid="zone-stored-settings">
-                      {zoneSettingRows(selectedZone, t).map((row) => (
+                      {zoneSettingRows(selectedZone, t, ignoredSettings).map((row) => (
                         <div
                           key={row.key}
                           className="flex items-baseline justify-between gap-3 py-1.5 border-b border-border-subtle"

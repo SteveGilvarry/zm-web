@@ -1,0 +1,29 @@
+import { useQuery } from '@tanstack/react-query';
+import { getMonitorPipeline } from '@/api/zmnext';
+import type { Monitor } from '@/types';
+import type { ZoneSettingField } from '@/features/zones/zoneSettings';
+import { usesZmNext } from './engine';
+import { ZMNEXT_IGNORED_ZONE_FIELDS } from './ignoredSettings';
+
+/** The pipeline a zm-next monitor runs. Asks for nothing for any other monitor. */
+export function usePipeline(monitor: Monitor | undefined) {
+  const id = monitor?.id ?? 0;
+  return useQuery({
+    queryKey: ['zmnext-pipeline', id],
+    queryFn: () => getMonitorPipeline(id),
+    enabled: usesZmNext(monitor),
+    staleTime: 60_000,
+  });
+}
+
+const NONE: ReadonlySet<ZoneSettingField> = new Set();
+
+/**
+ * The zone settings this monitor's engine ignores. None for zmc, and none
+ * while it is not known that zm-next runs its own default pipeline: showing a
+ * setting that does nothing is better than hiding one that works.
+ */
+export function useIgnoredZoneSettings(monitor: Monitor | undefined): ReadonlySet<ZoneSettingField> {
+  const { data } = usePipeline(monitor);
+  return usesZmNext(monitor) && data?.stored === false ? ZMNEXT_IGNORED_ZONE_FIELDS : NONE;
+}

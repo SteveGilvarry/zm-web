@@ -29,6 +29,9 @@ silently doing nothing.
   on zm-next show it, and it needs a zm-api that reports `capture_engine`.
 - **Live detection boxes** over a zm-next monitor's WebRTC picture. Off until
   you turn them on from the watch toolbar; each browser remembers its choice.
+- **Settings for zm-next monitors**: the monitor and zone editors leave out what
+  zm-next doesn't use, without changing the saved values, and the Analysis tab
+  shows the model it detects with.
 
 ### Changed
 

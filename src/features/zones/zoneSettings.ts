@@ -68,10 +68,24 @@ export interface ZoneSettingRow {
  *
  * Needs zm-api ≥ the zone-detail work (zm-api#22) — an older build omits
  * every field below and each row would read as an em dash.
+ *
+ * With `ignored` settings only what the monitor's engine uses is listed.
  */
-export function zoneSettingRows(zone: Zone, t: TFunction): ZoneSettingRow[] {
+export function zoneSettingRows(
+  zone: Zone, t: TFunction, ignored: ReadonlySet<ZoneSettingField> = new Set(),
+): ZoneSettingRow[] {
   const units = storedZoneUnit(zone.coords);
   const hex = alarmRgbToHex(zone.alarm_rgb);
+
+  const area: ZoneSettingRow = {
+    key: 'area',
+    label: t('Zone Area'),
+    // Stored in the unit of the coords: percent × percent, or square pixels.
+    value: units === 'Percent' ? threshold(zone.area / 100, units) : num(zone.area),
+  };
+  if (ignored.size > 0) {
+    return [{ key: 'pixel_threshold', label: t('Min Pixel Threshold'), value: num(zone.min_pixel_threshold) }, area];
+  }
 
   return [
     {
@@ -91,12 +105,7 @@ export function zoneSettingRows(zone: Zone, t: TFunction): ZoneSettingRow[] {
       label: t('Filter Width/Height'),
       value: pair(num(zone.filter_x), num(zone.filter_y)),
     },
-    {
-      key: 'area',
-      label: t('Zone Area'),
-      // Stored in the unit of the coords: percent × percent, or square pixels.
-      value: units === 'Percent' ? threshold(zone.area / 100, units) : num(zone.area),
-    },
+    area,
     {
       key: 'alarm_pixels',
       label: t('Min/Max Alarmed Area'),
@@ -185,6 +194,15 @@ export function zoneFieldEnabled(type: string, checkMethod: string): ZoneFieldEn
     overload_frames: true,
     extend_alarm_frames: preclusive,
   };
+}
+
+/** {@link zoneFieldEnabled}, with the settings the monitor's engine ignores off as well. */
+export function zoneFieldEnabledFor(
+  type: string, checkMethod: string, ignored: ReadonlySet<ZoneSettingField>,
+): ZoneFieldEnabled {
+  const enabled = zoneFieldEnabled(type, checkMethod);
+  for (const field of ignored) enabled[field] = false;
+  return enabled;
 }
 
 /** `#rrggbb` back to the packed integer `Zones.AlarmRGB` holds. */

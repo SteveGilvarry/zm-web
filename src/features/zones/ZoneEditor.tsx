@@ -3,7 +3,7 @@ import { clsx } from 'clsx';
 import { Trans, useTranslation } from 'react-i18next';
 import { Image as ImageIcon, Plus, RotateCcw, Save, Scan, Square, Trash2, Undo2, X } from 'lucide-react';
 import { buttonClasses, fieldClasses } from '@/components/common/styles';
-import { zoneCheckMethodLabel } from './zoneSettings';
+import { zoneCheckMethodLabel, type ZoneSettingField } from './zoneSettings';
 import {
   CHECK_METHODS, alarmToHex, useZoneEditor,
   type ZoneAreaField, type ZoneEditorState, type ZoneNumField, type ZoneSelection,
@@ -32,6 +32,8 @@ interface ZoneEditorProps {
   defaultPlayer?: string | null;
   /** The monitor's Orientation; `width`/`height` are already the rotated view. */
   orientation?: string | null;
+  /** Settings the monitor's capture engine doesn't use; the form leaves them out. */
+  ignored?: ReadonlySet<ZoneSettingField>;
 }
 
 /**
@@ -39,9 +41,9 @@ interface ZoneEditorProps {
  * list and the form beside it. State and verbs come from `useZoneEditor`,
  * which the classic skin's legacy-layout page uses too.
  */
-export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange, defaultPlayer, orientation }: ZoneEditorProps) {
+export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange, defaultPlayer, orientation, ignored }: ZoneEditorProps) {
   const { t } = useTranslation();
-  const editor = useZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange });
+  const editor = useZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange, ignored });
   const tool = useObjectSizeTool(editor);
   const player = useZonePlayer(defaultPlayer);
   const { zones, draft, selectedId } = editor;
@@ -68,7 +70,8 @@ export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionCh
           onSelectPoint={editor.selectPoint}
           measure={tool}
         />
-        <ZoneStreamControls tool={tool} player={player} hasDraft={!!draft} />
+        {/* Measuring an object works out zmc's thresholds. */}
+        <ZoneStreamControls tool={tool} player={player} canMeasure={!!draft && editor.ignored.size === 0} />
         {draft && tool.showSettings && <ObjectSizeSettings tool={tool} />}
       </div>
 
@@ -120,16 +123,16 @@ export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionCh
 }
 
 /** Measure, still image, undo, and the Player select under the picture. */
-function ZoneStreamControls({ tool, player, hasDraft }: {
+function ZoneStreamControls({ tool, player, canMeasure }: {
   tool: ObjectSizeToolState;
   player: ZonePlayerState;
-  hasDraft: boolean;
+  canMeasure: boolean;
 }) {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement | null>(null);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {hasDraft && (
+      {canMeasure && (
         <>
           <button
             type="button"
@@ -257,6 +260,8 @@ function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeT
   const draft = editor.draft!;
   const enabled = editor.enabled!;
   const detects = draft.type !== 'Inactive' && draft.type !== 'Privacy';
+  // zm-next uses one of these settings. A preset would write the others unseen.
+  const limited = editor.ignored.size > 0;
 
   return (
     <div className="rounded border border-border bg-surface p-3 space-y-2.5">
@@ -294,49 +299,53 @@ function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeT
         </select>
       </Field>
       <div className="text-xs text-fg-dim italic px-1">{zoneTypeHint(draft.type, t)}</div>
-      <Field label={t('Preset')}>
-        <select
-          aria-label={t('Preset')}
-          value={editor.preset?.id ?? ''}
-          disabled={!detects}
-          onChange={(e) => editor.choosePreset(e.target.value ? Number(e.target.value) : null)}
-          className={clsx('flex-1 min-w-0', fieldClasses('sm'), 'disabled:opacity-40')}
-        >
-          <option value="">{t('Choose Preset')}</option>
-          {editor.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </Field>
-      <div className="flex justify-end gap-1">
-        <button
-          type="button"
-          onClick={editor.applyPreset}
-          disabled={!detects || !editor.preset}
-          title={t('Apply selected preset values to the zone')}
-          className={buttonClasses('ghost', 'sm')}
-        >
-          {t('Apply preset')}
-        </button>
-        <button
-          type="button"
-          onClick={editor.savePreset}
-          disabled={!detects || editor.presetBusy}
-          title={t('Save current zone detection settings as a preset')}
-          className={buttonClasses('ghost', 'sm')}
-        >
-          {t('Save as preset')}
-        </button>
-        {editor.canDeletePreset && (
-          <button
-            type="button"
-            onClick={editor.removePreset}
-            disabled={editor.presetBusy}
-            title={t('Delete selected user preset')}
-            className={clsx(buttonClasses('ghost', 'sm'), 'text-danger')}
-          >
-            {t('Delete preset')}
-          </button>
-        )}
-      </div>
+      {!limited && (
+        <>
+          <Field label={t('Preset')}>
+            <select
+              aria-label={t('Preset')}
+              value={editor.preset?.id ?? ''}
+              disabled={!detects}
+              onChange={(e) => editor.choosePreset(e.target.value ? Number(e.target.value) : null)}
+              className={clsx('flex-1 min-w-0', fieldClasses('sm'), 'disabled:opacity-40')}
+            >
+              <option value="">{t('Choose Preset')}</option>
+              {editor.presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </Field>
+          <div className="flex justify-end gap-1">
+            <button
+              type="button"
+              onClick={editor.applyPreset}
+              disabled={!detects || !editor.preset}
+              title={t('Apply selected preset values to the zone')}
+              className={buttonClasses('ghost', 'sm')}
+            >
+              {t('Apply preset')}
+            </button>
+            <button
+              type="button"
+              onClick={editor.savePreset}
+              disabled={!detects || editor.presetBusy}
+              title={t('Save current zone detection settings as a preset')}
+              className={buttonClasses('ghost', 'sm')}
+            >
+              {t('Save as preset')}
+            </button>
+            {editor.canDeletePreset && (
+              <button
+                type="button"
+                onClick={editor.removePreset}
+                disabled={editor.presetBusy}
+                title={t('Delete selected user preset')}
+                className={clsx(buttonClasses('ghost', 'sm'), 'text-danger')}
+              >
+                {t('Delete preset')}
+              </button>
+            )}
+          </div>
+        </>
+      )}
 
       <div className="text-xs font-mono text-fg-dim" data-testid="zone-area-readout">
         {t('Zone Area {{pct}}% · {{px}} px', {
@@ -352,65 +361,77 @@ function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeT
       <div className="space-y-2 pt-1 border-t border-border-subtle">
         <span className="text-label text-fg-dim">{t('Motion settings')}</span>
 
-        <SettingRow label={t('Alarm Colour')}>
-          <input
-            type="color"
-            value={alarmToHex(draft.alarm)}
-            disabled={!enabled.alarm_rgb}
-            onChange={(e) => editor.setAlarmHex(e.target.value)}
-            aria-label={t('Alarm Colour')}
-            className="h-6 w-10 rounded border border-border-subtle bg-surface disabled:opacity-40"
-          />
-          {(['r', 'g', 'b'] as const).map((ch) => (
-            <input
-              key={ch}
-              type="number"
-              min={0}
-              max={255}
-              value={draft.alarm[ch]}
-              disabled={!enabled.alarm_rgb}
-              onChange={(e) => editor.setAlarmChannel(ch, e.target.value)}
-              aria-label={ch === 'r' ? t('Red') : ch === 'g' ? t('Green') : t('Blue')}
-              className={clsx('w-full min-w-0 tabular-nums', fieldClasses('sm'), 'disabled:opacity-40')}
-            />
-          ))}
-        </SettingRow>
+        {limited ? (
+          <>
+            <NumPair label={t('Min Pixel Threshold')} min={0} max={255}
+              fields={['min_pixel_threshold']} editor={editor} tool={tool} />
+            <p className="text-xs text-fg-dim">
+              {t("This monitor runs on zm-next. Settings it doesn't use are hidden and keep their saved values.")}
+            </p>
+          </>
+        ) : (
+          <>
+            <SettingRow label={t('Alarm Colour')}>
+              <input
+                type="color"
+                value={alarmToHex(draft.alarm)}
+                disabled={!enabled.alarm_rgb}
+                onChange={(e) => editor.setAlarmHex(e.target.value)}
+                aria-label={t('Alarm Colour')}
+                className="h-6 w-10 rounded border border-border-subtle bg-surface disabled:opacity-40"
+              />
+              {(['r', 'g', 'b'] as const).map((ch) => (
+                <input
+                  key={ch}
+                  type="number"
+                  min={0}
+                  max={255}
+                  value={draft.alarm[ch]}
+                  disabled={!enabled.alarm_rgb}
+                  onChange={(e) => editor.setAlarmChannel(ch, e.target.value)}
+                  aria-label={ch === 'r' ? t('Red') : ch === 'g' ? t('Green') : t('Blue')}
+                  className={clsx('w-full min-w-0 tabular-nums', fieldClasses('sm'), 'disabled:opacity-40')}
+                />
+              ))}
+            </SettingRow>
 
-        <SettingRow label={t('Check Method')}>
-          <select
-            value={draft.checkMethod}
-            disabled={!enabled.check_method}
-            onChange={(e) => editor.setDraft({ ...draft, checkMethod: e.target.value })}
-            aria-label={t('Check Method')}
-            className={clsx('w-full', fieldClasses('sm'), 'disabled:opacity-40', tool.changed.has('check_method') && 'ring-1 ring-ok')}
-          >
-            {CHECK_METHODS.map((m) => <option key={m} value={m}>{zoneCheckMethodLabel(m, t)}</option>)}
-          </select>
-        </SettingRow>
+            <SettingRow label={t('Check Method')}>
+              <select
+                value={draft.checkMethod}
+                disabled={!enabled.check_method}
+                onChange={(e) => editor.setDraft({ ...draft, checkMethod: e.target.value })}
+                aria-label={t('Check Method')}
+                className={clsx('w-full', fieldClasses('sm'), 'disabled:opacity-40', tool.changed.has('check_method') && 'ring-1 ring-ok')}
+              >
+                {CHECK_METHODS.map((m) => <option key={m} value={m}>{zoneCheckMethodLabel(m, t)}</option>)}
+              </select>
+            </SettingRow>
 
-        <NumPair label={t('Min/Max Pixel Threshold')} min={0} max={255}
-          fields={['min_pixel_threshold', 'max_pixel_threshold']} editor={editor} tool={tool} />
+            <NumPair label={t('Min/Max Pixel Threshold')} min={0} max={255}
+              fields={['min_pixel_threshold', 'max_pixel_threshold']} editor={editor} tool={tool} />
 
-        <SettingRow label={t('Filter Width/Height')}>
-          {(['filter_x', 'filter_y'] as const).map((f, i) => (
-            <FilterSizeInput
-              key={f}
-              editor={editor}
-              field={f}
-              label={i === 0 ? t('Filter width') : t('Filter height')}
-              changed={tool.changed.has(f)}
-              className={clsx('w-full min-w-0 tabular-nums', fieldClasses('sm'), 'disabled:opacity-40')}
-            />
-          ))}
-        </SettingRow>
+            <SettingRow label={t('Filter Width/Height')}>
+              {(['filter_x', 'filter_y'] as const).map((f, i) => (
+                <FilterSizeInput
+                  key={f}
+                  editor={editor}
+                  field={f}
+                  label={i === 0 ? t('Filter width') : t('Filter height')}
+                  changed={tool.changed.has(f)}
+                  className={clsx('w-full min-w-0 tabular-nums', fieldClasses('sm'), 'disabled:opacity-40')}
+                />
+              ))}
+            </SettingRow>
 
-        <AreaRow label={t('Min/Max Alarmed Area')} fields={['min_alarm_pixels', 'max_alarm_pixels']} editor={editor} tool={tool} />
-        <AreaRow label={t('Min/Max Filtered Area')} fields={['min_filter_pixels', 'max_filter_pixels']} editor={editor} tool={tool} />
-        <AreaRow label={t('Min/Max Blob Area')} fields={['min_blob_pixels', 'max_blob_pixels']} editor={editor} tool={tool} />
+            <AreaRow label={t('Min/Max Alarmed Area')} fields={['min_alarm_pixels', 'max_alarm_pixels']} editor={editor} tool={tool} />
+            <AreaRow label={t('Min/Max Filtered Area')} fields={['min_filter_pixels', 'max_filter_pixels']} editor={editor} tool={tool} />
+            <AreaRow label={t('Min/Max Blob Area')} fields={['min_blob_pixels', 'max_blob_pixels']} editor={editor} tool={tool} />
 
-        <NumPair label={t('Min/Max Blobs')} min={0} fields={['min_blobs', 'max_blobs']} editor={editor} tool={tool} />
-        <NumPair label={t('Overload Frame Ignore Count')} min={0} fields={['overload_frames']} editor={editor} tool={tool} />
-        <NumPair label={t('Extend Alarm Frame Count')} min={0} fields={['extend_alarm_frames']} editor={editor} tool={tool} />
+            <NumPair label={t('Min/Max Blobs')} min={0} fields={['min_blobs', 'max_blobs']} editor={editor} tool={tool} />
+            <NumPair label={t('Overload Frame Ignore Count')} min={0} fields={['overload_frames']} editor={editor} tool={tool} />
+            <NumPair label={t('Extend Alarm Frame Count')} min={0} fields={['extend_alarm_frames']} editor={editor} tool={tool} />
+          </>
+        )}
       </div>
 
       <PointTable

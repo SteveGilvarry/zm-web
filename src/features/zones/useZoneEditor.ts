@@ -13,7 +13,7 @@ import {
 } from './zoneFormat';
 import { isBuiltinPreset, isBuiltinPresetName } from './zonePresets';
 import { isSelfIntersecting } from './selfIntersects';
-import { zoneFieldEnabled, type ZoneFieldEnabled, type ZoneSettingField } from './zoneSettings';
+import { zoneFieldEnabledFor, type ZoneFieldEnabled, type ZoneSettingField } from './zoneSettings';
 import { clampUnsignedByte, validateZoneForm, type ZoneFormValues } from './zoneValidation';
 
 /** The zone the editor has open: an id, a not-yet-created zone, or nothing. */
@@ -289,10 +289,15 @@ export interface UseZoneEditorArgs {
    * `alert()` (`zone.js`); without this the caller shows `errors` itself.
    */
   notifyErrors?: (message: string) => void;
+  /** Settings the monitor's capture engine doesn't use: not checked, and left out of a save. */
+  ignored?: ReadonlySet<ZoneSettingField>;
 }
+
+const NOTHING_IGNORED: ReadonlySet<ZoneSettingField> = new Set();
 
 export interface ZoneEditorState {
   monitorId: number;
+  ignored: ReadonlySet<ZoneSettingField>;
   frame: ZoneFrame;
   zones: Zone[];
   zonesLoading: boolean;
@@ -368,6 +373,7 @@ export interface ZoneEditorState {
  */
 export function useZoneEditor({
   monitorId, width, height, openZoneId, onSelectionChange, notifyPrivacyRestart, notifyErrors,
+  ignored = NOTHING_IGNORED,
 }: UseZoneEditorArgs): ZoneEditorState {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -474,7 +480,7 @@ export function useZoneEditor({
   const frameArea = width * height;
   const zonePct = frameArea > 0 ? (zonePx / frameArea) * 100 : 0;
   const selfIntersecting = draft ? isSelfIntersecting(draft.points) : false;
-  const enabled = draft ? zoneFieldEnabled(draft.type, draft.checkMethod) : null;
+  const enabled = draft ? zoneFieldEnabledFor(draft.type, draft.checkMethod, ignored) : null;
 
   const setNum = (field: ZoneNumField, value: string) => {
     if (!draft) return;
@@ -606,7 +612,7 @@ export function useZoneEditor({
   const saveMutation = useMutation({
     mutationFn: async (d: ZoneDraft) => {
       const coords = zoneCoordsForSave(d.points, d.unit, d.storedCoords, frame);
-      const settings = settingsPayload(d, zoneFieldEnabled(d.type, d.checkMethod));
+      const settings = settingsPayload(d, zoneFieldEnabledFor(d.type, d.checkMethod, ignored));
       if (d.id == null) {
         await createZone(monitorId, {
           name: d.name, type: d.type, units: d.unit,
@@ -636,7 +642,11 @@ export function useZoneEditor({
 
   const save = () => {
     if (!draft) return;
-    const found = validateZoneForm(formValues(draft), t);
+    // zmc needs its thresholds to fit together. An engine that ignores most
+    // of them has no such rules, only a polygon to get right.
+    const found = ignored.size > 0
+      ? (selfIntersecting ? [t('Polygon edges must not intersect')] : [])
+      : validateZoneForm(formValues(draft), t);
     setErrorState({ for: selectedId, errors: found });
     if (found.length) {
       notifyErrors?.(found.join('\n'));
@@ -661,6 +671,7 @@ export function useZoneEditor({
 
   return {
     monitorId,
+    ignored,
     frame,
     zones,
     zonesLoading: zonesQ.isLoading,
