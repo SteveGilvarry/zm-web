@@ -1,10 +1,11 @@
 import type { StreamHealth, ZmNextStatus } from '@/api/zmnext';
 
 /**
+ * - `failed`: the process is up, but its pipeline would not start.
  * - `gaveUp`: zm-api stopped restarting it, and says why.
  * - `unsupervised`: zm-api does not control the daemons, so nothing runs it.
  */
-export type WorkerState = 'running' | 'starting' | 'stopping' | 'stopped' | 'gaveUp' | 'unsupervised';
+export type WorkerState = 'running' | 'starting' | 'stopping' | 'stopped' | 'failed' | 'gaveUp' | 'unsupervised';
 
 export interface WorkerHealth {
   state: WorkerState;
@@ -25,9 +26,17 @@ function workerState(status: ZmNextStatus): WorkerState {
     case 'running':
       // The process is up; its pipeline may still be loading. An older
       // zm-next never says, so no word counts as running.
-      return status.live?.state === 'configuring' || status.live?.state === 'unconfigured' ? 'starting'
-        : status.live?.state === 'stopping' ? 'stopping'
-          : 'running';
+      switch (status.live?.state) {
+        case 'configuring':
+        case 'unconfigured':
+          return 'starting';
+        case 'stopping':
+          return 'stopping';
+        case 'failed':
+          return 'failed';
+        default:
+          return 'running';
+      }
     case 'starting':
     case 'restarting':
       return 'starting';
@@ -40,11 +49,11 @@ function workerState(status: ZmNextStatus): WorkerState {
 
 export function workerHealth(status: ZmNextStatus): WorkerHealth {
   const state = workerState(status);
-  const up = state === 'running' || state === 'starting';
+  const up = state === 'running' || state === 'starting' || state === 'failed';
   const live = up ? status.live : null;
   return {
     state,
-    reason: status.worker?.failure_reason ?? (state === 'starting' ? live?.reason : null) ?? null,
+    reason: status.worker?.failure_reason ?? (state === 'starting' || state === 'failed' ? live?.reason : null) ?? null,
     streams: Object.entries(live?.streams ?? {}).map(([id, stream]) => ({ ...stream, id })),
     degraded: Object.entries(live?.degraded ?? {}).map(([component, effect]) => ({ component, effect })),
     restarts: status.worker?.restart_count ?? 0,
