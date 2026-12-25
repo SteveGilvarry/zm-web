@@ -56,7 +56,7 @@ describe('MonitorEditor and zm-next', () => {
     expect(tabNames(editor)).toEqual([
       'General', 'Source', 'Analysis', 'Recording', 'Buffers', 'Viewing', 'Timestamp', 'ONVIF', 'Control', 'Actions', 'MQTT', 'Misc',
     ]);
-    expect(editor.queryByText(/zm-next/)).not.toBeInTheDocument();
+    expect(editor.queryByText(/This monitor runs on zm-next/)).not.toBeInTheDocument();
     await openTab(editor, 'Analysis');
     expect(editor.getByText('Ref image blend %')).toBeInTheDocument();
     expect(editor.queryByRole('region', { name: 'Object detection' })).not.toBeInTheDocument();
@@ -105,5 +105,83 @@ describe('MonitorEditor and zm-next', () => {
     await userEvent.click(editor.getByRole('button', { name: /^save \d/i }));
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(Object.keys(patches[0]).sort()).toEqual(['device_class', 'name']);
+  });
+});
+
+describe('MonitorEditor — capture engine', () => {
+  const rtsp = { path: 'rtsp://10.0.0.1/main' };
+  const section = (editor: ReturnType<typeof within>) => within(editor.getByRole('region', { name: 'Capture engine' }));
+  /** Answer the switch, and let the monitor say so from then on. */
+  function serveSwitch(status = 200) {
+    const calls: string[] = [];
+    const answer = (engine: string) => ({ request }: { request: Request }) => {
+      calls.push(request.method);
+      if (status !== 200) return HttpResponse.json({ error_message: 'zm-next is not installed' }, { status });
+      db.monitors[0] = { ...db.monitors[0], capture_engine: engine };
+      return HttpResponse.json(pipeline);
+    };
+    server.use(
+      http.post('/api/v3/monitors/:id/zmnext', answer('zm-next')),
+      http.delete('/api/v3/monitors/:id/zmnext', answer('zmc')),
+    );
+    return calls;
+  }
+
+  it.each([
+    ['an older zm-api', {}],
+    ['no zm-next installed', { capture_engine: 'zmc', zmnext_available: false }],
+    ["another server's monitor", { capture_engine: 'zmc' }],
+  ])('offers no switch with %s', async (_name, fields) => {
+    const editor = await openEditor({ ...rtsp, ...fields });
+    expect(editor.getByText('Groups')).toBeInTheDocument();
+    expect(editor.queryByRole('region', { name: 'Capture engine' })).not.toBeInTheDocument();
+    expect(editor.queryByText(/zm-next/)).not.toBeInTheDocument();
+  });
+
+  it('asks, then switches, and shows the settings zm-next uses', async () => {
+    const calls = serveSwitch();
+    const editor = await openEditor({ ...rtsp, capture_engine: 'zmc', zmnext_available: true });
+    expect(tabNames(editor)).toContain('Buffers');
+    await userEvent.click(section(editor).getByRole('button', { name: 'Switch to zm-next' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Switch to zm-next' }));
+    expect(calls).toEqual([]);
+    await userEvent.click(dialog.getByRole('button', { name: 'Switch' }));
+    await waitFor(() => expect(tabNames(editor)).not.toContain('Buffers'));
+    expect(calls).toEqual(['POST']);
+    expect(section(editor).getByRole('button', { name: 'Switch to zmc' })).toBeInTheDocument();
+    expect(patches).toEqual([]);
+  });
+
+  it('does nothing on Cancel', async () => {
+    const calls = serveSwitch();
+    const editor = await openEditor({ ...rtsp, capture_engine: 'zmc', zmnext_available: true });
+    await userEvent.click(section(editor).getByRole('button', { name: 'Switch to zm-next' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Switch to zm-next' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(calls).toEqual([]);
+  });
+
+  it('switches back where zm-next is no longer available', async () => {
+    const calls = serveSwitch();
+    const editor = await openEditor({ ...rtsp, capture_engine: 'zm-next', zmnext_available: false });
+    await userEvent.click(section(editor).getByRole('button', { name: 'Switch to zmc' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Switch to zmc' })).getByRole('button', { name: 'Switch' }));
+    await waitFor(() => expect(tabNames(editor)).toContain('Buffers'));
+    expect(calls).toEqual(['DELETE']);
+  });
+
+  it('shows why the switch was refused, and stays on zmc', async () => {
+    serveSwitch(503);
+    const editor = await openEditor({ ...rtsp, capture_engine: 'zmc', zmnext_available: true });
+    await userEvent.click(section(editor).getByRole('button', { name: 'Switch to zm-next' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Switch to zm-next' })).getByRole('button', { name: 'Switch' }));
+    expect(await screen.findByText(/zm-next is not installed/)).toBeInTheDocument();
+    expect(tabNames(editor)).toContain('Buffers');
+  });
+
+  it('is off without an RTSP path, and says so', async () => {
+    const editor = await openEditor({ path: '/dev/video0', capture_engine: 'zmc', zmnext_available: true });
+    expect(section(editor).getByRole('button', { name: 'Switch to zm-next' })).toBeDisabled();
+    expect(section(editor).getByText(/starts with rtsp/)).toBeInTheDocument();
   });
 });

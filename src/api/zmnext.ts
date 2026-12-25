@@ -1,4 +1,4 @@
-import { apiEventStream, apiGet, type ServerSentEvent } from './client';
+import { apiDelete, apiEventStream, apiGet, apiPost, type ServerSentEvent } from './client';
 import type { DaemonStatus } from '@/types';
 
 /**
@@ -114,4 +114,18 @@ export interface MonitorPipeline {
 
 export async function getMonitorPipeline(monitorId: number): Promise<MonitorPipeline> {
   return apiGet<MonitorPipeline>(`/monitors/${monitorId}/pipeline`);
+}
+
+/**
+ * Move a monitor to zm-next. Its capture process is replaced at once.
+ * Refused with 503 where zm-next is off or not installed, and with 403 for a
+ * user whose monitor access is restricted.
+ */
+export async function switchToZmNext(monitorId: number): Promise<void> {
+  await apiPost<undefined, MonitorPipeline>(`/monitors/${monitorId}/zmnext`);
+}
+
+/** Move a monitor back to zmc. */
+export async function switchToZmc(monitorId: number): Promise<void> {
+  return apiDelete(`/monitors/${monitorId}/zmnext`);
 }
