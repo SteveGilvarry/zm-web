@@ -20,7 +20,7 @@ export interface StreamHealth {
 
 /** What the worker last reported over its socket. */
 export interface WorkerLiveStatus {
-  /** `unconfigured | configuring | running | stopping`. */
+  /** `unconfigured | configuring | running | stopping | failed`. `failed` is a process that stayed up without its pipeline. */
   state?: string | null;
   reason?: string | null;
   zm_next_version?: string | null;
