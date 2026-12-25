@@ -42,6 +42,7 @@ function Health({ health, capturing }: { health: WorkerHealth; capturing: boolea
     stopping: { label: t('Stopping'), tone: 'warn' },
     // With capturing off there is nothing to run, so that is no alarm.
     stopped: { label: t('Not running'), tone: capturing ? 'danger' : undefined },
+    failed: { label: t('Failed'), tone: 'danger' },
     gaveUp: { label: t('Failed, not restarting'), tone: 'danger' },
     unsupervised: { label: t('Not running'), tone: capturing ? 'danger' : undefined },
   };
