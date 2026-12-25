@@ -7,6 +7,7 @@ import { isDeleted, isOrientationRotated } from '@/types';
 import { StreamCell } from '@/components/common/StreamCell';
 import type { EventSummary } from '@/api/eventSummaries';
 import { formatBytes } from '@/lib/format';
+import { reportedFps } from '@/features/zmnext/engine';
 import { formatFps, runtimeTone, type MonitorRuntime, type RuntimeTone } from '@/features/monitors/useMonitorStatuses';
 
 /** Lens dot per runtime tone. Colour is state, and nothing else. */
@@ -52,6 +53,7 @@ export function MonitorThumbnail({
   const { t, i18n } = useTranslation();
   const isEnabled = monitor.capturing !== 'None';
   // A disabled monitor has no process; anything else reports what zmc is doing.
+  const captureFps = runtime ? reportedFps(monitor, runtime.captureFps) : null;
   const tone: RuntimeTone = isEnabled ? runtimeTone(runtime?.status) : 'unknown';
   const rotated = isOrientationRotated(monitor.orientation);
   const effW = rotated ? (monitor.height || 9)  : (monitor.width || 16);
@@ -163,7 +165,7 @@ export function MonitorThumbnail({
             {monitor.name}
             {isDeleted(monitor) && <span className="ms-1 text-danger">{t('(deleted)')}</span>}
           </span>
-          {isEnabled && runtime && (
+          {isEnabled && captureFps != null && (
             <span
               className={clsx(
                 'hidden @[220px]/tile:inline text-xs font-mono tabular-nums whitespace-nowrap',
@@ -171,7 +173,7 @@ export function MonitorThumbnail({
               )}
               data-testid="thumb-fps"
             >
-              {formatFps(runtime.captureFps, i18n.language)}
+              {formatFps(captureFps, i18n.language)}
             </span>
           )}
           <span className="hidden @[260px]/tile:inline text-xs font-mono text-fg-faint tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">

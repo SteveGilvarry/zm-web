@@ -9,6 +9,7 @@ import { MonitorsListLayout } from '../layouts/MonitorsListLayout';
 import {
   formatBandwidthLegacy, formatFps, formatFpsLegacy, runtimeTone, type MonitorRuntime, type RuntimeTone,
 } from '@/features/monitors/useMonitorStatuses';
+import { reportedFps } from '@/features/zmnext/engine';
 import { ALL_ZONES_PATH } from '@/features/nav/allZones';
 import { consoleColumnLabel } from '@/features/console/consoleColumns';
 import {
@@ -139,6 +140,7 @@ function MonitorCard({
   const capturingLabel = useCapturingLabel();
   const isActive = monitor.capturing !== 'None';
   const tone: RuntimeTone = isActive ? runtimeTone(runtime?.status) : 'unknown';
+  const captureFps = runtime ? reportedFps(monitor, runtime.captureFps) : null;
 
   const cardClass = clsx(
     'group relative block rounded overflow-hidden',
@@ -189,7 +191,8 @@ function MonitorCard({
           </span>
           {isActive && runtime ? (
             <span className={clsx('ms-auto text-xs font-mono tabular-nums', RUNTIME_TEXT[tone])}>
-              {runtime.status} · {formatFps(runtime.captureFps, i18n.language)}
+              {runtime.status}
+              {captureFps != null && <> · {formatFps(captureFps, i18n.language)}</>}
             </span>
           ) : (
             <span className="ms-auto text-xs font-mono tabular-nums text-fg-faint">

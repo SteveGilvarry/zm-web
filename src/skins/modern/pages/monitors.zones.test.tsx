@@ -119,6 +119,16 @@ describe('modern Zones page — the list', () => {
     expect(status).toHaveTextContent('15.0 fps');
   });
 
+  it('leaves out the rate of a zm-next monitor that reports none', async () => {
+    db.monitors[0] = { ...db.monitors[0], capture_engine: 'zm-next' };
+    db.monitorStatuses[0] = { ...db.monitorStatuses[0], capture_fps: '0.00' };
+    renderRoute('/monitors/1/zones');
+    await findZonesPicture();
+    const status = screen.getByTestId('zones-stream-status');
+    await waitFor(() => expect(status).toHaveTextContent('Connected'));
+    expect(within(status).queryByTitle('Capturing FPS')).toBeNull();
+  });
+
   it('shows the alarm state in place of the capture status when there is one', async () => {
     server.use(http.get('/api/v3/monitor-status/:id', () =>
       HttpResponse.json({ monitor_id: 1, status: 'Connected', alarm_state: 'Alarm' })));

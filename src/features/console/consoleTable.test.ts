@@ -67,6 +67,15 @@ describe('runtimeLine — the fps/bandwidth sub-line', () => {
     expect(runtimeLine(monitor({}), runtime())).toBe('10.00/5.00 fps 2.00kB/s');
     expect(runtimeLine(monitor({ analysing: 'None' }), runtime({ bandwidth: 0 }))).toBe('10.00 fps');
   });
+  it('leaves out a rate zm-next does not report, and keeps a zero from zmc', () => {
+    const none = { captureFps: 0, analysisFps: 0, captureFpsRaw: '0.00', analysisFpsRaw: '0.00' };
+    const zmnext = monitor({ capture_engine: 'zm-next' });
+    expect(runtimeLine(zmnext, runtime(none))).toBe('2.00kB/s');
+    expect(runtimeLine(zmnext, runtime({ ...none, bandwidth: 0 }))).toBe('');
+    expect(runtimeLine(zmnext, runtime({ ...none, captureFps: 10, captureFpsRaw: '10.00', bandwidth: 0 }))).toBe('10.00 fps');
+    expect(runtimeLine(monitor({}), runtime({ ...none, bandwidth: 0 }))).toBe('0.00/0.00 fps');
+    expect(runtimeLine(monitor({ capture_engine: 'zmc' }), runtime({ ...none, bandwidth: 0 }))).toBe('0.00/0.00 fps');
+  });
 });
 
 describe('sourceClass — lens dot and Source colour (console.js:210-232)', () => {
@@ -78,6 +87,15 @@ describe('sourceClass — lens dot and Source colour (console.js:210-232)', () =
     expect(sourceClass(monitor({}), runtime({ analysisFps: 0 }))).toEqual({ cls: 'warn', reason: 'No analysis FPS' });
     expect(sourceClass(monitor({ analysing: 'None' }), runtime({ analysisFps: 0 }))).toEqual({ cls: 'info', reason: '' });
     expect(sourceClass(monitor({ deleted: 1 } as Partial<Monitor>), runtime())).toEqual({ cls: 'error', reason: 'Deleted' });
+  });
+  it('goes by the status alone on zm-next, which reports no rate', () => {
+    const zmnext = monitor({ capture_engine: 'zm-next' });
+    const none = { captureFps: 0, analysisFps: 0, captureFpsRaw: '0.00', analysisFpsRaw: '0.00' };
+    expect(sourceClass(zmnext, runtime(none))).toEqual({ cls: 'info', reason: '' });
+    expect(sourceClass(zmnext, runtime({ ...none, status: 'Running' }))).toEqual({ cls: 'error', reason: 'Not Capturing' });
+    expect(sourceClass(zmnext, runtime({ ...none, status: 'NotRunning' }))).toEqual({ cls: 'error', reason: 'Not Running' });
+    expect(sourceClass(zmnext, undefined)).toEqual({ cls: 'error', reason: 'Not Running' });
+    expect(sourceClass(monitor({ capture_engine: 'zmc' }), runtime(none))).toEqual({ cls: 'error', reason: 'No capture FPS' });
   });
 });
 

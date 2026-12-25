@@ -16,3 +16,12 @@ export function usesZmNext(monitor: Pick<Monitor, 'capture_engine'> | null | und
 export function canChooseEngine(monitor: Pick<Monitor, 'capture_engine' | 'zmnext_available'>): boolean {
   return monitor.zmnext_available === true || usesZmNext(monitor);
 }
+
+/**
+ * A monitor's frame rate, or null when there is none to show. A zm-next worker
+ * doesn't report one yet, so its status row holds zero while the camera is
+ * working. On zmc a zero is a reading: the camera sends no frames.
+ */
+export function reportedFps(monitor: Pick<Monitor, 'capture_engine'> | null | undefined, fps: number): number | null {
+  return fps === 0 && usesZmNext(monitor) ? null : fps;
+}

@@ -1411,6 +1411,39 @@ describe('modern Watch page — zm-next worker', () => {
   });
 });
 
+describe('modern Watch page — alarms and status on zm-next', () => {
+  const onZmNext = (status: Record<string, unknown>) => {
+    db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', capture_engine: 'zm-next' });
+    db.monitorStatuses[0] = { ...db.monitorStatuses[0], capture_fps: '0.00', analysis_fps: '0.00' };
+    server.use(http.get('/api/v3/monitor-status/:id', () =>
+      HttpResponse.json({ ...db.monitorStatuses[0], ...status })));
+  };
+
+  it('shows the alarm state and leaves out the rates the worker does not report', async () => {
+    onZmNext({ alarm_state: 'alarm', alarms_disabled: false, analysing: true });
+    stream.state = 'connected';
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    expect(await screen.findByTestId('watch-state')).toHaveTextContent('Alarm');
+    expect(screen.getByTestId('watch-runtime')).not.toHaveTextContent(/Capture|Analysis/);
+    expect(document.querySelector('[data-alarm-state="alarm"]')).toHaveClass('border-alarm');
+    expect(screen.getByTestId('alarms-toggle')).toHaveTextContent('Disable Alarms');
+  });
+
+  it('says why an alarm could not be forced while the worker is down', async () => {
+    onZmNext({ status: 'NotRunning' });
+    server.use(http.patch('/api/v3/monitors/:id/alarm', () =>
+      HttpResponse.json({ error_message: 'The zm-next worker is not running', code: 503 }, { status: 503 })));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    await user.click(await screen.findByRole('button', { name: 'Force Alarm' }));
+    expect((await screen.findAllByText(/The zm-next worker is not running/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Force Alarm' })).toBeInTheDocument();
+  });
+});
+
 describe('modern Watch page — detection boxes', () => {
   const detection = {
     monitor_id: 1, kind: 'detection', frame_w: 640, frame_h: 360,

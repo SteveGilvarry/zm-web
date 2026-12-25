@@ -266,6 +266,17 @@ describe('MontagePage (modern) — toolbar', () => {
     expect(screen.queryByText('Front Door')).not.toBeInTheDocument();
   });
 
+  it('leaves the rate out of a zm-next caption when the worker reports none', async () => {
+    db.monitors[0] = { ...db.monitors[0], capture_engine: 'zm-next' };
+    db.monitorStatuses[0] = { ...db.monitorStatuses[0], capture_fps: '0.00' };
+    useMontageStore.setState({ statusPosition: 'outside' });
+    renderRoute('/montage');
+    await findWall();
+    expect(await screen.findByText('Connected')).toBeInTheDocument();
+    // The zmc tile beside it still says what it said.
+    expect(screen.getByText('NotRunning · 0.0 fps')).toBeInTheDocument();
+  });
+
   it('captions a tile with the viewing and the capture fps once both are known', async () => {
     viewing.fps = 9.84;
     useMontageStore.setState({ statusPosition: 'outside' });

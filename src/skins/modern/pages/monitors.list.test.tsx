@@ -1063,6 +1063,31 @@ describe('Monitors list — legacy cells and the footer', () => {
     expect(within(await tile(3)).getByText('Offline')).toBeInTheDocument();
   });
 
+  it('shows a working zm-next monitor as working though it reports no rate', async () => {
+    db.monitors[0] = { ...db.monitors[0], capture_engine: 'zm-next' };
+    db.monitors[1] = { ...db.monitors[1], capture_engine: 'zmc' };
+    const none = { capture_fps: '0.00', analysis_fps: '0.00', capture_bandwidth: 0 };
+    db.monitorStatuses = db.monitorStatuses.map((s) => ({ ...s, ...none }));
+    await renderList();
+    const front = await tile(1);
+    expect(await within(front).findByText('Analysing: Always')).toBeInTheDocument();
+    expect(within(front).queryByText(/fps/)).toBeNull();
+    expect(within(front).getByText('1920x1080')).toHaveClass('text-fg-dim');
+    // On zmc no frames is a fault, as before.
+    const drive = await tile(2);
+    expect(within(drive).getByText('0.00 fps')).toBeInTheDocument();
+    expect(within(drive).getByText('640x480')).toHaveClass('text-danger');
+  });
+
+  it('leaves the rate off the card of a zm-next monitor that reports none', async () => {
+    db.monitors[0] = { ...db.monitors[0], capture_engine: 'zm-next' };
+    db.monitorStatuses = db.monitorStatuses.map((s) => ({ ...s, capture_fps: '0.00' }));
+    await renderGrid();
+    await waitFor(async () => expect(await tile(1)).toHaveTextContent('Connected'));
+    expect(await tile(1)).not.toHaveTextContent('fps');
+    expect(await tile(2)).toHaveTextContent('Connected · 0.0 fps');
+  });
+
   it('links Source to the editor for editors and colours the resolution by state', async () => {
     await renderList();
     const front = await tile(1);

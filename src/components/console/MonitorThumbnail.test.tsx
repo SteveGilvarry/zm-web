@@ -89,6 +89,16 @@ describe('MonitorThumbnail — runtime status', () => {
     expect(screen.getByLabelText('Connected').className).toContain('bg-ok');
   });
 
+  it('shows a zero rate for zmc, and none for a zm-next worker that reports no rate', () => {
+    const connected = { ...runtime, status: 'Connected' };
+    const { unmount } = renderWithProviders(<MonitorThumbnail monitor={m} runtime={connected} />);
+    expect(screen.getByTestId('thumb-fps')).toHaveTextContent('0.0 fps');
+    unmount();
+    renderWithProviders(<MonitorThumbnail monitor={{ ...m, capture_engine: 'zm-next' }} runtime={connected} />);
+    expect(screen.queryByTestId('thumb-fps')).toBeNull();
+    expect(screen.getByLabelText('Connected').className).toContain('bg-ok');
+  });
+
   it('stays grey with no fps before the poll answers', () => {
     renderWithProviders(<MonitorThumbnail monitor={m} />);
     expect(screen.getByLabelText('Capturing').className).toContain('bg-fg-faint');
