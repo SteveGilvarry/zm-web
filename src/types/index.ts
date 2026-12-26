@@ -123,6 +123,8 @@ export interface Monitor {
   onvif_alarm_text?: string | null;
   /** 0 or 1 — tag ONVIF alarms with the object class the camera names (ZoneMinder 1.39.57). */
   onvif_event_tags?: number;
+  /** Worker threads stay on the CPUs that share a cache with the capture thread. Absent before ZoneMinder 1.39.62. */
+  cpu_affinity?: number;
   use_amcrest_api: number;
   device: string;
   channel: number;

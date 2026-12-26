@@ -16,6 +16,13 @@ Captured 2026-12-06 from the dev box (zm-api master 2bf3a04, 3.0.0-alpha.1,
 220 paths, ZoneMinder 1.39.59). Brought to zm-api master ec74d22 on 2026-12-23
 (221 paths): `DELETE /monitors/{id}` marks the monitor deleted and takes
 `purge`, and `GET /monitors/{monitor_id}/detections` is new.
+Brought to zm-api master 1a981b2 on 2026-12-26 (222 paths): the zm-next fields
+(`capture_engine`, `zmnext_available`, `stored`), monitor `cpu_affinity`, and
+`POST /auth/media-token`.
+
+Take it from a running server. zm-api's own `openapi.json` and `zm-api --openapi`
+leave out the three `/discovery` routes. The 1a981b2 copy is zm-api's file with
+those routes kept from the ec74d22 one, since their code hadn't changed.
 
 ## How drift is found
 

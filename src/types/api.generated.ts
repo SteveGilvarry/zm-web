@@ -78,12 +78,14 @@ export interface components {
             cause?: string | null;
             /**
              * Format: int32
-             * @description Alarm score (1-100+). Only used when action is "on". Default: 100
+             * @description Alarm score (1-100+). Only used when action is "on". Default: 100.
+             *     At most 255 for a monitor zm-next captures.
              */
             score?: number | null;
             /**
              * @description Description text. Only used when action is "on". Filtered as the
              *     cause is, then cut to 255 bytes; up to 4096 bytes may be sent.
+             *     Dropped for a monitor zm-next captures.
              */
             text?: string | null;
         };
@@ -288,40 +290,10 @@ export interface components {
             min?: number | null;
         };
         /**
-         * @description A single camera discovered by WS-Discovery, projected for the API.
-         *
-         *     This is the de-duplicated, scope-decoded view of one `ProbeMatch`: the
-         *     stable endpoint reference, the transport addresses (`xaddrs`) where the
-         *     device's ONVIF services live, and the friendly identity fields parsed from
-         *     the device's advertised scopes.
+         * @description The program that captures a monitor.
+         * @enum {string}
          */
-        CameraCandidate: {
-            /**
-             * @description Device endpoint reference (typically a `urn:uuid:…`); the stable logical
-             *     identity. May be empty if the device omitted it.
-             */
-            endpoint_reference: string;
-            /** @description Hardware/model string, parsed from the `hardware` scope, if advertised. */
-            hardware?: string | null;
-            /** @description Location string, parsed from the `location` scope, if advertised. */
-            location?: string | null;
-            /**
-             * Format: int32
-             * @description Id of an existing monitor matching this device (by ONVIF-URL / RTSP host),
-             *     if already onboarded. `None` ⇒ a new device the UI can offer to add.
-             */
-            monitor_id?: number | null;
-            /** @description Friendly device name, parsed from the `name` scope, if advertised. */
-            name?: string | null;
-            /** @description Device type tokens (e.g. `NetworkVideoTransmitter`). */
-            types: string[];
-            /**
-             * @description Transport addresses (the `XAddrs` list) — ONVIF service URLs such as
-             *     `http://192.168.1.10/onvif/device_service`. The first is the natural
-             *     `inspect` target.
-             */
-            xaddrs: string[];
-        };
+        CaptureEngine: "zmc" | "zm-next";
         /** @enum {string} */
         Capturing: "None" | "Ondemand" | "Always";
         CategoryCountResponse: {
@@ -1067,6 +1039,14 @@ export interface components {
              */
             ttl_seconds?: number | null;
         };
+        /** @description Mint a media token. */
+        CreateMediaTokenRequest: {
+            /**
+             * Format: int64
+             * @description Lifetime in seconds, 60 to 3600 (an hour). Default 900 (15 minutes).
+             */
+            ttl_seconds?: number | null;
+        };
         CreateMenuItemRequest: {
             enabled?: boolean | null;
             icon?: string | null;
@@ -1209,6 +1189,14 @@ export interface components {
             control_id?: number | null;
             /** Format: int32 */
             controllable?: number | null;
+            /**
+             * Format: int32
+             * @description Pin the monitor's capture, decoder, analysis and event threads to the
+             *     CPUs that share a cache with its capture thread (ZoneMinder 1.39.62,
+             *     default off). Helps on large servers with several CPU sockets, and can
+             *     lower the frame rate on ordinary ones.
+             */
+            cpu_affinity?: number | null;
             decoder?: string | null;
             decoder_hw_accel_device?: string | null;
             decoder_hw_accel_name?: string | null;
@@ -1466,7 +1454,10 @@ export interface components {
              * @description RFC 3339.
              */
             last_notified_at?: string | null;
-            /** @description Comma-separated monitor ids to notify for; empty or absent for all. */
+            /**
+             * @description Comma-separated monitor ids to notify for; empty or absent for all
+             *     the caller can see.
+             */
             monitor_list?: string | null;
             platform: components["schemas"]["PushPlatform"];
             profile?: string | null;
@@ -2636,78 +2627,6 @@ export interface components {
         };
         /** @enum {string} */
         Importance: "Normal" | "Less" | "Not";
-        /** @description One media profile resolved during [`inspect`], with its stream URI. */
-        InspectProfile: {
-            /** @description Video encoding (`H264`, `H265`, `JPEG`, …), if known. */
-            encoding?: string | null;
-            /**
-             * Format: int32
-             * @description Encoded video height in pixels, if known.
-             */
-            height?: number | null;
-            /** @description Human-readable profile name, if present. */
-            name?: string | null;
-            /**
-             * @description Resolved RTP-Unicast/RTSP stream URI for this profile, if the device
-             *     answered `GetStreamUri`. `None` when the lookup failed for this profile
-             *     (the rest of the inspection still succeeds).
-             */
-            stream_uri?: string | null;
-            /** @description Profile token (the handle used for subsequent Media calls). */
-            token: string;
-            /**
-             * Format: int32
-             * @description Encoded video width in pixels, if known.
-             */
-            width?: number | null;
-        };
-        /**
-         * @description Request to inspect a single ONVIF device by its service-endpoint URL,
-         *     retrieving device information and media profiles/stream URIs.
-         */
-        InspectRequest: {
-            /** @description ONVIF password for WS-Security authentication. */
-            password: string;
-            /**
-             * @description ONVIF username for WS-Security authentication. Empty string means the
-             *     device is queried unauthenticated.
-             */
-            username: string;
-            /**
-             * @description ONVIF device-service endpoint URL (the `XAddr` surfaced by a probe, e.g.
-             *     `http://192.168.1.50/onvif/device_service`). Restricted to camera URL
-             *     schemes to prevent SSRF.
-             */
-            xaddr: string;
-        };
-        /** @description Result of inspecting a single device: identity plus its media profiles. */
-        InspectResult: {
-            /** @description The device-service XAddr that was inspected. */
-            device_service: string;
-            /** @description Events service XAddr, if advertised. */
-            events_service?: string | null;
-            /** @description Firmware version, if reported. */
-            firmware_version?: string | null;
-            /** @description Hardware identifier, if reported. */
-            hardware_id?: string | null;
-            /** @description Device manufacturer, if reported. */
-            manufacturer?: string | null;
-            /** @description Resolved Media service XAddr, if the device advertises one. */
-            media_service?: string | null;
-            /** @description Device model, if reported. */
-            model?: string | null;
-            /**
-             * Format: int32
-             * @description Id of an existing monitor matching this device, if already onboarded.
-             */
-            monitor_id?: number | null;
-            /** @description The device's media profiles, each with its resolved stream URI. */
-            profiles: components["schemas"]["InspectProfile"][];
-            /** @description PTZ service XAddr, if advertised. */
-            ptz_service?: string | null;
-            /** @description Hardware serial number, if reported. */
-            serial_number?: string | null;
-        };
         /**
          * @description A permission level, ordered `None < View < Edit < Create`.
          *
@@ -2732,6 +2651,77 @@ export interface components {
             indicator_light?: string | null;
             /** @description `on` or `off`. */
             light?: string | null;
+        };
+        /** @description One box, as fractions of the analysed frame. */
+        LiveBox: {
+            /**
+             * Format: float
+             * @description 0 to 1. Absent for a motion region.
+             */
+            confidence?: number | null;
+            /**
+             * Format: float
+             * @description Height, as a fraction of the frame's height.
+             */
+            h: number;
+            /** @description The object's class. Absent for a motion region. */
+            label?: string | null;
+            /**
+             * Format: int64
+             * @description The tracker's id for this object, when the pipeline has a tracker.
+             */
+            track_id?: number | null;
+            /**
+             * Format: float
+             * @description Width, as a fraction of the frame's width.
+             */
+            w: number;
+            /**
+             * Format: float
+             * @description Left edge, 0 (left of the frame) to 1 (right).
+             */
+            x: number;
+            /**
+             * Format: float
+             * @description Top edge, 0 (top of the frame) to 1 (bottom).
+             */
+            y: number;
+            /** @description Names of the zones the box falls in. */
+            zones?: string[];
+        };
+        /** @description The boxes found in one analysed frame. */
+        LiveDetections: {
+            boxes: components["schemas"]["LiveBox"][];
+            /**
+             * Format: int32
+             * @description Height of the analysed frame in pixels.
+             */
+            frame_h: number;
+            /**
+             * Format: int32
+             * @description Width of the analysed frame in pixels, should a client want them back.
+             */
+            frame_w: number;
+            /** @description `detection` (objects) or `motion` (regions that moved). */
+            kind: string;
+            /** Format: int32 */
+            monitor_id: number;
+            /**
+             * Format: int64
+             * @description The analysed frame's own timestamp, in microseconds on that stream's
+             *     clock. Two streams of one camera do not share a clock.
+             */
+            pts_us?: number | null;
+            /**
+             * Format: int32
+             * @description Which of the camera's streams was analysed.
+             */
+            stream_id?: number | null;
+            /**
+             * Format: int64
+             * @description When the worker reported it, in microseconds since the Unix epoch.
+             */
+            time_us?: number | null;
         };
         /** @description Protocol status in live stats */
         LiveProtocolStatus: {
@@ -3015,6 +3005,19 @@ export interface components {
              */
             token: string;
         };
+        /** @description A short-lived, read-only token for media URLs. */
+        MediaTokenResponse: {
+            /**
+             * Format: int64
+             * @description Unix time the token stops working. Mint another before then.
+             */
+            expires_at: number;
+            /**
+             * @description Add it to a media URL as `st=<token>`.
+             * @example 1.u.3.1760000000.1760000900.Q2…
+             */
+            token: string;
+        };
         MenuItemResponse: {
             enabled: boolean;
             icon?: string | null;
@@ -3108,6 +3111,11 @@ export interface components {
             graph: Record<string, never>;
             /** Format: int32 */
             monitor_id: number;
+            /**
+             * @description `false`: nothing is stored for this monitor, and `graph` is what zm-api
+             *     makes from its settings. Its zones are added when the worker starts.
+             */
+            stored?: boolean;
             updated_at: string;
             /**
              * Format: int32
@@ -3185,6 +3193,7 @@ export interface components {
             auto_stop_timeout?: number | null;
             /** Format: int32 */
             brightness?: number | null;
+            capture_engine?: components["schemas"]["CaptureEngine"] | null;
             capturing: string;
             /** Format: int32 */
             channel: number;
@@ -3200,6 +3209,12 @@ export interface components {
             control_id?: number | null;
             /** Format: int32 */
             controllable: number;
+            /**
+             * Format: int32
+             * @description Worker threads are pinned to the CPUs that share a cache with the
+             *     capture thread.
+             */
+            cpu_affinity: number;
             decoder?: string | null;
             decoder_hw_accel_device?: string | null;
             decoder_hw_accel_name?: string | null;
@@ -3406,6 +3421,13 @@ export interface components {
             what_display: string;
             /** Format: int32 */
             width: number;
+            /**
+             * @description Whether `POST /monitors/{id}/zmnext` can switch this monitor to
+             *     zm-next: it is on, installed, and zm-api runs the daemons. Left out for
+             *     a monitor another server runs, since this server can't tell; its
+             *     `GET /monitors/{id}/zmnext` is answered by that server and says.
+             */
+            zmnext_available?: boolean | null;
             /** Format: int32 */
             zone_count: number;
         };
@@ -3419,9 +3441,9 @@ export interface components {
         };
         MonitorStatusResponse: {
             /**
-             * @description Live alarm state from the monitor's shared memory: `idle`,
-             *     `prealarm`, `alarm` or `alert` (what `zmu -s` reports). Only on
-             *     `GET /monitor-status/{id}`, and only while zmc is running.
+             * @description Live alarm state: `idle`, `prealarm`, `alarm` or `alert` (what
+             *     `zmu -s` reports). Only on `GET /monitor-status/{id}`, and only while
+             *     the monitor's zmc or zm-next worker is running.
              */
             alarm_state?: string | null;
             /**
@@ -3434,6 +3456,10 @@ export interface components {
             analysis_fps: string;
             /** Format: int32 */
             capture_bandwidth: number;
+            /**
+             * @description "0.00" for a monitor zm-next captures: its worker reports no frame
+             *     rate, and no bandwidth.
+             */
             capture_fps: string;
             /** Format: int32 */
             monitor_id: number;
@@ -3479,31 +3505,6 @@ export interface components {
             /** Format: int32 */
             id: number;
             name?: string | null;
-        };
-        /**
-         * @description Request to onboard a discovered ONVIF device as a new monitor: inspect it,
-         *     pick a media profile's RTSP stream URI, and create an `Ffmpeg` monitor with
-         *     the device's ONVIF service URL + credentials.
-         */
-        OnboardRequest: {
-            /** @description Monitor name; defaults to the device model, else "ONVIF Camera". */
-            name?: string | null;
-            /** @description ONVIF password for WS-Security. */
-            password: string;
-            /**
-             * @description Media profile token to use. When omitted, the first profile with a
-             *     resolved RTSP stream URI is chosen.
-             */
-            profile_token?: string | null;
-            /**
-             * Format: int32
-             * @description Storage id for recordings; defaults to the lowest configured storage (1).
-             */
-            storage_id?: number | null;
-            /** @description ONVIF username for WS-Security; empty for unauthenticated devices. */
-            username: string;
-            /** @description ONVIF device-service endpoint URL (the probed `XAddr`). SSRF-gated. */
-            xaddr: string;
         };
         /** @enum {string} */
         Orientation: "ROTATE_0" | "ROTATE_90" | "ROTATE_180" | "ROTATE_270" | "FLIP_HORI" | "FLIP_VERT";
@@ -4102,19 +4103,6 @@ export interface components {
             telemetry?: boolean | null;
         };
         /**
-         * @description Request to run a WS-Discovery multicast probe for ONVIF devices on the local
-         *     network.
-         */
-        ProbeRequest: {
-            /**
-             * Format: int64
-             * @description How long, in milliseconds, to wait for `ProbeMatch` responses before
-             *     returning the collected candidates. Bounded to keep the request from
-             *     holding a connection open indefinitely.
-             */
-            timeout_ms: number;
-        };
-        /**
          * @description State of a managed daemon process.
          * @enum {string}
          */
@@ -4417,6 +4405,12 @@ export interface components {
              * @description Unix time the link stops working.
              */
             expires_at: number;
+            /**
+             * @description The stream the link plays now. A link made with `?stream=secondary`
+             *     plays `primary` while the monitor has no sub stream, and moves to
+             *     the sub stream once the monitor has one.
+             */
+            stream: components["schemas"]["SourceStream"];
             /** @description RTSP over TLS, when the server has an RTSPS port. */
             tls_url?: string | null;
             /** @description The signature alone (`st`). */
@@ -4652,6 +4646,14 @@ export interface components {
          * @enum {string}
          */
         SortDirection: "asc" | "desc";
+        /**
+         * @description Which of a monitor's stream sockets to read. zmc serves the monitor's
+         *     `Path` on the primary socket, and relays its `SecondPath` (usually the
+         *     camera's low-resolution sub stream) on the secondary one. The secondary
+         *     socket exists only while the monitor has a `SecondPath`.
+         * @enum {string}
+         */
+        SourceStream: "primary" | "secondary";
         /** @description Request to start a daemon. */
         StartDaemonRequest: {
             /** @description Optional additional arguments */
@@ -5489,6 +5491,14 @@ export interface components {
             control_id?: number | null;
             /** Format: int32 */
             controllable?: number | null;
+            /**
+             * Format: int32
+             * @description Pin the monitor's capture, decoder, analysis and event threads to the
+             *     CPUs that share a cache with its capture thread (ZoneMinder 1.39.62,
+             *     default off). Helps on large servers with several CPU sockets, and can
+             *     lower the frame rate on ordinary ones.
+             */
+            cpu_affinity?: number | null;
             decoder?: string | null;
             decoder_hw_accel_device?: string | null;
             decoder_hw_accel_name?: string | null;
@@ -5970,6 +5980,13 @@ export interface components {
             units?: string | null;
         };
         UserClaims: {
+            /**
+             * Format: int64
+             * @description When the user last gave their password (unix seconds). A refreshed
+             *     token carries the time of the login it descends from. Absent from
+             *     tokens issued before this field existed.
+             */
+            auth_time?: number | null;
             /** Format: int64 */
             exp: number;
             /** Format: int64 */
@@ -6096,6 +6113,11 @@ export interface components {
             /** Format: int32 */
             monitor_id: number;
             session_id: string;
+            /**
+             * @description The stream the session carries. `primary` after asking for
+             *     `secondary` means the monitor has no sub stream to serve.
+             */
+            stream?: components["schemas"]["SourceStream"];
             /** @enum {string} */
             type: "ready";
         } | {
@@ -6176,12 +6198,17 @@ export interface components {
         };
         /** @description A monitor's zm-next worker, as the daemon manager sees it. */
         ZmNextWorkerStatusResponse: {
+            /**
+             * @description `POST` on this path can switch the monitor to zm-next: it is on,
+             *     installed, and zm-api runs the daemons.
+             */
+            available: boolean;
             live?: components["schemas"]["WorkerStatus"] | null;
             /** Format: int32 */
             monitor_id: number;
             /** @description zm-api supervises daemons on this server (not passive mode). */
             supervised: boolean;
-            /** @description `UseZmNext` is set and `[zmnext].enabled` is on. */
+            /** @description The monitor is switched to zm-next and `[zmnext].enabled` is on. */
             use_zmnext: boolean;
             worker?: components["schemas"]["DaemonStatusResponse"] | null;
         };
@@ -6304,76 +6331,150 @@ export interface components {
             type: string;
             units: string;
         };
-        /** @description One box, as fractions of the analysed frame. */
-        LiveBox: {
+        /**
+         * @description A single camera discovered by WS-Discovery, projected for the API.
+         *
+         *     This is the de-duplicated, scope-decoded view of one `ProbeMatch`: the
+         *     stable endpoint reference, the transport addresses (`xaddrs`) where the
+         *     device's ONVIF services live, and the friendly identity fields parsed from
+         *     the device's advertised scopes.
+         */
+        CameraCandidate: {
             /**
-             * Format: float
-             * @description 0 to 1. Absent for a motion region.
+             * @description Device endpoint reference (typically a `urn:uuid:…`); the stable logical
+             *     identity. May be empty if the device omitted it.
              */
-            confidence?: number | null;
+            endpoint_reference: string;
+            /** @description Hardware/model string, parsed from the `hardware` scope, if advertised. */
+            hardware?: string | null;
+            /** @description Location string, parsed from the `location` scope, if advertised. */
+            location?: string | null;
             /**
-             * Format: float
-             * @description Height, as a fraction of the frame's height.
+             * Format: int32
+             * @description Id of an existing monitor matching this device (by ONVIF-URL / RTSP host),
+             *     if already onboarded. `None` ⇒ a new device the UI can offer to add.
              */
-            h: number;
-            /** @description The object's class. Absent for a motion region. */
-            label?: string | null;
+            monitor_id?: number | null;
+            /** @description Friendly device name, parsed from the `name` scope, if advertised. */
+            name?: string | null;
+            /** @description Device type tokens (e.g. `NetworkVideoTransmitter`). */
+            types: string[];
             /**
-             * Format: int64
-             * @description The tracker's id for this object, when the pipeline has a tracker.
+             * @description Transport addresses (the `XAddrs` list) — ONVIF service URLs such as
+             *     `http://192.168.1.10/onvif/device_service`. The first is the natural
+             *     `inspect` target.
              */
-            track_id?: number | null;
-            /**
-             * Format: float
-             * @description Width, as a fraction of the frame's width.
-             */
-            w: number;
-            /**
-             * Format: float
-             * @description Left edge, 0 (left of the frame) to 1 (right).
-             */
-            x: number;
-            /**
-             * Format: float
-             * @description Top edge, 0 (top of the frame) to 1 (bottom).
-             */
-            y: number;
-            /** @description Names of the zones the box falls in. */
-            zones?: string[];
+            xaddrs: string[];
         };
-        /** @description The boxes found in one analysed frame. */
-        LiveDetections: {
-            boxes: components["schemas"]["LiveBox"][];
-            /**
-             * Format: int32
-             * @description Height of the analysed frame in pixels.
-             */
-            frame_h: number;
-            /**
-             * Format: int32
-             * @description Width of the analysed frame in pixels, should a client want them back.
-             */
-            frame_w: number;
-            /** @description `detection` (objects) or `motion` (regions that moved). */
-            kind: string;
-            /** Format: int32 */
-            monitor_id: number;
+        /**
+         * @description Request to run a WS-Discovery multicast probe for ONVIF devices on the local
+         *     network.
+         */
+        ProbeRequest: {
             /**
              * Format: int64
-             * @description The analysed frame's own timestamp, in microseconds on that stream's
-             *     clock. Two streams of one camera do not share a clock.
+             * @description How long, in milliseconds, to wait for `ProbeMatch` responses before
+             *     returning the collected candidates. Bounded to keep the request from
+             *     holding a connection open indefinitely.
              */
-            pts_us?: number | null;
+            timeout_ms: number;
+        };
+        /**
+         * @description Request to onboard a discovered ONVIF device as a new monitor: inspect it,
+         *     pick a media profile's RTSP stream URI, and create an `Ffmpeg` monitor with
+         *     the device's ONVIF service URL + credentials.
+         */
+        OnboardRequest: {
+            /** @description Monitor name; defaults to the device model, else "ONVIF Camera". */
+            name?: string | null;
+            /** @description ONVIF password for WS-Security. */
+            password: string;
+            /**
+             * @description Media profile token to use. When omitted, the first profile with a
+             *     resolved RTSP stream URI is chosen.
+             */
+            profile_token?: string | null;
             /**
              * Format: int32
-             * @description Which of the camera's streams was analysed.
+             * @description Storage id for recordings; defaults to the lowest configured storage (1).
              */
-            stream_id?: number | null;
+            storage_id?: number | null;
+            /** @description ONVIF username for WS-Security; empty for unauthenticated devices. */
+            username: string;
+            /** @description ONVIF device-service endpoint URL (the probed `XAddr`). SSRF-gated. */
+            xaddr: string;
+        };
+        /** @description Result of inspecting a single device: identity plus its media profiles. */
+        InspectResult: {
+            /** @description The device-service XAddr that was inspected. */
+            device_service: string;
+            /** @description Events service XAddr, if advertised. */
+            events_service?: string | null;
+            /** @description Firmware version, if reported. */
+            firmware_version?: string | null;
+            /** @description Hardware identifier, if reported. */
+            hardware_id?: string | null;
+            /** @description Device manufacturer, if reported. */
+            manufacturer?: string | null;
+            /** @description Resolved Media service XAddr, if the device advertises one. */
+            media_service?: string | null;
+            /** @description Device model, if reported. */
+            model?: string | null;
             /**
-             * Format: int64
-             * @description When the worker reported it, in microseconds since the Unix epoch.
+             * Format: int32
+             * @description Id of an existing monitor matching this device, if already onboarded.
              */
-            time_us?: number | null;
+            monitor_id?: number | null;
+            /** @description The device's media profiles, each with its resolved stream URI. */
+            profiles: components["schemas"]["InspectProfile"][];
+            /** @description PTZ service XAddr, if advertised. */
+            ptz_service?: string | null;
+            /** @description Hardware serial number, if reported. */
+            serial_number?: string | null;
+        };
+        /** @description One media profile resolved during [`inspect`], with its stream URI. */
+        InspectProfile: {
+            /** @description Video encoding (`H264`, `H265`, `JPEG`, …), if known. */
+            encoding?: string | null;
+            /**
+             * Format: int32
+             * @description Encoded video height in pixels, if known.
+             */
+            height?: number | null;
+            /** @description Human-readable profile name, if present. */
+            name?: string | null;
+            /**
+             * @description Resolved RTP-Unicast/RTSP stream URI for this profile, if the device
+             *     answered `GetStreamUri`. `None` when the lookup failed for this profile
+             *     (the rest of the inspection still succeeds).
+             */
+            stream_uri?: string | null;
+            /** @description Profile token (the handle used for subsequent Media calls). */
+            token: string;
+            /**
+             * Format: int32
+             * @description Encoded video width in pixels, if known.
+             */
+            width?: number | null;
+        };
+        /**
+         * @description Request to inspect a single ONVIF device by its service-endpoint URL,
+         *     retrieving device information and media profiles/stream URIs.
+         */
+        InspectRequest: {
+            /** @description ONVIF password for WS-Security authentication. */
+            password: string;
+            /**
+             * @description ONVIF username for WS-Security authentication. Empty string means the
+             *     device is queried unauthenticated.
+             */
+            username: string;
+            /**
+             * @description ONVIF device-service endpoint URL (the `XAddr` surfaced by a probe, e.g.
+             *     `http://192.168.1.50/onvif/device_service`). Restricted to camera URL
+             *     schemes to prevent SSRF.
+             */
+            xaddr: string;
         };
     };
     responses: never;

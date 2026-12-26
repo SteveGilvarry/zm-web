@@ -651,6 +651,7 @@ describe('monitor editor fields match UpdateMonitorRequest', () => {
     object_detection_model: 'in no legacy form and read by no 1.39.41 daemon',
     object_detection_nms_threshold: 'in no legacy form and read by no 1.39.41 daemon',
     object_detection_object_threshold: 'in no legacy form and read by no 1.39.41 daemon',
+    cpu_affinity: 'new in ZoneMinder 1.39.62; the editors follow 1.39.59',
     enabled: 'monitor.php has no Enabled row since Capturing replaced it; the console toggles it',
     rtsp_describe: 'gone from monitor.php in 1.39',
     sequence: 'set by the console’s drag-to-sort',
