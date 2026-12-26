@@ -18,7 +18,9 @@ import { useMonitorActions } from './useMonitorActions';
 import { useEncoderTemplates } from './useEncoderTemplates';
 import { copyZones } from './copyZones';
 import { extractEditableFields, sameValue, sameIdSet, isUnsetSecret } from './editorState';
+import { usesZmNext } from '@/features/zmnext/engine';
 import { withoutFields } from '@/features/zmnext/ignoredSettings';
+import { useDetectionSettings } from '@/features/zmnext/useDetectionSettings';
 import { badNameCharacters, legacyErrors, legacyWarnings, splitPathCredentials, type OtherMonitors } from './legacyValidation';
 import { resolveManufacturer, resolveModel } from './relationLookups';
 
@@ -164,6 +166,11 @@ export function useMonitorEditor({
     targetsPending: isNew && othersQ.isLoading,
   });
 
+  // A zm-next monitor's detection settings, on the Analysis tab. Read the first time it opens.
+  const [analysisOpened, setAnalysisOpened] = useState(false);
+  if (!analysisOpened && activeTab === 'analysis') setAnalysisOpened(true);
+  const detection = useDetectionSettings(monitor && usesZmNext(monitor) ? monitor.id : null, analysisOpened);
+
   // Field bounds win over legacy's form-wide checks when both flag a key.
   const validate = (d: Record<string, FieldValue>): FieldErrors =>
     omitKeys({ ...legacyErrors(omitKeys(d, ignored), others, t), ...validateDraft(tabs, d, t) }, ignored);
@@ -189,10 +196,11 @@ export function useMonitorEditor({
     for (const tab of tabs) {
       const keys = new Set(columnFields([tab]).filter((f) => f.key in diff).map((f) => f.key));
       counts[tab.id] = keys.size + (tab.id === 'general' && groupsDirty ? 1 : 0)
-        + (tab.panel === 'actions' ? actions.changeCount : 0);
+        + (tab.panel === 'actions' ? actions.changeCount : 0)
+        + (tab.id === 'analysis' ? detection.changeCount : 0);
     }
     return counts;
-  }, [diff, tabs, groupsDirty, actions.changeCount]);
+  }, [diff, tabs, groupsDirty, actions.changeCount, detection.changeCount]);
 
   const tabErrorCount = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -200,13 +208,14 @@ export function useMonitorEditor({
       const id = tabForField(tabs, key);
       if (id) counts[id] = (counts[id] ?? 0) + 1;
     }
+    if (detection.errorCount > 0) counts.analysis = (counts.analysis ?? 0) + detection.errorCount;
     return counts;
-  }, [fieldErrors, tabs]);
+  }, [fieldErrors, tabs, detection.errorCount]);
 
   // Locked keys never take a new name, as they never reach the PATCH.
   const pendingNewNames = (Object.keys(newNames) as NewRelationKey[])
     .filter((k) => newNames[k].trim() !== '' && relationId(draft[k]) == null && !locked.has(k));
-  const diffCount = Object.keys(diff).length + (groupsDirty ? 1 : 0) + actions.changeCount + pendingNewNames.length;
+  const diffCount = Object.keys(diff).length + (groupsDirty ? 1 : 0) + actions.changeCount + detection.changeCount + pendingNewNames.length;
 
   /**
    * Legacy `actions/monitor.php`: a typed manufacturer, then a typed model
@@ -297,6 +306,14 @@ export function useMonitorEditor({
       }
       // Actions are rows of their own, saved one call per changed row.
       if (actions.changeCount > 0) await actions.persist(monitor.id);
+      if (detection.changeCount > 0) {
+        try {
+          await detection.persist();
+        } catch (e) {
+          setActiveTab('analysis');
+          throw e;
+        }
+      }
       return created;
     },
     onSuccess: (created, { closeAfter, after }) => {
@@ -306,6 +323,7 @@ export function useMonitorEditor({
       setBaseline({ ...draft, ...created });
       setGroupsDraft(null);
       actions.settle();
+      void detection.settle();
       if (monitor) qc.invalidateQueries({ queryKey: ['monitor', monitor.id] });
       invalidate();
       toast.success(t('Monitor saved.'));
@@ -373,10 +391,12 @@ export function useMonitorEditor({
    */
   const save = (closeAfter: boolean, after?: () => void) => {
     const errors = validate(draft);
-    if (Object.keys(errors).length > 0) {
+    const detectionOk = detection.check();
+    if (Object.keys(errors).length > 0 || !detectionOk) {
       setFieldErrors(errors);
-      jumpToFirstError(errors);
-      if (onRefused) onRefused(refusals(errors));
+      if (Object.keys(errors).length > 0) jumpToFirstError(errors);
+      else setActiveTab('analysis');
+      if (onRefused && Object.keys(errors).length > 0) onRefused(refusals(errors));
       else setSaveError(t('Fix the highlighted fields first.'));
       return;
     }
@@ -407,6 +427,7 @@ export function useMonitorEditor({
     setGroupsDraft(null);
     setNewNames(NO_NEW_NAMES);
     actions.reset();
+    detection.reset();
     setFieldErrors({});
     setSaveError(null);
   };
@@ -487,6 +508,8 @@ export function useMonitorEditor({
     activeTabDef: formTabs.find((tab) => tab.id === activeTab) ?? formTabs[0],
     fieldContext,
     actions,
+    /** A zm-next monitor's detection settings; both skins show them on the Analysis tab. */
+    detection,
     draft,
     baseline,
     diff,

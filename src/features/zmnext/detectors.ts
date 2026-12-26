@@ -1,4 +1,5 @@
 import type { MonitorPipeline } from '@/api/zmnext';
+import { isRecord, modelName } from './schema/pluginSchema';
 
 /** One detector stage of a pipeline, ready to show. */
 export interface Detector {
@@ -10,14 +11,6 @@ export interface Detector {
   /** Side of the square picture the model is given, in pixels. */
   inputSize: number | null;
   hardware: string | null;
-}
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-function modelName(value: unknown): string | null {
-  if (isRecord(value)) return typeof value.$model === 'string' ? value.$model : null;
-  if (typeof value !== 'string' || value === '') return null;
-  return value.split(/[\\/]/).pop() || null;
 }
 
 /** Every stage of the graph that runs a model, wherever it sits in the tree. */

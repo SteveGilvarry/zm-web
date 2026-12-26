@@ -18,7 +18,9 @@ import { FieldInput } from '@/features/monitors/editor/FieldInput';
 import { storedOnly } from '@/features/monitors/editor/editorState';
 import { useMonitorEditor, type MonitorEditorSeed, type MonitorEditorState } from '@/features/monitors/editor/useMonitorEditor';
 import { usesZmNext } from '@/features/zmnext/engine';
+import { DetectionSettings } from '@/features/zmnext/DetectionSettings';
 import { ZMNEXT_IGNORED_FIELDS } from '@/features/zmnext/ignoredSettings';
+import type { FormLook } from '@/features/zmnext/schema/formLook';
 import type { Monitor } from '@/types';
 import { ClassicButton, ClassicIconButton } from '../Button';
 import { ClassicHeader, ClassicPage } from '../Page';
@@ -57,6 +59,20 @@ const classicInput = (invalid: boolean) =>
     'focus:outline-none focus:border-[#337ab7] focus:ring-1 focus:ring-[#337ab7]',
     invalid ? 'border-[#d9534f]' : 'border-zinc-400',
   );
+
+/** The same rows for a form built from a zm-next schema. */
+const classicLook: FormLook = {
+  grid: 'text-sm text-zinc-900',
+  row: classicRow,
+  wide: classicRow,
+  label: 'w-[290px] max-w-full shrink-0 pt-0.5 sm:text-end',
+  group: 'min-w-0',
+  section: 'pt-3 pb-1 mb-1 text-sm text-zinc-900 font-semibold border-b border-zinc-300',
+  heading: 'pt-3 pb-1 mb-1 font-semibold',
+  hint: 'mt-1 text-zinc-600',
+  error: 'mt-1 text-[#a94442]',
+  control: (invalid) => clsx(classicInput(invalid), 'max-w-full disabled:opacity-50'),
+};
 
 /**
  * Classic skin's monitor editor: legacy `?view=monitor&mid=` (and Add /
@@ -221,6 +237,10 @@ function ClassicMonitorEditorBody({
                 <ClassicFieldRow key={`${f.key}-${i}`} field={f} ed={ed} />
               ))}
             </ul>
+          )}
+
+          {monitor && onZmNext && ed.activeTabDef.id === 'analysis' && (
+            <DetectionSettings monitor={monitor} detection={ed.detection} look={classicLook} />
           )}
 
           {ed.saveError && (

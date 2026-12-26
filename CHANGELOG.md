@@ -36,8 +36,12 @@ silently doing nothing.
   frame rate is left out while the worker reports none. Alarm state, the alarm
   sound and Force Alarm work once zm-api passes them to the worker.
 - **Settings for zm-next monitors**: the monitor and zone editors leave out what
-  zm-next doesn't use, without changing the saved values, in both skins. In the
-  modern skin the Analysis tab shows the model it detects with.
+  zm-next doesn't use, without changing the saved values, in both skins.
+- **Detection settings per monitor** on zm-next, on the monitor editor's
+  Analysis tab: model, confidence, objects to look for, motion sensitivity and
+  more. Each shows its default and can go back to it. Needs a zm-api with
+  `/monitors/{id}/detection`; an older one shows what the monitor detects with,
+  to read only.
 
 ### Changed
 

@@ -12,15 +12,36 @@ import { makeMonitor } from '@/test/fixtures';
 
 setupMockServer();
 
+const DETECT_DEFAULTS = { model_path: 'yolo26n.onnx', conf_threshold: 0.35, roi_motion: true, max_fps: 0 };
+const DETECT_SCHEMA = {
+  type: 'object',
+  properties: {
+    model_path: { type: 'string', title: 'Model', 'x-choices': 'models' },
+    conf_threshold: { type: 'number', title: 'Minimum confidence', minimum: 0, maximum: 1 },
+    roi_motion: { type: 'boolean', title: 'Only look when something moves' },
+    max_fps: { type: 'number', minimum: 0, 'x-unit': 'fps' },
+    motion: { type: 'object', title: 'Motion sensitivity', properties: { min_cells: { type: 'integer', title: 'Changed cells needed', minimum: 0, default: 0 } } },
+    class_filter: { type: 'array', items: { type: 'integer' }, title: 'Objects to look for', 'x-choices': 'classes' },
+    hw: { type: 'string', title: 'Hardware', enum: ['auto', 'cpu'], default: 'auto', 'x-advanced': true },
+    codec: { type: 'string', title: 'Video codec' },
+    gpu_id: { type: 'integer', title: 'GPU', 'x-server': true },
+  },
+};
+
 let patches: Record<string, unknown>[];
 let asked: number;
 let pipeline: object;
+/** What the detection settings are stored as; null for a zm-api without them. */
+let detection: { settings: Record<string, unknown>; in_use: boolean } | null;
+let detectionCalls: unknown[];
 
 beforeEach(() => {
   HTMLMediaElement.prototype.load = () => {};
   HTMLMediaElement.prototype.play = () => Promise.resolve();
   patches = [];
   asked = 0;
+  detection = null;
+  detectionCalls = [];
   pipeline = {
     monitor_id: 1, version: 1, stored: false,
     graph: { plugins: [{ id: 'detect', kind: 'decode_detect', cfg: { model_path: '/m/yolo26n.onnx', hw: 'auto', input_size: 640, conf_threshold: 0.35 } }] },
@@ -33,6 +54,31 @@ beforeEach(() => {
     }),
     http.get('/api/v3/monitors/:id/pipeline', () => { asked += 1; return HttpResponse.json(pipeline); }),
     http.get('/api/v3/monitors/:id/zmnext', gone),
+    http.get('/api/v3/zmnext/plugins', () => {
+      detectionCalls.push('plugins');
+      return detection ? HttpResponse.json({ plugins: [{ kind: 'decode_detect', schema: DETECT_SCHEMA }] }) : gone();
+    }),
+    http.get('/api/v3/zmnext/models', () => HttpResponse.json({ models: [
+      { name: 'yolo26n.onnx', class_names: ['person', 'bicycle', 'car'] }, { name: 'plates.onnx', class_names: ['plate'] },
+    ] })),
+    http.get('/api/v3/monitors/:id/detection', () => {
+      detectionCalls.push('read');
+      return HttpResponse.json({ ...detection, defaults: DETECT_DEFAULTS, effective: { ...DETECT_DEFAULTS, ...detection?.settings } });
+    }),
+    http.put('/api/v3/monitors/:id/detection', async ({ request }) => {
+      const settings = await request.json() as Record<string, unknown>;
+      detectionCalls.push(settings);
+      if (settings.max_fps === 99) {
+        return HttpResponse.json({ error_message: 'zm-next refused it', details: [{ path: 'max_fps', message: 'faster than the camera' }] }, { status: 400 });
+      }
+      detection!.settings = settings;
+      return HttpResponse.json(detection);
+    }),
+    http.delete('/api/v3/monitors/:id/detection', () => {
+      detectionCalls.push('clear');
+      detection!.settings = {};
+      return new HttpResponse(null, { status: 204 });
+    }),
     http.get('/api/v3/monitors/:id/events', gone),
   );
 });
@@ -61,6 +107,7 @@ describe('MonitorEditor and zm-next', () => {
     expect(editor.getByText('Ref image blend %')).toBeInTheDocument();
     expect(editor.queryByRole('region', { name: 'Object detection' })).not.toBeInTheDocument();
     expect(asked).toBe(0);
+    expect(detectionCalls).toEqual([]);
   });
 
   it('leaves out what zm-next ignores and says so', async () => {
@@ -72,7 +119,7 @@ describe('MonitorEditor and zm-next', () => {
     expect(editor.queryByText('Max FPS')).not.toBeInTheDocument();
   });
 
-  it('shows what it detects with', async () => {
+  it('shows what it detects with on a zm-api that takes no settings', async () => {
     const editor = await openEditor({ capture_engine: 'zm-next', analysing: 'Always' });
     await openTab(editor, 'Analysis');
     const detection = within(editor.getByRole('region', { name: 'Object detection' }));
@@ -81,6 +128,8 @@ describe('MonitorEditor and zm-next', () => {
     expect(detection.getByText('640 × 640')).toBeInTheDocument();
     expect(detection.getByText(/every zm-next monitor/)).toBeInTheDocument();
     expect(detection.queryByRole('textbox')).not.toBeInTheDocument();
+    // One question, and no more after the 404.
+    expect(detectionCalls).toEqual(['plugins']);
   });
 
   it('says so when nothing is detected', async () => {
@@ -105,6 +154,86 @@ describe('MonitorEditor and zm-next', () => {
     await userEvent.click(editor.getByRole('button', { name: /^save \d/i }));
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(Object.keys(patches[0]).sort()).toEqual(['device_class', 'name']);
+  });
+});
+
+describe('MonitorEditor — detection settings', () => {
+  const region = (editor: ReturnType<typeof within>) => within(editor.getByRole('region', { name: 'Object detection' }));
+  const save = (editor: ReturnType<typeof within>) => userEvent.click(editor.getByRole('button', { name: /^save \d/i }));
+  async function openDetection(settings: Record<string, unknown> = {}, in_use = true) {
+    detection = { settings, in_use };
+    const editor = await openEditor({ capture_engine: 'zm-next', analysing: 'Always' });
+    await openTab(editor, 'Analysis');
+    return editor;
+  }
+
+  it('offers the settings zm-api takes, each showing its default', async () => {
+    const editor = await openDetection();
+    const form = region(editor);
+    expect(await form.findByLabelText('Minimum confidence')).toHaveAttribute('placeholder', 'Default (0.35)');
+    expect(form.getByLabelText('Model')).toHaveDisplayValue('Default (yolo26n.onnx)');
+    expect(form.getByLabelText('Only look when something moves')).toHaveDisplayValue('Default (On)');
+    // No title: the key in words, with its unit.
+    expect(form.getByLabelText('Max fps (fps)')).toHaveValue(null);
+    for (const gone of ['GPU', 'Video codec']) expect(form.queryByLabelText(gone)).not.toBeInTheDocument();
+    expect(form.queryByRole('button', { name: /Use the default/ })).not.toBeInTheDocument();
+  });
+
+  it('saves only what is set, with the rest of the editor', async () => {
+    const editor = await openDetection({ conf_threshold: 0.6 });
+    const form = region(editor);
+    expect(await form.findByLabelText('Minimum confidence')).toHaveValue(0.6);
+    await userEvent.selectOptions(form.getByRole('combobox', { name: 'Objects to look for' }), 'car');
+    await userEvent.type(form.getByLabelText('Changed cells needed'), '4');
+    await userEvent.selectOptions(form.getByLabelText('Only look when something moves'), 'Off');
+    expect(editor.getByText('3 unsaved changes')).toBeInTheDocument();
+    await save(editor);
+    await waitFor(() => expect(editor.getByText('No pending changes')).toBeInTheDocument());
+    expect(detectionCalls).toContainEqual({ conf_threshold: 0.6, class_filter: [2], motion: { min_cells: 4 }, roi_motion: false });
+    expect(patches).toEqual([]);
+  });
+
+  it('goes back to the defaults', async () => {
+    const editor = await openDetection({ conf_threshold: 0.6 });
+    await userEvent.click(await region(editor).findByRole('button', { name: 'Use the default for Minimum confidence' }));
+    expect(region(editor).getByLabelText('Minimum confidence')).toHaveValue(null);
+    await save(editor);
+    await waitFor(() => expect(detectionCalls).toContain('clear'));
+  });
+
+  it('puts everything back on Reset', async () => {
+    const editor = await openDetection({ conf_threshold: 0.6 });
+    const box = await region(editor).findByLabelText('Minimum confidence');
+    await userEvent.clear(box);
+    await userEvent.type(box, '0.9');
+    await userEvent.click(editor.getByRole('button', { name: 'Reset' }));
+    expect(box).toHaveValue(0.6);
+    expect(editor.getByText('No pending changes')).toBeInTheDocument();
+  });
+
+  it('checks before it asks', async () => {
+    const editor = await openDetection();
+    await userEvent.type(await region(editor).findByLabelText('Minimum confidence'), '2');
+    await openTab(editor, 'General');
+    await save(editor);
+    expect(await region(editor).findByRole('alert')).toHaveTextContent('Must be 1 or less.');
+    expect(detectionCalls).toEqual(['plugins', 'read']);
+  });
+
+  it('shows what zm-next refused beside its setting', async () => {
+    const editor = await openDetection();
+    await userEvent.type(await region(editor).findByLabelText('Max fps (fps)'), '99');
+    await save(editor);
+    expect(await region(editor).findByRole('alert')).toHaveTextContent('faster than the camera');
+    expect(editor.getAllByText('zm-next refused it').length).toBeGreaterThan(0);
+    expect(region(editor).getByLabelText('Max fps (fps)')).toHaveValue(99);
+  });
+
+  it('leaves a stored pipeline alone', async () => {
+    pipeline = { ...pipeline, stored: true };
+    const editor = await openDetection({}, false);
+    expect(await region(editor).findByText(/From the pipeline stored for this monitor/)).toBeInTheDocument();
+    expect(region(editor).queryByLabelText('Minimum confidence')).not.toBeInTheDocument();
   });
 });
 

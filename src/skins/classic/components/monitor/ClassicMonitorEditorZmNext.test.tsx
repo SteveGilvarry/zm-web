@@ -76,6 +76,28 @@ describe('the classic monitor editor', () => {
     for (const gone of ['Linked Monitors', 'Audio detection', 'Other']) expect(screen.queryByText(gone)).not.toBeInTheDocument();
   });
 
+  it('changes a detection setting and saves it with the rest', async () => {
+    const put: unknown[] = [];
+    server.use(
+      http.get('/api/v3/zmnext/plugins', () => HttpResponse.json({ plugins: [{
+        kind: 'decode_detect', schema: { properties: { conf_threshold: { type: 'number', title: 'Minimum confidence' } } },
+      }] })),
+      http.get('/api/v3/zmnext/models', () => HttpResponse.json({ models: [] })),
+      http.get('/api/v3/monitors/:id/detection', () =>
+        HttpResponse.json({ settings: {}, effective: { conf_threshold: 0.35 }, in_use: true })),
+      http.put('/api/v3/monitors/:id/detection', async ({ request }) => {
+        put.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    open('/monitors/1?edit=true', { capture_engine: 'zm-next', analysing: 'Always' });
+    await userEvent.click(within(await rail()).getByRole('button', { name: 'Analysis' }));
+    await userEvent.type(await screen.findByLabelText('Minimum confidence'), '0.5');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(put).toEqual([{ conf_threshold: 0.5 }]));
+    expect(saved).toEqual([]);
+  });
+
   it('saves only what was changed, past hidden values its checks would refuse', async () => {
     open('/monitors/1?edit=true', { capture_engine: 'zm-next', section_length: 5, image_buffer_count: 1, recording: 'Always' });
     const name = await screen.findByDisplayValue('Front Door', {}, { timeout: 5_000 });

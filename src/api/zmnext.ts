@@ -1,4 +1,4 @@
-import { apiDelete, apiEventStream, apiGet, apiPost, type ServerSentEvent } from './client';
+import { apiDelete, apiEventStream, apiGet, apiPost, apiPut, type ServerSentEvent } from './client';
 import type { DaemonStatus } from '@/types';
 
 /**
@@ -128,4 +128,56 @@ export async function switchToZmNext(monitorId: number): Promise<void> {
 /** Move a monitor back to zmc. */
 export async function switchToZmc(monitorId: number): Promise<void> {
   return apiDelete(`/monitors/${monitorId}/zmnext`);
+}
+
+/** What a monitor's detector is told. Keys are those of `decode_detect`'s schema. */
+export interface MonitorDetection {
+  /** Only what is set for this monitor. */
+  settings: Record<string, unknown>;
+  /** What the detector runs with: the server's configuration, the monitor's own columns, then `settings`. */
+  effective: Record<string, unknown>;
+  /** The same without `settings`. */
+  defaults?: Record<string, unknown> | null;
+  /** False while a stored pipeline is in charge, which `settings` don't change. */
+  in_use: boolean;
+}
+
+export async function getMonitorDetection(monitorId: number): Promise<MonitorDetection> {
+  return apiGet<MonitorDetection>(`/monitors/${monitorId}/detection`);
+}
+
+/** Replace everything set for this monitor. The worker takes it at once, and the old settings stay if it refuses. */
+export async function saveMonitorDetection(monitorId: number, settings: Record<string, unknown>): Promise<void> {
+  await apiPut<Record<string, unknown>, MonitorDetection>(`/monitors/${monitorId}/detection`, settings);
+}
+
+/** Go back to the server's configuration. */
+export async function clearMonitorDetection(monitorId: number): Promise<void> {
+  return apiDelete(`/monitors/${monitorId}/detection`);
+}
+
+/** One kind of stage the installed zm-next can run, with the JSON Schema of its settings. */
+export interface ZmNextPlugin {
+  kind: string;
+  version?: string | null;
+  schema: unknown;
+}
+
+export async function getZmNextPlugins(): Promise<{ zm_next_version?: string | null; plugins: ZmNextPlugin[] }> {
+  return apiGet('/zmnext/plugins');
+}
+
+/** A model a detector can load. Settings name it, never its path. */
+export interface DetectionModel {
+  name: string;
+  /** Bytes. */
+  size?: number | null;
+  /** Side of the square picture it takes, when the model fixes it. */
+  input_size?: number | null;
+  /** In class id order, when the model carries them. */
+  class_names?: string[] | null;
+}
+
+export async function getZmNextModels(): Promise<{ models: DetectionModel[] }> {
+  return apiGet('/zmnext/models');
 }

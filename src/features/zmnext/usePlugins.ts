@@ -1,0 +1,32 @@
+import { useQuery } from '@tanstack/react-query';
+import { getZmNextModels, getZmNextPlugins } from '@/api/zmnext';
+
+/**
+ * What the server's zm-next can run, and the models it can load. They change
+ * only when someone installs something, and an older zm-api has neither, so
+ * each is asked for once.
+ */
+export function usePlugins(enabled: boolean) {
+  const plugins = useQuery({
+    queryKey: ['zmnext-plugins'],
+    queryFn: getZmNextPlugins,
+    enabled,
+    staleTime: Infinity,
+    retryOnMount: false,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+  });
+  const models = useQuery({
+    queryKey: ['zmnext-models'],
+    queryFn: getZmNextModels,
+    enabled: enabled && plugins.isSuccess,
+    staleTime: 5 * 60_000,
+  });
+  return {
+    plugins: plugins.data?.plugins ?? [],
+    models: models.data?.models ?? [],
+    /** Null until known. False on a zm-api that can't say, or where nothing can be set. */
+    available: plugins.isSuccess ? true : plugins.isError ? false : null,
+    loading: enabled && (plugins.isLoading || models.isLoading),
+  };
+}

@@ -307,6 +307,11 @@ const CALLS: Record<string, Record<string, Call>> = {
     getMonitorPipeline: { args: [1] },
     switchToZmNext: { args: [1] },
     switchToZmc: { args: [1] },
+    getMonitorDetection: { args: [1] },
+    saveMonitorDetection: { args: [1, { conf_threshold: 0.5 }] },
+    clearMonitorDetection: { args: [1] },
+    getZmNextPlugins: { args: [] },
+    getZmNextModels: { args: [] },
     streamMonitorDetections: { args: [1, new AbortController().signal, () => {}] },
   },
   monitorsPermissions: {
