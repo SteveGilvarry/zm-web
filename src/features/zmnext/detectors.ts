@@ -1,10 +1,13 @@
 import type { MonitorPipeline } from '@/api/zmnext';
 import { isRecord, modelName } from './schema/pluginSchema';
 
+/** Stages that run the server's own model when they name none, which is how zm-api sends them. */
+export const HAS_DEFAULT_MODEL: ReadonlySet<unknown> = new Set(['decode_detect', 'detect_onnx']);
+
 /** One detector stage of a pipeline, ready to show. */
 export interface Detector {
   id: string;
-  /** The model's file name; zm-api may send a path, or a reference to a stored model. */
+  /** The model's file name; zm-api may send a path, or a reference to a stored model. Null for the server's own. */
   model: string | null;
   /** 0 to 1. */
   confidence: number | null;
@@ -21,7 +24,7 @@ export function detectorsOf(pipeline: MonitorPipeline): Detector[] {
     for (const node of nodes) {
       if (!isRecord(node)) continue;
       const cfg = isRecord(node.cfg) ? node.cfg : {};
-      if ('model_path' in cfg) {
+      if ('model_path' in cfg || HAS_DEFAULT_MODEL.has(node.kind)) {
         out.push({
           id: String(node.id ?? node.kind ?? out.length),
           model: modelName(cfg.model_path),

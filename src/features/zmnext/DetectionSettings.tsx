@@ -66,7 +66,7 @@ function RunningDetectors({ monitor }: { monitor: Monitor }) {
       {detectors.map((d) => (
         <dl key={d.id} className="grid grid-cols-2 gap-x-6 gap-y-3 mb-3">
           {[
-            [t('Model'), d.model],
+            [t('Model'), d.model ?? t('Default')],
             [t('Minimum confidence'), d.confidence == null ? null : `${Math.round(d.confidence * 100)}%`],
             [t('Model input size'), d.inputSize == null ? null : `${d.inputSize} × ${d.inputSize}`],
             [t('Hardware'), d.hardware === 'auto' ? t('Auto') : d.hardware],
