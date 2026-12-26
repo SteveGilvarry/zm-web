@@ -6476,6 +6476,113 @@ export interface components {
              */
             xaddr: string;
         };
+        /**
+         * @description Settings of a monitor's object detector, by zm-next's names for them. Each
+         *     one is optional. Their limits and texts are in the `decode_detect` schema
+         *     from `GET /zmnext/plugins`.
+         */
+        DetectionSettings: {
+            /** @description Class ids to report: places in the model's `class_names`. Empty: all. */
+            class_filter?: number[] | null;
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            conf_threshold?: number | null;
+            hw?: string | null;
+            /**
+             * Format: int32
+             * @description Side of the square picture the model gets. A model built for one size
+             *     takes only that, and brings it along when it is chosen.
+             */
+            input_size?: number | null;
+            /**
+             * Format: double
+             * @description 0: every picture.
+             */
+            max_fps?: number | null;
+            /** @description A model by name, one of `GET /zmnext/models`. Never a path. */
+            model_path?: string | null;
+            motion?: Record<string, never> | null;
+            motion_events?: boolean | null;
+            roi_motion?: boolean | null;
+            /**
+             * Format: double
+             * @description Seconds. 0: never.
+             */
+            still_after?: number | null;
+            /** @description `[0]` for the main stream, `[1]` for the second one. Empty: the smallest. */
+            stream_filter?: number[] | null;
+        };
+        /** @description A monitor's detector settings, by layer. */
+        MonitorDetectionResponse: {
+            /**
+             * @description The settings this monitor's detector takes, by name. Fewer for a monitor
+             *     with privacy zones, which runs another detector, and where zm-next is
+             *     older. `settings` keeps the others, which do nothing for now.
+             */
+            applies: string[];
+            /**
+             * @description What it has without `settings`, from the server's configuration and the
+             *     monitor's analysis FPS limit.
+             */
+            defaults: components["schemas"]["DetectionSettings"];
+            /**
+             * @description What the detector runs with: `defaults` with `settings` on top. A setting
+             *     in neither has the default in zm-next's schema. Filled in as well for a
+             *     monitor that doesn't detect now.
+             */
+            effective: components["schemas"]["DetectionSettings"];
+            /**
+             * @description Whether these settings are the ones that count. False for a monitor that
+             *     isn't on zm-next, and for one with a stored pipeline, which has settings
+             *     of its own.
+             */
+            in_use: boolean;
+            /** Format: int32 */
+            monitor_id: number;
+            /** @description What was set for this monitor. */
+            settings: components["schemas"]["DetectionSettings"];
+        };
+        /** @description A detection model on this server. */
+        ZmNextModel: {
+            /** @description A class's id is its place in the list. `null` when unknown. */
+            class_names?: string[] | null;
+            /**
+             * Format: int32
+             * @description Side of the square picture it takes, or `null` when it takes any size or
+             *     doesn't say.
+             */
+            input_size?: number | null;
+            /**
+             * @description What to call it, in detector settings and in a pipeline's
+             *     `{"$model": "<name>"}`.
+             */
+            name: string;
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size?: number | null;
+        };
+        ZmNextModelsResponse: {
+            models: components["schemas"]["ZmNextModel"][];
+        };
+        ZmNextPlugin: {
+            kind: string;
+            /**
+             * @description The JSON Schema of the plugin's settings, as zm-next wrote it. zm-api adds
+             *     `x-server: true` to a setting it won't take from a client.
+             */
+            schema: Record<string, never>;
+            version?: string | null;
+        };
+        /** @description The plugins a pipeline can be built from. */
+        ZmNextPluginsResponse: {
+            plugins: components["schemas"]["ZmNextPlugin"][];
+            /** @description `null` when zm-next doesn't say and no worker is running. */
+            zm_next_version?: string | null;
+        };
     };
     responses: never;
     parameters: never;
