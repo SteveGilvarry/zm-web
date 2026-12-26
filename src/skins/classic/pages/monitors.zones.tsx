@@ -13,6 +13,7 @@ import { useZonesListPage } from '@/features/zones/useZonesListPage';
 import { CHECK_METHODS, alarmToHex, useZoneEditor, type ZoneAreaField, type ZoneNumField } from '@/features/zones/useZoneEditor';
 import { useObjectSizeTool, type ObjectSizeToolState } from '@/features/zones/useObjectSizeTool';
 import { useZonePlayer, type ZonePlayer } from '@/features/zones/useZonePlayer';
+import { useIgnoredZoneSettings } from '@/features/zmnext/usePipeline';
 import { ZoneCanvas } from '@/features/zones/ZoneCanvas';
 import { ZoneLiveView } from '@/features/zones/ZoneLiveView';
 import { AreaPair, FilterSizeInput, PointTable } from '@/features/zones/ZoneFormParts';
@@ -143,6 +144,7 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
     height: frame.height,
     openZoneId: zoneId,
     onSelectionChange: (id) => (id == null ? onClose() : onSelect(id)),
+    ignored: useIgnoredZoneSettings(monitor),
     // Legacy alerts (`zone.js:522`).
     notifyPrivacyRestart: (message) => window.alert(message),
     // `validateForm`'s `alert(errors.join("\n"))`.
@@ -155,6 +157,8 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
   const { draft, enabled } = editor;
   const input = clsx(classicInputClass, 'w-20 tabular-nums disabled:bg-zinc-100 disabled:text-zinc-400');
   const changed = (f: string) => tool.changed.has(f);
+  // On zm-next's own pipeline only the lower pixel threshold means anything.
+  const limited = editor.ignored.size > 0;
   const detects = draft != null && draft.type !== 'Inactive' && draft.type !== 'Privacy';
 
   const end = (
@@ -239,6 +243,7 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
             />
             <ClassicZoneStreamStatus monitor={monitor} runtime={runtime} viewingFps={viewingFps} live />
             <div className="flex flex-wrap items-center gap-2 mt-2">
+              {!limited && (<>
               <ToolButton
                 aria-label={tool.stillShown ? t('Go back to the live view') : t('Measure against a still image instead of the live view')}
                 aria-pressed={tool.stillShown}
@@ -278,6 +283,7 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
                   <Undo2 size={16} aria-hidden />
                 </ToolButton>
               )}
+              </>)}
               <ClassicSelect
                 className="ms-auto"
                 label={t('Player')}
@@ -322,6 +328,7 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
                     </select>
                   </td>
                 </tr>
+                {!limited && (<>
                 <tr>
                   <th scope="row" className="text-start font-semibold pe-2 py-1">{t('Preset')}</th>
                   <td colSpan={2} className="py-1">
@@ -408,11 +415,13 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
                     </select>
                   </td>
                 </tr>
+                </>)}
                 <tr>
-                  <th scope="row" className="text-start font-semibold pe-2 py-1">{t('Min/Max Pixel Threshold (0-255)')}</th>
-                  <td className="py-1 pe-2">{numInput('min_pixel_threshold', t('Min/Max Pixel Threshold (min)'), 255)}</td>
-                  <td className="py-1">{numInput('max_pixel_threshold', t('Min/Max Pixel Threshold (max)'), 255)}</td>
+                  <th scope="row" className="text-start font-semibold pe-2 py-1">{limited ? t('Min Pixel Threshold (0-255)') : t('Min/Max Pixel Threshold (0-255)')}</th>
+                  <td className="py-1 pe-2">{numInput('min_pixel_threshold', limited ? t('Min Pixel Threshold') : t('Min/Max Pixel Threshold (min)'), 255)}</td>
+                  <td className="py-1">{!limited && numInput('max_pixel_threshold', t('Min/Max Pixel Threshold (max)'), 255)}</td>
                 </tr>
+                {!limited && (
                 <tr>
                   <th scope="row" className="text-start font-semibold pe-2 py-1">{t('Filter Width/Height (pixels)')}</th>
                   <td className="py-1 pe-2">
@@ -422,11 +431,13 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
                     <FilterSizeInput editor={editor} field="filter_y" label={t('Filter height')} className={input} changed={changed('filter_y')} />
                   </td>
                 </tr>
+                )}
                 <tr>
                   <th scope="row" className="text-start font-semibold pe-2 py-1">{t('Zone Area')}</th>
                   <td className="py-1 pe-2 tabular-nums" data-testid="zone-area-percent">{t('{{pct}}%', { pct: Math.round(editor.zonePct) })}</td>
                   <td className="py-1 tabular-nums" data-testid="zone-area-pixels">{t('{{px}} px', { px: editor.zonePx })}</td>
                 </tr>
+                {!limited && (<>
                 {areaRow(t('Min/Max Alarmed Area'), 'min_alarm_pixels', 'max_alarm_pixels')}
                 {areaRow(t('Min/Max Filtered Area'), 'min_filter_pixels', 'max_filter_pixels')}
                 {areaRow(t('Min/Max Blob Area'), 'min_blob_pixels', 'max_blob_pixels')}
@@ -443,9 +454,15 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
                   <th scope="row" className="text-start font-semibold pe-2 py-1">{t('Extend Alarm Frame Count')}</th>
                   <td colSpan={2} className="py-1">{numInput('extend_alarm_frames', t('Extend Alarm Frame Count'))}</td>
                 </tr>
+                </>)}
               </tbody>
             </table>
 
+            {limited && (
+              <p className="mt-2 text-zinc-600">
+                {t("This monitor runs on zm-next. Settings it doesn't use are hidden and keep their saved values.")}
+              </p>
+            )}
             {tool.showSettings && <ClassicRectangleSettings tool={tool} input={input} />}
 
             <PointTable

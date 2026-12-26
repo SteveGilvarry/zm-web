@@ -17,6 +17,8 @@ import { aspectOf, useAspectLock } from '@/features/monitors/editor/aspectLock';
 import { FieldInput } from '@/features/monitors/editor/FieldInput';
 import { storedOnly } from '@/features/monitors/editor/editorState';
 import { useMonitorEditor, type MonitorEditorSeed, type MonitorEditorState } from '@/features/monitors/editor/useMonitorEditor';
+import { usesZmNext } from '@/features/zmnext/engine';
+import { ZMNEXT_IGNORED_FIELDS } from '@/features/zmnext/ignoredSettings';
 import type { Monitor } from '@/types';
 import { ClassicButton, ClassicIconButton } from '../Button';
 import { ClassicHeader, ClassicPage } from '../Page';
@@ -92,7 +94,9 @@ function ClassicMonitorEditorBody({
   const navigate = useNavigate();
   const { can } = usePerms();
   const tabs = useClassicMonitorTabs();
+  const onZmNext = usesZmNext(monitor);
   const ed = useMonitorEditor({ tabs, monitor, seed, onClose, onCreated, initialTab,
+    ignored: onZmNext ? ZMNEXT_IGNORED_FIELDS : undefined,
     // Legacy validateForm: alert(errors.join("\n")). The fields keep their messages, which a screen reader finds.
     onRefused: (messages) => window.alert(messages.join('\n')) });
   const canEdit = can('monitors', 'Edit');
@@ -203,6 +207,11 @@ function ClassicMonitorEditorBody({
               </div>
             )}
           </ClassicHeader>
+          {onZmNext && (
+            <p className="mb-2 text-sm text-zinc-600">
+              {t("This monitor runs on zm-next. Settings it doesn't use are hidden and keep their saved values.")}
+            </p>
+          )}
 
           {ed.activeTabDef.panel === 'actions' ? (
             <ClassicMonitorActions actions={ed.actions} />
