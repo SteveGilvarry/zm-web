@@ -1410,3 +1410,81 @@ describe('modern Watch page — zm-next worker', () => {
     expect(await worker.findByText('Running')).toBeInTheDocument();
   });
 });
+
+describe('modern Watch page — detection boxes', () => {
+  const detection = {
+    monitor_id: 1, kind: 'detection', frame_w: 640, frame_h: 360,
+    boxes: [{ label: 'person', confidence: 0.874, x: 0.5, y: 0.25, w: 0.25, h: 0.5 }],
+  };
+  /** Count the streams opened, and send one detection down each. */
+  function serveBoxes() {
+    const opened: string[] = [];
+    server.use(
+      http.get('/api/v3/monitors/:id/zmnext', () => HttpResponse.json({ error: 'no' }, { status: 404 })),
+      http.get('/api/v3/monitors/:id/events', () => HttpResponse.json({ error: 'no' }, { status: 404 })),
+      http.get('/api/v3/monitors/:id/detections', ({ params }) => {
+        opened.push(String(params.id));
+        return new HttpResponse(`event: detection\ndata: ${JSON.stringify(detection)}\n\n`, {
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }),
+    );
+    return opened;
+  }
+
+  it.each([
+    ['an older zm-api, which sends no engine', {}],
+    ['a monitor on zmc', { capture_engine: 'zmc', zmnext_available: true }],
+  ])('has no toggle for %s, even with boxes turned on', async (_name, fields) => {
+    db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', ...fields });
+    useWatchPrefsStore.setState({ showDetections: true });
+    stream.state = 'connected';
+    const opened = serveBoxes();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    await settleAutoStart();
+    expect(screen.queryByRole('button', { name: /detection boxes/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('detection-overlay')).not.toBeInTheDocument();
+    expect(opened).toEqual([]);
+  });
+
+  it('draws nothing and opens no stream until asked, then remembers the choice', async () => {
+    db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', capture_engine: 'zm-next' });
+    stream.state = 'connected';
+    const opened = serveBoxes();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    await settleAutoStart();
+    expect(opened).toEqual([]);
+
+    const toggle = screen.getByRole('button', { name: 'Show Detection Boxes' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(toggle);
+    expect(await screen.findByText('person 87%')).toBeInTheDocument();
+    // Fractions of the frame, laid on the monitor's 1920x1080 picture.
+    const rect = screen.getByTestId('detection-box').querySelector('rect');
+    expect(rect).toHaveAttribute('x', '960');
+    expect(rect).toHaveAttribute('y', '270');
+    expect(rect).toHaveAttribute('width', '480');
+    expect(rect).toHaveAttribute('height', '540');
+    expect(useWatchPrefsStore.getState().showDetections).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hide Detection Boxes' }));
+    expect(screen.queryByTestId('detection-overlay')).not.toBeInTheDocument();
+  });
+
+  it('is off over HLS, and says why', async () => {
+    db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', capture_engine: 'zm-next' });
+    useWatchPrefsStore.setState({ showDetections: true, player: 'hls' });
+    stream.state = 'connected';
+    const opened = serveBoxes();
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    await waitFor(() => expect(streamCalls).toContain('hls:start'), { timeout: 3_000 });
+    const toggle = screen.getByRole('button', { name: /detection boxes/i });
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute('title', expect.stringContaining('need WebRTC'));
+    expect(screen.queryByTestId('detection-overlay')).not.toBeInTheDocument();
+    expect(opened).toEqual([]);
+  });
+});

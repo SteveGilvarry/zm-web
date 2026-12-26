@@ -66,3 +66,36 @@ export async function streamMonitorEvents(
 ): Promise<void> {
   return apiEventStream(`/monitors/${monitorId}/events`, signal, onEvent);
 }
+
+/** One box, as fractions (0 to 1) of the frame from its top left corner. */
+export interface LiveBox {
+  /** The object's class. Absent for a motion region. */
+  label?: string | null;
+  /** 0 to 1. Absent for a motion region. */
+  confidence?: number | null;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  track_id?: number | null;
+}
+
+/** What was found in one analysed frame. */
+export interface LiveDetections {
+  monitor_id: number;
+  kind: 'detection' | 'motion' | string;
+  boxes: LiveBox[];
+}
+
+/**
+ * The boxes the detector finds, as it finds them: `detection` and `motion`
+ * events carrying {@link LiveDetections}. A frame with nothing in it sends
+ * nothing.
+ */
+export async function streamMonitorDetections(
+  monitorId: number,
+  signal: AbortSignal,
+  onEvent: (event: ServerSentEvent) => void,
+): Promise<void> {
+  return apiEventStream(`/monitors/${monitorId}/detections`, signal, onEvent);
+}

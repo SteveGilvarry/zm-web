@@ -27,7 +27,7 @@ import {
   Pencil,
   Camera,
   Image as ImageIcon,
-  Search, ChevronLeft, Plus, Minus, Repeat, Layers, Filter, Download, ChevronDown,
+  ScanSearch, Search, ChevronLeft, Plus, Minus, Repeat, Layers, Filter, Download, ChevronDown,
 } from 'lucide-react';
 import { useWatchCycle, watchCycleMonitors, watchCyclePosition } from '@/features/cycle/useWatchCycle';
 import { useMonitorFilter } from '@/features/monitors/useMonitorFilter';
@@ -42,6 +42,8 @@ import { ZmNextPanel } from '../components/ZmNextPanel';
 import { WatchEventsTable } from '../components/WatchEventsTable';
 import { useWatchArrowKeys } from '@/features/monitors/useWatchArrowKeys';
 import { ZonesOverlay } from '@/features/events/ZonesOverlay';
+import { DetectionOverlay } from '@/features/zmnext/DetectionOverlay';
+import { usesZmNext } from '@/features/zmnext/engine';
 import { usePerms } from '@/features/auth/usePerms';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import { Modal } from '@/components/common/Modal';
@@ -149,6 +151,8 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
   // `zmWatchShowZones`: zones over the picture, for System viewers.
   const showZones = useWatchPrefsStore((s) => s.showZones);
   const toggleShowZones = useWatchPrefsStore((s) => s.toggleShowZones);
+  const showDetections = useWatchPrefsStore((s) => s.showDetections);
+  const toggleShowDetections = useWatchPrefsStore((s) => s.toggleShowDetections);
   const canViewSystem = can('system', 'View');
   // Left and Right step through the same list as the prev/next links.
   useWatchArrowKeys(monitorId, cycleMonitors, !editorOpen);
@@ -204,6 +208,10 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
   );
   const videoElementStyle = stageVideoStyle(monitor, isFullscreen);
   const protocolLabel = protocol === 'webrtc' ? 'WebRTC' : fellBackToHls ? t('HLS · fallback') : 'HLS';
+
+  // HLS plays seconds behind the detector, so a box would mark where someone
+  // is by then and not where the picture has them.
+  const boxesPossible = usesZmNext(monitor) && protocol === 'webrtc';
 
   const stageStyle: CSSProperties = stageSized
     ? { ...stage.style, maxHeight: '100%' }
@@ -264,6 +272,9 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
             monitorWidth={zoneViewDimensions(monitor).width}
             monitorHeight={zoneViewDimensions(monitor).height}
           />
+        )}
+        {boxesPossible && showDetections && isStreaming && !isPaused && !stills && (
+          <DetectionOverlay monitor={monitor} videoRef={videoRef} fullscreen={isFullscreen} />
         )}
       </div>
 
@@ -910,6 +921,21 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
                 className={clsx(toolBtn, showZones && 'text-accent')}
               >
                 <Layers size={16} aria-hidden />
+              </button>
+            )}
+            {usesZmNext(monitor) && (
+              <button
+                type="button"
+                onClick={toggleShowDetections}
+                disabled={!boxesPossible}
+                aria-pressed={showDetections}
+                aria-label={showDetections ? t('Hide Detection Boxes') : t('Show Detection Boxes')}
+                title={!boxesPossible
+                  ? t('Detection boxes need WebRTC. HLS plays a few seconds behind them.')
+                  : showDetections ? t('Hide Detection Boxes') : t('Show Detection Boxes')}
+                className={clsx(toolBtn, showDetections && boxesPossible && 'text-accent')}
+              >
+                <ScanSearch size={16} aria-hidden />
               </button>
             )}
             {ptzAvailable && (

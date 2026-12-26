@@ -14,7 +14,7 @@ export interface Box { width: number; height: number }
  * the wrong shape, so a portrait camera rendered a frame and a half tall with
  * nothing to scroll.
  */
-export function useMeasuredBox<T extends HTMLElement>(): [(el: T | null) => void, Box] {
+export function useMeasuredBox<T extends Element>(): [(el: T | null) => void, Box] {
   const [node, setNode] = useState<T | null>(null);
   const [box, setBox] = useState<Box>({ width: 0, height: 0 });
   const ref = useCallback((el: T | null) => setNode(el), []);

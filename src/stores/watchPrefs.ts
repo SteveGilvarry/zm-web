@@ -30,6 +30,9 @@ interface WatchPrefsState {
   /** Zones drawn over the stage (`zmWatchShowZones`); legacy hides them by default. */
   showZones: boolean;
   toggleShowZones: () => void;
+  /** zm-next's live detection boxes over the stage. No legacy counterpart. */
+  showDetections: boolean;
+  toggleShowDetections: () => void;
   /** Columns the operator hid on the watch page's events table. */
   eventColumnsHidden: EventsColumnKey[];
   toggleEventColumn: (key: EventsColumnKey) => void;
@@ -54,6 +57,8 @@ export const useWatchPrefsStore = create<WatchPrefsState>()(
       togglePtzShow: () => set((s) => ({ ptzShow: !s.ptzShow })),
       showZones: false,
       toggleShowZones: () => set((s) => ({ showZones: !s.showZones })),
+      showDetections: false,
+      toggleShowDetections: () => set((s) => ({ showDetections: !s.showDetections })),
       eventColumnsHidden: [],
       toggleEventColumn: (key) =>
         set((s) => ({
