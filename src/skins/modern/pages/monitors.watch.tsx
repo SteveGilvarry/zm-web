@@ -44,6 +44,7 @@ import { useWatchArrowKeys } from '@/features/monitors/useWatchArrowKeys';
 import { ZonesOverlay } from '@/features/events/ZonesOverlay';
 import { DetectionOverlay } from '@/features/zmnext/DetectionOverlay';
 import { usesZmNext } from '@/features/zmnext/engine';
+import { useIgnoredZoneSettings } from '@/features/zmnext/usePipeline';
 import { usePerms } from '@/features/auth/usePerms';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
 import { Modal } from '@/components/common/Modal';
@@ -154,6 +155,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
   const showDetections = useWatchPrefsStore((s) => s.showDetections);
   const toggleShowDetections = useWatchPrefsStore((s) => s.toggleShowDetections);
   const canViewSystem = can('system', 'View');
+  const ignoredZoneSettings = useIgnoredZoneSettings(monitor);
   // Left and Right step through the same list as the prev/next links.
   useWatchArrowKeys(monitorId, cycleMonitors, !editorOpen);
   // Display labels for the capture/analysis/recording wire values. The
@@ -754,6 +756,7 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
             monitorId={monitor.id}
             width={zoneView.width}
             height={zoneView.height}
+            ignored={ignoredZoneSettings}
           />
         </div>
       </RequirePerm>

@@ -99,3 +99,19 @@ export async function streamMonitorDetections(
 ): Promise<void> {
   return apiEventStream(`/monitors/${monitorId}/detections`, signal, onEvent);
 }
+
+/** The processing stages a monitor's worker runs. */
+export interface MonitorPipeline {
+  monitor_id: number;
+  /** `{ plugins: [{ id, kind, cfg, children }, …] }`. */
+  graph: unknown;
+  /**
+   * False: nothing is stored, and `graph` is what zm-api makes from the
+   * monitor's settings. Absent on a zm-api that only returns stored ones.
+   */
+  stored?: boolean;
+}
+
+export async function getMonitorPipeline(monitorId: number): Promise<MonitorPipeline> {
+  return apiGet<MonitorPipeline>(`/monitors/${monitorId}/pipeline`);
+}
