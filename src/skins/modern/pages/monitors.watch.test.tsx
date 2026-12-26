@@ -1301,3 +1301,112 @@ describe('modern Watch page: stage footer state', () => {
     expect(state).not.toHaveTextContent('LIVE');
   });
 });
+
+describe('modern Watch page — zm-next worker', () => {
+  /** Record every zm-next request, and answer them from `status`. */
+  function serveWorker(status: object, events = '') {
+    const asked: string[] = [];
+    server.use(
+      http.get('/api/v3/monitors/:id/zmnext', ({ request }) => {
+        asked.push(new URL(request.url).pathname);
+        return HttpResponse.json(status);
+      }),
+      http.get('/api/v3/monitors/:id/events', ({ request }) => {
+        asked.push(new URL(request.url).pathname);
+        return new HttpResponse(events, { headers: { 'Content-Type': 'text/event-stream' } });
+      }),
+    );
+    return asked;
+  }
+  const running = {
+    monitor_id: 1,
+    use_zmnext: true,
+    supervised: true,
+    worker: { id: 'zmnext_1', name: 'zm-core', state: 'running', restart_count: 0 },
+    live: { state: 'running', zm_next_version: '0.4.0', control_peer: true, streams: {}, degraded: {} },
+  };
+  const panel = async () => {
+    const heading = await screen.findByRole('heading', { name: 'Capture worker' }, { timeout: 5_000 });
+    return within(heading.closest('.bg-surface') as HTMLElement);
+  };
+
+  // An installation without zm-next must look and behave as it did.
+  it.each([
+    ['an older zm-api, which sends no engine', {}],
+    ['a monitor on zmc', { capture_engine: 'zmc', zmnext_available: true }],
+  ])('shows nothing and asks nothing for %s', async (_name, fields) => {
+    db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', ...fields });
+    const asked = serveWorker(running);
+    renderRoute('/monitors/1');
+    await findWatch('Front Door');
+    await settleAutoStart();
+    expect(screen.queryByText('Capture worker')).not.toBeInTheDocument();
+    expect(screen.queryByText(/zm-next/i)).not.toBeInTheDocument();
+    expect(asked).toEqual([]);
+  });
+
+  it('shows a running worker', async () => {
+    db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', capture_engine: 'zm-next' });
+    serveWorker(running);
+    renderRoute('/monitors/1');
+    const worker = await panel();
+    expect(await worker.findByText('Running')).toHaveClass('text-ok');
+    expect(worker.getByText('0.4.0')).toBeInTheDocument();
+    expect(worker.queryByText('Degraded')).not.toBeInTheDocument();
+  });
+
+  it('shows what the event stream reports: a refused sign-in and lost detections', async () => {
+    db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', capture_engine: 'zm-next' });
+    const live = {
+      ...running.live,
+      streams: { 0: { state: 'auth_failed', error: '401 Unauthorized', attempt: 2, since_ms: 1 } },
+      degraded: { 'zm-infer': 'detections_dropped' },
+    };
+    // The stream answers after the first read, so its status is the later word.
+    serveWorker(running);
+    server.use(http.get('/api/v3/monitors/:id/events', async () => {
+      await delay(100);
+      return new HttpResponse(`event: status\ndata: ${JSON.stringify(live)}\n\n`, {
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    }));
+    renderRoute('/monitors/1');
+    const worker = await panel();
+    expect(await worker.findByText('Sign-in refused')).toHaveClass('text-danger');
+    expect(worker.getByText('401 Unauthorized')).toBeInTheDocument();
+    expect(worker.getByText('Attempt 2')).toBeInTheDocument();
+    expect(worker.getByText('Detections are being dropped (zm-infer)')).toHaveClass('text-warn');
+  });
+
+  it('asks again when something changes, and says why zm-api gave up', async () => {
+    db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', capture_engine: 'zm-next' });
+    let reads = 0;
+    serveWorker(running, 'event: disconnected\ndata: {}\n\n');
+    server.use(http.get('/api/v3/monitors/:id/zmnext', () => {
+      reads += 1;
+      return HttpResponse.json(reads === 1 ? running : {
+        ...running,
+        worker: { ...running.worker, state: 'failed', restart_count: 5, failure_reason: 'exited 5 times' },
+      });
+    }));
+    renderRoute('/monitors/1');
+    const worker = await panel();
+    expect(await worker.findByText('Failed, not restarting', {}, { timeout: 3_000 })).toHaveClass('text-danger');
+    expect(worker.getByText('exited 5 times')).toBeInTheDocument();
+    expect(worker.getByText('5')).toBeInTheDocument();
+  });
+
+  it('offers a retry when the status cannot be read', async () => {
+    db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', capture_engine: 'zm-next' });
+    serveWorker(running);
+    server.use(
+      http.get('/api/v3/monitors/:id/zmnext', () => HttpResponse.json({ error: 'no' }, { status: 403 }), { once: true }),
+      http.get('/api/v3/monitors/:id/events', () => HttpResponse.json({ error: 'no' }, { status: 403 })),
+    );
+    renderRoute('/monitors/1');
+    const worker = await panel();
+    await worker.findByText('Could not read the worker status.');
+    await userEvent.click(worker.getByRole('button', { name: 'Retry' }));
+    expect(await worker.findByText('Running')).toBeInTheDocument();
+  });
+});
