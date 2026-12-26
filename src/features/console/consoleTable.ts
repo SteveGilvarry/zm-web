@@ -3,6 +3,7 @@ import type { EventSummary } from '@/api/eventSummaries';
 import { isDeleted, isOrientationRotated, type Monitor } from '@/types';
 import { monitorSource } from '@/features/monitors/useMonitorFilterRow';
 import { formatBandwidthLegacy, type MonitorRuntime } from '@/features/monitors/useMonitorStatuses';
+import { reportedFps, usesZmNext } from '@/features/zmnext/engine';
 import type { ConsoleColumnKey } from './consoleColumns';
 
 /** One table row: the config record, its event rollups and its runtime row. */
@@ -48,14 +49,17 @@ export function functionLines(m: Monitor, runtime?: MonitorRuntime, now: number 
 /**
  * The small line under the Function cell (console.js:284-298):
  * `CaptureFPS[/AnalysisFPS] fps CaptureBandwidth`. The analysis fps only
- * shows while analysing; the bandwidth only when non-zero.
+ * shows while analysing; the bandwidth only when non-zero. A rate zm-next
+ * doesn't report is left out.
  */
 export function runtimeLine(m: Monitor, runtime: MonitorRuntime): string {
-  let fps = runtime.captureFpsRaw;
-  if (m.analysing !== 'None') fps += `/${runtime.analysisFpsRaw}`;
-  fps += ' fps';
-  if (runtime.bandwidth > 0) fps += ` ${formatBandwidthLegacy(runtime.bandwidth)}`;
-  return fps;
+  const parts: string[] = [];
+  if (reportedFps(m, runtime.captureFps) != null) {
+    const analysis = m.analysing !== 'None' && reportedFps(m, runtime.analysisFps) != null;
+    parts.push(`${runtime.captureFpsRaw}${analysis ? `/${runtime.analysisFpsRaw}` : ''} fps`);
+  }
+  if (runtime.bandwidth > 0) parts.push(formatBandwidthLegacy(runtime.bandwidth));
+  return parts.join(' ');
 }
 
 /**
@@ -87,6 +91,11 @@ export function sourceClass(m: Monitor, runtime: MonitorRuntime | undefined): { 
   if (isDeleted(m)) return { cls: 'error', reason: 'Deleted' };
   if ((!runtime?.status || runtime.status === 'NotRunning') && m.type !== 'WebSite') {
     return { cls: 'error', reason: 'Not Running' };
+  }
+  // zm-next reports no rate to judge by, so its status alone says whether
+  // pictures arrive.
+  if (usesZmNext(m)) {
+    return runtime?.status === 'Running' ? { cls: 'error', reason: 'Not Capturing' } : { cls: 'info', reason: '' };
   }
   if (runtime?.captureFpsRaw === '0.00') return { cls: 'error', reason: 'No capture FPS' };
   if (runtime && !runtime.analysisFps && m.analysing !== 'None') return { cls: 'warn', reason: 'No analysis FPS' };

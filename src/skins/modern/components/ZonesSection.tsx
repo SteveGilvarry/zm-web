@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
 import type { Monitor } from '@/types';
 import { Checkbox } from '@/components/common/Checkbox';
+import { reportedFps } from '@/features/zmnext/engine';
 import { formatFps, type MonitorRuntime } from '@/features/monitors/useMonitorStatuses';
 import { ZonesPicture } from '@/features/zones/ZonesPicture';
 import { useZoneStreamState } from '@/features/zones/useZoneStreamState';
@@ -27,6 +28,7 @@ export function ZonesSection({ monitor, frame, table, runtime, canEdit, onOpen, 
   const { t } = useTranslation();
   const [viewingFps, setViewingFps] = useState<number | null>(null);
   const state = useZoneStreamState(monitor.id, runtime, !oneOfMany);
+  const captureFps = runtime ? reportedFps(monitor, runtime.captureFps) : null;
   const { zones, marked } = table;
   const hasFrame = frame.width > 0 && frame.height > 0;
 
@@ -51,9 +53,9 @@ export function ZonesSection({ monitor, frame, table, runtime, canEdit, onOpen, 
               {t('View: {{fps}}', { fps: formatFps(viewingFps) })}
             </span>
           )}
-          {runtime && (
+          {captureFps != null && (
             <span className="font-mono tabular-nums" title={t('Capturing FPS')}>
-              {formatFps(runtime.captureFps)}
+              {formatFps(captureFps)}
             </span>
           )}
         </p>

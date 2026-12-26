@@ -40,6 +40,7 @@ import {
   type MonitorRuntime,
   type RuntimeTone,
 } from '@/features/monitors/useMonitorStatuses';
+import { reportedFps } from '@/features/zmnext/engine';
 import { MAX_LIVE_TILES_OPTIONS } from '@/stores/ui';
 import type { MontageStatusPosition } from '@/stores/montage';
 import type { Monitor, StreamProtocol } from '@/types';
@@ -423,14 +424,13 @@ function MonitorTile({
 
   let caption: string | undefined;
   if (runtime) {
-    const capture = formatFps(runtime.captureFps, i18n.language);
-    caption = viewingFps == null
-      ? `${runtime.status} · ${capture}`
-      : [
-          runtime.status,
-          t('View: {{fps}}', { fps: formatFps(viewingFps, i18n.language) }),
-          t('Capture: {{fps}}', { fps: capture }),
-        ].join(' · ');
+    const captureFps = reportedFps(m, runtime.captureFps);
+    const capture = captureFps == null ? null : formatFps(captureFps, i18n.language);
+    caption = [
+      runtime.status,
+      viewingFps != null && t('View: {{fps}}', { fps: formatFps(viewingFps, i18n.language) }),
+      capture && (viewingFps == null ? capture : t('Capture: {{fps}}', { fps: capture })),
+    ].filter(Boolean).join(' · ');
   }
 
   const zones = showZones ? (

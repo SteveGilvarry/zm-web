@@ -43,7 +43,7 @@ import { WatchEventsTable } from '../components/WatchEventsTable';
 import { useWatchArrowKeys } from '@/features/monitors/useWatchArrowKeys';
 import { ZonesOverlay } from '@/features/events/ZonesOverlay';
 import { DetectionOverlay } from '@/features/zmnext/DetectionOverlay';
-import { usesZmNext } from '@/features/zmnext/engine';
+import { reportedFps, usesZmNext } from '@/features/zmnext/engine';
 import { useIgnoredZoneSettings } from '@/features/zmnext/usePipeline';
 import { usePerms } from '@/features/auth/usePerms';
 import { useWatchPrefsStore } from '@/stores/watchPrefs';
@@ -228,6 +228,8 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
       case 'alert': return t('Alert');
     }
   };
+  const captureFps = runtime ? reportedFps(monitor, runtime.captureFps) : null;
+  const analysisFps = runtime ? reportedFps(monitor, runtime.analysisFps) : null;
   const alarmTone: 'danger' | 'warn' | undefined = liveAlarm.state === 'alarm'
     ? 'danger'
     : liveAlarm.state === 'alert' || liveAlarm.state === 'prealarm' ? 'warn' : undefined;
@@ -386,14 +388,20 @@ export default function MonitorWatchPage({ monitorId }: PagePropsMap['monitors.w
                     <span title={t('Viewing FPS')}>{t('View: {{fps}}', { fps: formatFps(viewingFps, i18n.language) })}</span>
                   </>
                 )}
-                {' · '}
-                {narrowStage
-                  ? formatFps(runtime.captureFps, i18n.language)
-                  : <>
-                      {t('Capture: {{fps}}', { fps: formatFps(runtime.captureFps, i18n.language) })}
-                      {' · '}
-                      {t('Analysis: {{fps}}', { fps: formatFps(runtime.analysisFps, i18n.language) })}
-                    </>}
+                {captureFps != null && (
+                  <>
+                    {' · '}
+                    {narrowStage
+                      ? formatFps(captureFps, i18n.language)
+                      : t('Capture: {{fps}}', { fps: formatFps(captureFps, i18n.language) })}
+                  </>
+                )}
+                {analysisFps != null && !narrowStage && (
+                  <>
+                    {' · '}
+                    {t('Analysis: {{fps}}', { fps: formatFps(analysisFps, i18n.language) })}
+                  </>
+                )}
               </span>
             )}
 

@@ -32,6 +32,9 @@ silently doing nothing.
 - **Choose the capture engine** of a monitor, zmc or zm-next, on the monitor
   editor's General tab. Offered only where zm-next can run; monitors stay on zmc
   until someone switches them.
+- **Console status for zm-next monitors** goes by the worker's own status. The
+  frame rate is left out while the worker reports none. Alarm state, the alarm
+  sound and Force Alarm work once zm-api passes them to the worker.
 - **Settings for zm-next monitors**: the monitor and zone editors leave out what
   zm-next doesn't use, without changing the saved values, and the Analysis tab
   shows the model it detects with.
