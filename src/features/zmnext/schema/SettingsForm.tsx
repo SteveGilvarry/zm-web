@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import type { DetectionModel } from '@/api/zmnext';
 import {
-  errorAt, isRecord, modelName, offeredSettings, parseList, settingLabel, withSetting,
+  errorAt, isGroup, isRecord, modelName, offeredSettings, parseList, settingLabel, withSetting,
   type SettingErrors, type SettingSchema, type Settings,
 } from './pluginSchema';
 import type { FormLook } from './formLook';
@@ -49,7 +49,8 @@ interface GroupProps {
 function SettingsGroup({ schema, value, inherited, onChange, only, ctx, root, path }: GroupProps) {
   const { t } = useTranslation();
   const offered = offeredSettings(schema, value, only);
-  const plain = offered.filter(([, s]) => !s['x-advanced']);
+  const plain = offered.filter(([, s]) => !s['x-advanced'] && !isGroup(s));
+  const groups = offered.filter(([, s]) => !s['x-advanced'] && isGroup(s));
   const advanced = offered.filter(([, s]) => s['x-advanced']);
   const at = (key: string) => (path ? `${path}.${key}` : key);
   const needsAttention = advanced.some(([key]) => errorAt(ctx.errors, at(key)));
@@ -97,6 +98,8 @@ function SettingsGroup({ schema, value, inherited, onChange, only, ctx, root, pa
           <div className={`${ctx.look.grid} mt-3`}>{rows(advanced)}</div>
         </details>
       )}
+      {/* Below Advanced: a group can have an Advanced of its own. */}
+      {groups.length > 0 && <div className={`${ctx.look.grid} mt-6`}>{rows(groups)}</div>}
     </>
   );
 }

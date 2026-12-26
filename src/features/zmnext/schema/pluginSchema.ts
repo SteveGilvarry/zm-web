@@ -50,7 +50,7 @@ export function settingLabel(key: string, schema: SettingSchema): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-const isGroup = (s: SettingSchema) => s.type === 'object' && s.properties != null;
+export const isGroup = (s: SettingSchema) => s.type === 'object' && s.properties != null;
 
 /** The settings a form offers, groups last: not zm-api's own, and a deprecated one only while it is set. */
 export function offeredSettings(schema: SettingSchema, value: Settings, only?: ReadonlySet<string>): [string, SettingSchema][] {
