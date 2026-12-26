@@ -82,8 +82,10 @@ export function useDetectionSettings(monitorId: number | null, load: boolean) {
         if (Object.keys(value).length === 0) await clearMonitorDetection(monitorId);
         else await saveMonitorDetection(monitorId, value);
       } catch (e) {
-        if (e instanceof ApiClientError) setErrors(errorsFromDetails(e.details));
-        throw e;
+        if (!(e instanceof ApiClientError)) throw e;
+        setErrors(errorsFromDetails(e.details));
+        // Without the details: a setting can share its name with one of the monitor's own fields.
+        throw new ApiClientError(e.message, e.status);
       }
     },
     settle: async () => {

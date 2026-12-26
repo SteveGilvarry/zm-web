@@ -1211,8 +1211,6 @@ export function fieldErrorsFromDetails(details: unknown): FieldErrors {
       out[entry[0]] = String(entry[1]);
     } else if (entry && typeof entry === 'object') {
       const rec = entry as Record<string, unknown>;
-      // `{path, message}` points into a zm-next setting, not at the monitor's `path` column.
-      if (typeof rec.path === 'string' && 'message' in rec) continue;
       if (typeof rec.field === 'string') {
         out[rec.field] = String(rec.message ?? rec.error ?? rec.reason ?? '');
       } else {

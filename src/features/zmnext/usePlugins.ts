@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { ApiClientError, shouldRetryQuery } from '@/api/client';
 import { getZmNextModels, getZmNextPlugins } from '@/api/zmnext';
 
 /**
@@ -12,6 +13,8 @@ export function usePlugins(enabled: boolean) {
     queryFn: getZmNextPlugins,
     enabled,
     staleTime: Infinity,
+    // 503 is zm-next not being installed, not a server having a bad moment.
+    retry: (count, e) => !(e instanceof ApiClientError && e.status === 503) && shouldRetryQuery(count, e),
     retryOnMount: false,
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,

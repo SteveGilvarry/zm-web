@@ -122,8 +122,11 @@ export function errorAt(errors: SettingErrors, path: string): string | undefined
 /** zm-api's `details` as {@link SettingErrors}. Whatever names no setting is left to the error's own message. */
 export function errorsFromDetails(details: unknown): SettingErrors {
   const out: SettingErrors = {};
-  if (Array.isArray(details)) {
-    for (const d of details) if (isRecord(d) && typeof d.path === 'string' && d.path) out[d.path] = String(d.message ?? '');
+  if (!Array.isArray(details)) return out;
+  for (const d of details) {
+    // A refused save sends pairs, a check sends objects.
+    const [path, message] = Array.isArray(d) ? d : isRecord(d) ? [d.path, d.message] : [];
+    if (typeof path === 'string' && path) out[path] = String(message ?? '');
   }
   return out;
 }

@@ -71,7 +71,7 @@ describe('checkSettings', () => {
 });
 
 it("finds a setting's error, or one inside it", () => {
-  const errors = errorsFromDetails([{ path: 'motion.min_cells', message: 'too low' }, { path: 'list[1]', message: 'bad' }, { path: '', message: 'x' }, 'junk']);
+  const errors = errorsFromDetails([{ path: 'motion.min_cells', message: 'too low' }, ['list[1]', 'bad'], { path: '', message: 'x' }, 'junk']);
   expect(errors).toEqual({ 'motion.min_cells': 'too low', 'list[1]': 'bad' });
   expect(errorAt(errors, 'motion')).toBe('too low');
   expect(errorAt(errors, 'list')).toBe('bad');

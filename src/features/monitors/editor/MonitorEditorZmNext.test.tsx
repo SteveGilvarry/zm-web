@@ -69,7 +69,7 @@ beforeEach(() => {
       const settings = await request.json() as Record<string, unknown>;
       detectionCalls.push(settings);
       if (settings.max_fps === 99) {
-        return HttpResponse.json({ error_message: 'zm-next refused it', details: [{ path: 'max_fps', message: 'faster than the camera' }] }, { status: 400 });
+        return HttpResponse.json({ error_message: 'zm-next refused it', details: [['max_fps', 'faster than the camera']] }, { status: 400 });
       }
       detection!.settings = settings;
       return HttpResponse.json(detection);
@@ -186,11 +186,12 @@ describe('MonitorEditor — detection settings', () => {
     expect(await form.findByLabelText('Minimum confidence')).toHaveValue(0.6);
     await userEvent.selectOptions(form.getByRole('combobox', { name: 'Objects to look for' }), 'car');
     await userEvent.type(form.getByLabelText('Changed cells needed'), '4');
+    await userEvent.selectOptions(form.getByLabelText('Model'), 'yolo26n.onnx');
     await userEvent.selectOptions(form.getByLabelText('Only look when something moves'), 'Off');
-    expect(editor.getByText('3 unsaved changes')).toBeInTheDocument();
+    expect(editor.getByText('4 unsaved changes')).toBeInTheDocument();
     await save(editor);
     await waitFor(() => expect(editor.getByText('No pending changes')).toBeInTheDocument());
-    expect(detectionCalls).toContainEqual({ conf_threshold: 0.6, class_filter: [2], motion: { min_cells: 4 }, roi_motion: false });
+    expect(detectionCalls).toContainEqual({ conf_threshold: 0.6, class_filter: [2], motion: { min_cells: 4 }, roi_motion: false, model_path: 'yolo26n.onnx' });
     expect(patches).toEqual([]);
   });
 
@@ -228,6 +229,9 @@ describe('MonitorEditor — detection settings', () => {
     expect(await region(editor).findByRole('alert')).toHaveTextContent('faster than the camera');
     expect(editor.getAllByText('zm-next refused it').length).toBeGreaterThan(0);
     expect(region(editor).getByLabelText('Max fps (fps)')).toHaveValue(99);
+    // `max_fps` is a column of the monitor too, on the Source tab: the refusal is not about that one.
+    const rail = within(editor.getByRole('navigation', { name: 'Edit sections' }));
+    expect(rail.getAllByLabelText(/invalid field/)).toHaveLength(1);
   });
 
   it('leaves a stored pipeline alone', async () => {
