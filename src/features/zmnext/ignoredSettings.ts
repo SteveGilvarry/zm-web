@@ -9,7 +9,7 @@ import type { ZoneSettingField } from '@/features/zones/zoneSettings';
  * zm-api or this UI reads for itself is not here, whatever the engine: PTZ,
  * ONVIF events, the secondary path, orientation, the viewing defaults.
  *
- * Keys are the editor's field keys, its virtual ones included.
+ * Keys are the field keys of both skins' editors, virtual ones included.
  */
 export const ZMNEXT_IGNORED_FIELDS: ReadonlySet<string> = new Set([
   // General
@@ -24,7 +24,7 @@ export const ZMNEXT_IGNORED_FIELDS: ReadonlySet<string> = new Set([
   'analysis_update_delay', 'use_amcrest_api',
   'audio_detection', 'audio_threshold', '_audio_level', 'audio_alarm_score',
   // Recording: zm-next stores what the camera sends, with server-wide limits
-  'recording_source', 'video_writer', 'save_jpe_gs', 'record_audio', 'output_codec', 'encoder',
+  'recording_source', 'video_writer', 'save_jpe_gs', 'record_audio', '_record_audio', 'output_codec', 'encoder',
   '_encoder_template', 'encoder_parameters', 'encoder_hw_accel_name', 'encoder_hw_accel_device',
   'output_container', 'wall_clock_timestamps', 'event_close_mode', 'event_prefix',
   'section_length', 'section_length_warn', 'min_section_length', 'event_start_command', 'event_end_command',
@@ -57,10 +57,13 @@ export const ZMNEXT_IGNORED_ZONE_FIELDS: ReadonlySet<ZoneSettingField> = new Set
   'alarm_rgb', 'overload_frames', 'extend_alarm_frames',
 ]);
 
-/** The tabs without the `ignored` fields, and without a tab that had nothing else. */
+/** The tabs without the `ignored` fields, and without a heading or a tab that had nothing else. */
 export function withoutFields(tabs: TabDef[], ignored: ReadonlySet<string>): TabDef[] {
   if (ignored.size === 0) return tabs;
   return tabs
-    .map((tab) => ({ ...tab, fields: tab.fields.filter((f) => !ignored.has(f.key)) }))
+    .map((tab) => {
+      const left = tab.fields.filter((f) => !ignored.has(f.key));
+      return { ...tab, fields: left.filter((f, i) => f.kind !== 'group' || (left[i + 1] && left[i + 1].kind !== 'group')) };
+    })
     .filter((tab) => tab.panel || tab.navigatesTo || tab.fields.some((f) => f.kind !== 'group'));
 }

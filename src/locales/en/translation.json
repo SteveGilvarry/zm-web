@@ -1477,6 +1477,7 @@
   "Min {{axis}} Step": "Min {{axis}} Step",
   "Min Audio File Id": "Min Audio File Id",
   "Min Pixel Threshold": "Min Pixel Threshold",
+  "Min Pixel Threshold (0-255)": "Min Pixel Threshold (0-255)",
   "Min/Max Alarmed Area": "Min/Max Alarmed Area",
   "Min/Max Blob Area": "Min/Max Blob Area",
   "Min/Max Blobs": "Min/Max Blobs",
