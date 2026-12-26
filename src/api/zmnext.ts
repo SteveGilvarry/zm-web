@@ -140,6 +140,8 @@ export interface MonitorDetection {
   defaults?: Record<string, unknown> | null;
   /** False while a stored pipeline is in charge, which `settings` don't change. */
   in_use: boolean;
+  /** The settings this monitor's detector takes: fewer with privacy zones, which need another detector. Absent: all of them. */
+  applies?: string[] | null;
 }
 
 export async function getMonitorDetection(monitorId: number): Promise<MonitorDetection> {

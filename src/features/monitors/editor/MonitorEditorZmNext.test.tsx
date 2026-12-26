@@ -23,6 +23,8 @@ const DETECT_SCHEMA = {
     motion: { type: 'object', title: 'Motion sensitivity', properties: { min_cells: { type: 'integer', title: 'Changed cells needed', minimum: 0, default: 0, 'x-auto': 0 } } },
     class_filter: { type: 'array', items: { type: 'integer' }, title: 'Objects to look for', 'x-choices': 'classes' },
     hw: { type: 'string', title: 'Hardware', enum: ['auto', 'cpu'], default: 'auto', 'x-advanced': true },
+    input_size: { type: 'integer', title: 'Model input size', exclusiveMinimum: 0, default: 640 },
+    stream_filter: { type: 'array', maxItems: 1, items: { type: 'integer', minimum: 0 }, default: [], title: 'Stream' },
     codec: { type: 'string', title: 'Video codec' },
     gpu_id: { type: 'integer', title: 'GPU', 'x-server': true },
   },
@@ -32,7 +34,9 @@ let patches: Record<string, unknown>[];
 let asked: number;
 let pipeline: object;
 /** What the detection settings are stored as; null for a zm-api without them. */
-let detection: { settings: Record<string, unknown>; in_use: boolean } | null;
+let detection: { settings: Record<string, unknown>; in_use: boolean; applies?: string[] } | null;
+/** False for a zm-next too old to describe its plugins. */
+let described: boolean;
 let detectionCalls: unknown[];
 
 beforeEach(() => {
@@ -41,6 +45,7 @@ beforeEach(() => {
   patches = [];
   asked = 0;
   detection = null;
+  described = true;
   detectionCalls = [];
   pipeline = {
     monitor_id: 1, version: 1, stored: false,
@@ -56,10 +61,10 @@ beforeEach(() => {
     http.get('/api/v3/monitors/:id/zmnext', gone),
     http.get('/api/v3/zmnext/plugins', () => {
       detectionCalls.push('plugins');
-      return detection ? HttpResponse.json({ plugins: [{ kind: 'decode_detect', schema: DETECT_SCHEMA }] }) : gone();
+      return detection ? HttpResponse.json({ plugins: described ? [{ kind: 'decode_detect', schema: DETECT_SCHEMA }] : [] }) : gone();
     }),
     http.get('/api/v3/zmnext/models', () => HttpResponse.json({ models: [
-      { name: 'yolo26n.onnx', class_names: ['person', 'bicycle', 'car'] }, { name: 'plates.onnx', class_names: ['plate'] },
+      { name: 'yolo26n.onnx', class_names: ['person', 'bicycle', 'car'] }, { name: 'plates.onnx', class_names: ['plate'], input_size: 320 },
     ] })),
     http.get('/api/v3/monitors/:id/detection', () => {
       detectionCalls.push('read');
@@ -77,7 +82,7 @@ beforeEach(() => {
     http.delete('/api/v3/monitors/:id/detection', () => {
       detectionCalls.push('clear');
       detection!.settings = {};
-      return new HttpResponse(null, { status: 204 });
+      return HttpResponse.json(detection);
     }),
     http.get('/api/v3/monitors/:id/events', gone),
   );
@@ -232,6 +237,45 @@ describe('MonitorEditor — detection settings', () => {
     // `max_fps` is a column of the monitor too, on the Source tab: the refusal is not about that one.
     const rail = within(editor.getByRole('navigation', { name: 'Edit sections' }));
     expect(rail.getAllByLabelText(/invalid field/)).toHaveLength(1);
+  });
+
+  it('takes the picture size a model is built for', async () => {
+    const editor = await openDetection({ input_size: 960 });
+    const form = region(editor);
+    expect(await form.findByLabelText('Model input size')).toHaveValue(960);
+    await userEvent.selectOptions(form.getByLabelText('Model'), 'plates.onnx');
+    expect(form.getByLabelText('Model input size')).toHaveValue(null);
+    expect(form.getByLabelText('Model input size')).toHaveAttribute('placeholder', 'Default (320)');
+    await save(editor);
+    await waitFor(() => expect(detectionCalls).toContainEqual({ model_path: 'plates.onnx' }));
+  });
+
+  it('chooses a stream by name', async () => {
+    const editor = await openDetection();
+    const stream = await region(editor).findByLabelText('Stream');
+    expect(stream).toHaveDisplayValue('Default');
+    await userEvent.selectOptions(stream, 'Secondary stream');
+    await save(editor);
+    await waitFor(() => expect(detectionCalls).toContainEqual({ stream_filter: [1] }));
+  });
+
+  it('leaves out what the detector of a monitor with privacy zones ignores, and keeps it', async () => {
+    detection = { settings: { max_fps: 5 }, in_use: true, applies: ['model_path', 'conf_threshold'] };
+    const editor = await openEditor({ capture_engine: 'zm-next', analysing: 'Always' });
+    await openTab(editor, 'Analysis');
+    await userEvent.type(await region(editor).findByLabelText('Minimum confidence'), '0.5');
+    expect(region(editor).getByLabelText('Model')).toBeInTheDocument();
+    for (const gone of ['Max fps (fps)', 'Stream', 'Changed cells needed']) expect(region(editor).queryByLabelText(gone)).not.toBeInTheDocument();
+    await save(editor);
+    await waitFor(() => expect(detectionCalls).toContainEqual({ max_fps: 5, conf_threshold: 0.5 }));
+  });
+
+  it('only shows what runs with a zm-next too old to describe its settings', async () => {
+    described = false;
+    const editor = await openDetection();
+    expect(await region(editor).findByText('yolo26n.onnx')).toBeInTheDocument();
+    expect(region(editor).queryByRole('link', { name: 'Edit the whole pipeline' })).not.toBeInTheDocument();
+    expect(detectionCalls).toEqual(['plugins']);
   });
 
   it('leaves a stored pipeline alone', async () => {

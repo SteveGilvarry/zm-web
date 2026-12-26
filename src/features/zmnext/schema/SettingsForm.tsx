@@ -127,12 +127,15 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
     : Array.isArray(ownNames) && ownNames.length > 0 ? ownNames.map(String)
       : models.find((m) => m.name === modelName(effective('model_path')))?.class_names ?? undefined;
 
+  // zm-api numbers a camera's streams: 0 is the source path, 1 the secondary path.
+  const streams = name === 'stream_filter' ? [t('Primary stream'), t('Secondary stream')] : undefined;
+
   const show = (v: unknown): string => {
     if (v === undefined || v === null || v === '') return '';
     if (v === s['x-auto']) return t('Automatic');
     if (typeof v === 'boolean') return v ? t('On') : t('Off');
     if (s['x-choices'] === 'models') return modelName(v) ?? '';
-    if (Array.isArray(v)) return classes ? v.map((c) => classes[Number(c)] ?? String(c)).join(', ') : v.join(', ');
+    if (Array.isArray(v)) return v.map((c) => (classes ?? streams)?.[Number(c)] ?? String(c)).join(', ');
     return String(v);
   };
   const defaultText = show(inherited);
@@ -158,6 +161,15 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
         <option value="">{defaultOption}</option>
         {chosen && !models.some((m) => m.name === chosen) && <option value={chosen}>{chosen}</option>}
         {models.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+      </select>
+    );
+  } else if (streams) {
+    const chosen = Array.isArray(value) && value.length > 0 ? String(value[0]) : '';
+    control = (
+      <select {...shared} value={chosen} onChange={(e) => onChange(e.target.value === '' ? undefined : [Number(e.target.value)])}>
+        <option value="">{defaultOption}</option>
+        {chosen && !streams[Number(chosen)] && <option value={chosen}>{chosen}</option>}
+        {streams.map((label, i) => <option key={i} value={i}>{label}</option>)}
       </select>
     );
   } else if (s.type === 'boolean') {

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { Monitor } from '@/types';
 import { usePerms } from '@/features/auth/usePerms';
 import { detectorsOf } from './detectors';
-import { DETECTION_SETTINGS, type DetectionState } from './useDetectionSettings';
+import type { DetectionState } from './useDetectionSettings';
 import { usePipeline } from './usePipeline';
 import { SettingsForm } from './schema/SettingsForm';
 import type { FormLook } from './schema/formLook';
@@ -27,7 +27,6 @@ export function DetectionSettings({ monitor, detection, look }: { monitor: Monit
         )}
         <SettingsForm
           {...form}
-          only={DETECTION_SETTINGS}
           look={look}
           disabled={!can('monitors', 'Edit')}
           onChange={detection.change}

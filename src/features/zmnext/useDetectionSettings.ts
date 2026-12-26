@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '@/api/client';
-import { clearMonitorDetection, getMonitorDetection, saveMonitorDetection } from '@/api/zmnext';
+import { clearMonitorDetection, getMonitorDetection, saveMonitorDetection, type DetectionModel } from '@/api/zmnext';
 import {
   checkSettings, errorsFromDetails, isRecord, type SettingErrors, type SettingSchema, type Settings,
 } from './schema/pluginSchema';
@@ -10,10 +10,25 @@ import { usePlugins } from './usePlugins';
 
 /** The detector zm-api builds a pipeline around, and the settings of it a monitor may set for itself. */
 const DETECTOR = 'decode_detect';
-export const DETECTION_SETTINGS: ReadonlySet<string> = new Set([
+const DETECTION_SETTINGS: ReadonlySet<string> = new Set([
   'model_path', 'input_size', 'conf_threshold', 'class_filter', 'roi_motion', 'motion_events', 'motion',
   'max_fps', 'still_after', 'hw', 'stream_filter',
 ]);
+
+/**
+ * What `value` falls back on. zm-api worked `defaults` out for the `saved`
+ * model, and a model built for one picture size brings that size along.
+ */
+export function defaultsFor(value: Settings, saved: Settings, defaults: Settings, models: DetectionModel[]): Settings {
+  const modelOf = (s: Settings) => s.model_path ?? defaults.model_path;
+  const sizeOf = (name: unknown) => models.find((m) => m.name === name)?.input_size;
+  if (modelOf(value) === modelOf(saved)) return defaults;
+  const side = sizeOf(modelOf(value));
+  if (side != null) return { ...defaults, input_size: side };
+  // The server's own size, unless the saved model's stands in its place: then it isn't known, so show none.
+  const hidden = modelOf(saved) !== defaults.model_path && sizeOf(modelOf(saved)) != null;
+  return hidden ? { ...defaults, input_size: '' } : defaults;
+}
 
 const NOTHING: Settings = {};
 const NO_ERRORS: SettingErrors = {};
@@ -44,6 +59,11 @@ export function useDetectionSettings(monitorId: number | null, load: boolean) {
   const [errors, setErrors] = useState<SettingErrors>(NO_ERRORS);
   const saved = q.data?.settings ?? NOTHING;
   const value = draft ?? saved;
+  const applies = q.data?.applies;
+  const offered = useMemo(
+    () => (applies ? new Set(applies.filter((k) => DETECTION_SETTINGS.has(k))) : DETECTION_SETTINGS),
+    [applies],
+  );
   const changeCount = draft == null ? 0
     : [...new Set([...Object.keys(draft), ...Object.keys(saved)])]
         .filter((k) => JSON.stringify(draft[k]) !== JSON.stringify(saved[k])).length;
@@ -54,14 +74,21 @@ export function useDetectionSettings(monitorId: number | null, load: boolean) {
       schema,
       models,
       value,
-      inherited: q.data.defaults ?? q.data.effective ?? NOTHING,
+      only: offered,
+      inherited: defaultsFor(value, saved, q.data.defaults ?? q.data.effective ?? NOTHING, models),
       errors,
     } : null,
     loading: loading || (schema != null && q.isLoading),
     available,
     changeCount,
     errorCount: Object.keys(errors).length,
-    change: (next: Settings) => {
+    change: (edited: Settings) => {
+      let next = edited;
+      if (edited.model_path !== value.model_path && models.find((m) => m.name === edited.model_path)?.input_size != null) {
+        // The size set for the last model would be refused with this one.
+        next = { ...edited };
+        delete next.input_size;
+      }
       setDraft(next);
       // Once something has been refused, fixing it clears its message.
       if (errors !== NO_ERRORS && schema) {
