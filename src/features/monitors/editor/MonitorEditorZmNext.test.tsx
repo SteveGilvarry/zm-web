@@ -20,7 +20,7 @@ const DETECT_SCHEMA = {
     conf_threshold: { type: 'number', title: 'Minimum confidence', minimum: 0, maximum: 1 },
     roi_motion: { type: 'boolean', title: 'Only look when something moves' },
     max_fps: { type: 'number', minimum: 0, 'x-unit': 'fps' },
-    motion: { type: 'object', title: 'Motion sensitivity', properties: { min_cells: { type: 'integer', title: 'Changed cells needed', minimum: 0, default: 0 } } },
+    motion: { type: 'object', title: 'Motion sensitivity', properties: { min_cells: { type: 'integer', title: 'Changed cells needed', minimum: 0, default: 0, 'x-auto': 0 } } },
     class_filter: { type: 'array', items: { type: 'integer' }, title: 'Objects to look for', 'x-choices': 'classes' },
     hw: { type: 'string', title: 'Hardware', enum: ['auto', 'cpu'], default: 'auto', 'x-advanced': true },
     codec: { type: 'string', title: 'Video codec' },
@@ -173,6 +173,7 @@ describe('MonitorEditor — detection settings', () => {
     expect(await form.findByLabelText('Minimum confidence')).toHaveAttribute('placeholder', 'Default (0.35)');
     expect(form.getByLabelText('Model')).toHaveDisplayValue('Default (yolo26n.onnx)');
     expect(form.getByLabelText('Only look when something moves')).toHaveDisplayValue('Default (On)');
+    expect(form.getByLabelText('Changed cells needed')).toHaveAttribute('placeholder', 'Default (Automatic)');
     // No title: the key in words, with its unit.
     expect(form.getByLabelText('Max fps (fps)')).toHaveValue(null);
     for (const gone of ['GPU', 'Video codec']) expect(form.queryByLabelText(gone)).not.toBeInTheDocument();

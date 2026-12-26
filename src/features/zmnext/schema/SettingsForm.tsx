@@ -129,6 +129,7 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
 
   const show = (v: unknown): string => {
     if (v === undefined || v === null || v === '') return '';
+    if (v === s['x-auto']) return t('Automatic');
     if (typeof v === 'boolean') return v ? t('On') : t('Off');
     if (s['x-choices'] === 'models') return modelName(v) ?? '';
     if (Array.isArray(v)) return classes ? v.map((c) => classes[Number(c)] ?? String(c)).join(', ') : v.join(', ');

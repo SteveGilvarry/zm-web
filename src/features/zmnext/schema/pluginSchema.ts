@@ -26,6 +26,8 @@ export interface SettingSchema {
   'x-unit'?: string;
   /** zm-api sets it, so it is never offered. */
   'x-server'?: boolean;
+  /** The value that lets zm-next choose. */
+  'x-auto'?: unknown;
   /** The values come from zm-api's model list. */
   'x-choices'?: 'models' | 'classes' | string;
 }
