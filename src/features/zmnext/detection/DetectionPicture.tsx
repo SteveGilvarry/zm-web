@@ -32,6 +32,7 @@ export function DetectionPicture({ monitor, frame, zones, boxes, onZoneClick, ca
       canEditMonitor={canEdit}
       player={player}
       onPlayerFailed={onPlayerFailed}
+      outlineOnly
     >
       {player === 'webrtc' && <DetectionBoxes monitor={monitor} boxes={boxes} frame={[monitor.width || 1920, monitor.height || 1080]} />}
     </ZonesPicture>

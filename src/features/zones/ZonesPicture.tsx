@@ -30,6 +30,8 @@ interface ZonesPictureProps {
   /** Play this way, whatever the Default Player. */
   player?: ZonePlayerResolved;
   onPlayerFailed?: () => void;
+  /** Outlines without the tint, where the picture itself matters more. */
+  outlineOnly?: boolean;
   /** Drawn over the zones, and zoomed with them. */
   children?: ReactNode;
 }
@@ -43,7 +45,7 @@ interface ZonesPictureProps {
  * zooms all the way
  * out; pinch and double-click work too.
  */
-export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonitor = true, oneOfMany = false, onViewingFps, player, onPlayerFailed, children }: ZonesPictureProps) {
+export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonitor = true, oneOfMany = false, onViewingFps, player, onPlayerFailed, outlineOnly = false, children }: ZonesPictureProps) {
   const { t } = useTranslation();
   const boxRef = useRef<HTMLDivElement | null>(null);
   const inView = useInViewport(boxRef, '200px');
@@ -119,7 +121,7 @@ export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonito
                 key={z.id}
                 points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
                 fill={colour}
-                fillOpacity={0.25}
+                fillOpacity={outlineOnly ? 0 : 0.25}
                 stroke={colour}
                 strokeWidth={Math.max(2, frame.width / 400)}
                 // Not focusable: the table's name link is the keyboard route
