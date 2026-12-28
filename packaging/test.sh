@@ -60,4 +60,8 @@ docker exec "$name" mkdir -p /zm-web
 docker cp -q build/packages "$name":/zm-web/new
 docker cp -q build/previous "$name":/zm-web/old
 docker cp -q packaging/test/guest.sh "$name":/zm-web/guest.sh
-docker exec "$name" bash /zm-web/guest.sh
+docker exec "$name" bash /zm-web/guest.sh || {
+  echo "--- last lines of the zm-api journal"
+  docker exec "$name" journalctl -u zm-api --no-pager -o short-iso | tail -n 40 | cut -c1-300
+  exit 1
+}

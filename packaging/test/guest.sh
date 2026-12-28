@@ -51,7 +51,14 @@ status()   { curl -sS -m 10 -o /dev/null -w '%{http_code}' "$API$1"; }
 header()   { curl -sS -m 10 -o /dev/null -D - "${@:3}" "$API$1" | tr -d '\r' | sed -n "s/^$2: //Ip"; }
 is_app()   { curl -fsS -m 10 "$API$1" | grep -q '<div id="root">'; }
 not_app()  { ! is_app "$1"; }
-restart()  { systemctl daemon-reload; systemctl restart zm-api.service; wait_until 60 api_up; }
+# systemd refuses a sixth start within ten seconds, and this test gets there on
+# a fast host. No administrator would, so clear its count first.
+restart()  {
+  systemctl daemon-reload
+  systemctl reset-failed zm-api.service
+  systemctl restart zm-api.service
+  wait_until 60 api_up
+}
 set_mode() { sed -i "s/^APP_DAEMON__ENABLED=.*/APP_DAEMON__ENABLED=$1/" "$env_file"; }
 
 section "zm-web on a host without zm-api"
