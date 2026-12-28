@@ -5,7 +5,7 @@ four things, and every option below provides all four:
 
 1. A static file server with an SPA fallback, so a deep link such as
    `/events/123` returns `index.html` and the router takes over.
-2. A reverse proxy from `/api/` to [`zm-api`](https://github.com/SteveGilvarry/zm-api),
+2. A reverse proxy from `/api/` to [`zm-api`](https://github.com/ZoneMinder/zm-api),
    with WebSocket upgrade. WebRTC signaling runs over
    `/api/v3/live/{id}/webrtc/ws`, and those sockets stay open for as long as the
    operator watches, so proxy read timeouts must be long (the samples use 1 h).
@@ -126,7 +126,7 @@ zm-api can serve the UI itself, on the port it already uses. The UI and the API
 then share an origin, so there is no proxy and no CORS to set up, and zm-api's
 own TLS settings cover both.
 
-Install [zm-api](https://github.com/ZoneMinder/zm-api/releases) 3.0.0-alpha.1 or
+Install [zm-api](https://github.com/ZoneMinder/zm-api/releases) 3.0.0-alpha.3 or
 newer first, then the zm-web package from the
 [releases page](https://github.com/ZoneMinder/zm-web/releases). One file per
 format covers every release of a distro, on Intel and ARM:

@@ -22,10 +22,11 @@ Brought to zm-api master 1a981b2 on 2026-12-26 (222 paths): the zm-next fields
 On 2026-12-27 `/monitors/{id}/detection`, `/zmnext/plugins` and
 `/zmnext/models` were added (225 paths), as zm-api#350 (8e93a55) has them.
 Nothing else in the copy moved past 1a981b2.
+On 2026-12-28 it became the `openapi.json` attached to zm-api's
+3.0.0-alpha.3 release (7018707), which has every route.
 
-Take it from a running server. zm-api's own `openapi.json` and `zm-api --openapi`
-leave out the three `/discovery` routes. The 1a981b2 copy is zm-api's file with
-those routes kept from the ec74d22 one, since their code hadn't changed.
+From 3.0.0-alpha.3 on, the `openapi.json` attached to a zm-api release is
+complete too. Before that it left out the three `/discovery` routes.
 
 ## How drift is found
 
