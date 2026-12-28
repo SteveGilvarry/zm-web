@@ -17,9 +17,9 @@ import { usePipeline } from '../usePipeline';
 import { usePlugins } from '../usePlugins';
 import { firstSettings, notesOn, obstacles, type ServerParts } from './notes';
 import { describePlugins, type PluginInfo } from './plugins';
-import { withOwnSettings } from './startingPoint';
+import { hasSecondStream, SECOND_STREAM, withOwnSettings } from './startingPoint';
 import {
-  addStage, cannotRead, changeStage, errorsByStage, graphFromStages, parentsFor, placeStages,
+  addStage, cannotRead, changeStage, errorsByStage, graphFromStages, parentsFor, placeStages, secretsOf,
   stagesFromGraph, withStage, withoutStage, type Stage, type StageErrors,
 } from './stages';
 import { useBackToDefault } from './useBackToDefault';
@@ -52,11 +52,12 @@ export function usePipelineEditor(monitorId: number) {
   });
   const detection = detectionQ.data;
   const serverModel = modelName(detection?.defaults?.model_path);
+  const secondStream = hasSecondStream(monitor);
   const stored = pipelineQ.data?.stored === true;
   const saved = useMemo(() => {
     const read = pipelineQ.data ? stagesFromGraph(pipelineQ.data.graph) : null;
-    return read && !stored && detection ? withOwnSettings(read, detection, infos) : read;
-  }, [pipelineQ.data, stored, detection, infos]);
+    return read && !stored && detection ? withOwnSettings(read, detection, infos, secondStream) : read;
+  }, [pipelineQ.data, stored, detection, infos, secondStream]);
 
   // null = untouched.
   const [draft, setDraft] = useState<Stage[] | null>(null);
@@ -116,6 +117,10 @@ export function usePipelineEditor(monitorId: number) {
       if (cannotRead(p, infos)) own[''] = t("It can't read the video it gets here. Move it.");
       if (p.stage.id && names.has(p.stage.id)) own[''] = t('Another stage has this name.');
       names.add(p.stage.id);
+      // Stored under this stage's name, a new one would replace the one another stage still uses.
+      const replaces = placed.some((q) => q !== p && secretsOf(q.stage).some((name) =>
+        name.startsWith(`${p.stage.id}.`) && typeof p.stage.cfg[name.slice(p.stage.id.length + 1)] === 'string'));
+      if (replaces) own[''] = t('Another stage still keeps its password under this name. Choose another name.');
       if (Object.keys(own).length > 0) found[p.stage.key] = own;
     }
     setErrors(found);
@@ -165,7 +170,27 @@ export function usePipelineEditor(monitorId: number) {
     if (errors[key]) setErrors(Object.fromEntries(Object.entries(errors).filter(([k]) => k !== key)));
   };
 
-  const server: ServerParts = { models: modelsKnown ? models : null, serverModel };
+  const server: ServerParts = { models: modelsKnown ? models : null, serverModel, secondStream };
+
+  /** The picture size a model needs, null for the server's own. Undefined: it takes any, or it isn't known. */
+  const sizeFor = (kind: string, model: string | null): unknown => {
+    if (!infos.get(kind)?.schema?.properties?.input_size) return undefined;
+    if (model) return models.find((m) => m.name === model)?.input_size ?? undefined;
+    if (!HAS_DEFAULT_MODEL.has(kind)) return undefined;
+    return models.find((m) => m.name === serverModel)?.input_size
+      // zm-api gives the size that goes with the monitor's own model, if it has one.
+      ?? (detection?.settings.model_path ? undefined : detection?.defaults?.input_size) ?? undefined;
+  };
+  const firstOf = (kind: string): Settings => {
+    const side = sizeFor(kind, null);
+    const known = infos.get(kind)?.schema?.properties ?? {};
+    return {
+      ...firstSettings(kind, monitorId, placed),
+      ...(side !== undefined && { input_size: side }),
+      // As the detector zm-api sets up does.
+      ...(kind === 'decode_detect' && secondStream && 'stream_filter' in known && { stream_filter: [SECOND_STREAM] }),
+    };
+  };
 
   return {
     monitor,
@@ -173,7 +198,11 @@ export function usePipelineEditor(monitorId: number) {
     canEdit,
     loading: monitorQ.isLoading || pluginsLoading || pipelineQ.isLoading || detectionQ.isLoading,
     // Without its detection settings, a first save would lose them.
-    error: monitorQ.error ?? pipelineQ.error ?? (stored ? null : detectionQ.error),
+    // Read once, a failed refresh changes nothing: what is being edited stays.
+    error: [monitorQ, pipelineQ, ...(stored ? [] : [detectionQ])].find((q) => q.data === undefined && q.error)?.error ?? null,
+    retry: () => {
+      for (const q of [monitorQ, pipelineQ, detectionQ]) if (q.isError) void q.refetch();
+    },
     /** False when this zm-api can't list what zm-next offers. */
     available: available === true,
     infos,
@@ -195,8 +224,7 @@ export function usePipelineEditor(monitorId: number) {
     obstacles: (info: PluginInfo) => obstacles(info, server),
     parents: (stage: Stage) => parentsFor(stages, stage, infos),
     add: (kind: string) => {
-      const others = placed.filter((p) => p.stage.kind === kind).length;
-      const next = addStage(stages, kind, selected?.stage.key ?? null, infos, firstSettings(kind, monitorId, others));
+      const next = addStage(stages, kind, selected?.stage.key ?? null, infos, firstOf(kind));
       edit(next.stages);
       openStage(next.added.key);
     },
@@ -208,14 +236,22 @@ export function usePipelineEditor(monitorId: number) {
     },
     move: (stage: Stage, parentKey: string | null) => {
       edit(withStage(withoutStage(stages, stage.key), parentKey, stage));
+      // It may be open by its place, and that has just changed.
+      setOpen({ key: stage.key });
       setErrors(NO_ERRORS);
     },
     rename: (key: string, id: string) => update(key, (s) => ({ ...s, id })),
     setSettings: (key: string, cfg: Settings) => update(key, (s) => {
       // A model built for one picture size runs at no other, and zm-next doesn't look the size up.
       const chosen = modelName(cfg.model_path);
-      const side = chosen === modelName(s.cfg.model_path) ? null : models.find((m) => m.name === chosen)?.input_size;
-      return { ...s, cfg: side != null && infos.get(s.kind)?.schema?.properties?.input_size ? { ...cfg, input_size: side } : cfg };
+      const before = modelName(s.cfg.model_path);
+      if (chosen === before) return { ...s, cfg };
+      const side = sizeFor(s.kind, chosen);
+      if (side !== undefined) return { ...s, cfg: { ...cfg, input_size: side } };
+      // The last model's own size is no use to this one.
+      const next = { ...cfg };
+      if (next.input_size === sizeFor(s.kind, before)) delete next.input_size;
+      return { ...s, cfg: next };
     }),
     refresh: () => {
       if (unsaved && !confirm(t('Discard your changes?'))) return;
@@ -229,7 +265,9 @@ export function usePipelineEditor(monitorId: number) {
     },
     typeJson: (text: string) => setJson((j) => j && { ...j, text, bad: false }),
     closeJson: () => {
-      if (!typed || confirm(t('Discard your changes?'))) setJson(null);
+      if (typed && !confirm(t('Discard your changes?'))) return;
+      setJson(null);
+      go('list');
     },
     /** Take the text as the stages, if that is what it is. */
     useJson: () => {
@@ -240,6 +278,7 @@ export function usePipelineEditor(monitorId: number) {
       } catch { /* not JSON */ }
       if (!next) return setJson({ ...json, bad: true });
       setJson(null);
+      go('list');
       if (!typed) return;
       edit(next);
       setErrors(NO_ERRORS);

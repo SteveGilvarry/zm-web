@@ -32,7 +32,7 @@ export default function ClassicMonitorPipelinePage({ monitorId }: PagePropsMap['
             </ClassicButton>
           ))}
         />
-        <QueryState isLoading={page.loading} isError={page.error != null} error={page.error} onRetry={page.refresh}>
+        <QueryState isLoading={page.loading} isError={page.error != null} error={page.error} onRetry={page.retry}>
           <PipelineEditor page={page} look={classicLook} />
         </QueryState>
       </ClassicPage>

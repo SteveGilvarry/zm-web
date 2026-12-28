@@ -47,7 +47,7 @@ export default function MonitorPipelinePage({ monitorId }: PagePropsMap['monitor
           </div>
         </div>
         <div className="flex-1 min-h-0 overflow-auto p-4">
-          <QueryState isLoading={page.loading} isError={page.error != null} error={page.error} onRetry={page.refresh}>
+          <QueryState isLoading={page.loading} isError={page.error != null} error={page.error} onRetry={page.retry}>
             <PipelineEditor page={page} look={MODERN_LOOK} />
           </QueryState>
         </div>

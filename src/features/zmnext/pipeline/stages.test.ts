@@ -14,7 +14,7 @@ const at = (list: Stage[], kind: string) => placeStages(list, infos).find((p) =>
 describe('describePlugins', () => {
   it('offers only what is for users, and not what zm-api adds itself', () => {
     const offered = [...infos.values()].filter((i) => i.offered).map((i) => i.kind);
-    expect(offered).toEqual(['decode_detect', 'decode_ffmpeg', 'tracker', 'recognize_face', 'motion_pixel_diff', 'output_mqtt', 'lpr', 'analytics_rules', 'output_webhook']);
+    expect(offered).toEqual(['decode_detect', 'decode_ffmpeg', 'tracker', 'recognize_face', 'motion_pixel_diff', 'output_mqtt', 'lpr', 'analytics_rules', 'detect_pose', 'detect_seg', 'output_webhook']);
   });
   it('offers plugins by their kind when none has a label', () => {
     const bare = describePlugins([{ kind: 'tracker', schema: {} }, { kind: 'store', schema: null }]);

@@ -54,7 +54,7 @@ beforeEach(() => {
 
 function open(engine: object = { capture_engine: 'zm-next' }, skin: 'modern' | 'classic' = 'modern') {
   db.monitors[0] = makeMonitor({ id: 1, name: 'Gate', recording: 'Always', ...engine });
-  renderRoute('/monitors/1/pipeline', { skin });
+  return renderRoute('/monitors/1/pipeline', { skin });
 }
 const tree = async () => within(await screen.findByRole('list', { name: 'Stages' }, { timeout: 5_000 }));
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -92,7 +92,7 @@ describe.each(['modern', 'classic'] as const)('the pipeline page in the %s skin'
     await userEvent.type(screen.getByLabelText('Keep a lost object for (frames)'), '50');
     await click('Save');
     const dialog = within(await screen.findByRole('dialog', { name: 'Save these stages' }));
-    expect(dialog.getByText(/do nothing until you go back to the default/)).toBeInTheDocument();
+    expect(dialog.getByText(/Until you go back to the default/)).toBeInTheDocument();
     expect(calls).not.toContain('save');
     await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(button('Back to default')).toBeEnabled());
@@ -349,5 +349,86 @@ describe('the pipeline page', () => {
     ask.mockReturnValue(true);
     await click('Refresh');
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Tracker' })).not.toBeInTheDocument());
+  });
+});
+
+describe('what a review found', () => {
+  it('takes the size of the server model when going back to it', async () => {
+    stored = true;
+    graph = { plugins: [{ id: 'detect', kind: 'decode_detect', cfg: { model_path: { $model: 'small.onnx' }, input_size: 320 } }] };
+    open();
+    await tree();
+    await waitFor(() => expect(screen.getByLabelText('Model')).toHaveDisplayValue('small.onnx'));
+    await click('Use the default for Model');
+    expect(screen.getByLabelText('Model input size')).toHaveValue(null);
+    await click('Save');
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].plugins[0].cfg).toEqual({});
+  });
+
+  it('shows what is wrong with a setting it does not offer', async () => {
+    problems = [{ path: 'plugins[0].cfg.infer_endpoint', message: 'is required' }];
+    open();
+    await tree();
+    await add('Tracker');
+    await click('Save');
+    expect(await screen.findByText('Shared detector: is required')).toHaveAttribute('role', 'alert');
+    expect(screen.getByRole('region', { name: 'Object detection' })).toBeInTheDocument();
+  });
+
+  it('stays on a stage that is moved', async () => {
+    stored = true;
+    graph = { plugins: [{ id: 'detect', kind: 'decode_detect', cfg: {} }, { id: 'tracker', kind: 'tracker', cfg: {} }] };
+    open();
+    const stages = await tree();
+    await userEvent.click(stages.getByRole('button', { name: /^Tracker/ }));
+    await userEvent.selectOptions(screen.getByLabelText('Comes after'), 'Object detection (detect)');
+    await click('Save');
+    await waitFor(() => expect(button('Save')).toBeDisabled());
+    // Open by its place since the save.
+    await userEvent.selectOptions(screen.getByLabelText('Comes after'), 'Camera');
+    expect(screen.getByRole('region', { name: 'Tracker' })).toBeInTheDocument();
+  });
+
+  it('keeps the draft when a refresh behind it fails', async () => {
+    const { queryClient } = open();
+    await tree();
+    await add('Tracker');
+    server.use(http.get('/api/v3/monitors/:id/pipeline', () => { calls.push('failed'); return HttpResponse.json({}, { status: 403 }); }));
+    await queryClient.invalidateQueries({ queryKey: ['zmnext-pipeline', 1] });
+    await waitFor(() => expect(calls).toContain('failed'));
+    expect(screen.getByRole('region', { name: 'Tracker' })).toBeInTheDocument();
+  });
+
+  it('does not let a new password replace one a renamed stage uses', async () => {
+    stored = true;
+    graph = { plugins: [{ id: 'home', kind: 'output_mqtt', cfg: { client_id: 'a', password: { $secret: 'output_mqtt.password' } } }] };
+    open();
+    await tree();
+    await add('MQTT');
+    expect(screen.getByLabelText('Name')).toHaveValue('output_mqtt_2');
+    await userEvent.type(screen.getByLabelText('Password'), 'p2');
+    await userEvent.clear(screen.getByLabelText('Name'));
+    await userEvent.type(screen.getByLabelText('Name'), 'output_mqtt');
+    await click('Save');
+    expect(await screen.findByText(/still keeps its password under this name/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it('moves the focus with the JSON view', async () => {
+    open();
+    await tree();
+    await click('Show as JSON');
+    expect(screen.getByLabelText('Stages (JSON)')).toHaveFocus();
+    await click('Cancel');
+    expect((await tree()).getByRole('button', { name: /^Object detection/ })).toHaveFocus();
+  });
+
+  it('starts on the second stream, and gives a new detector the same', async () => {
+    open({ capture_engine: 'zm-next', path: 'rtsp://cam/main', second_path: 'rtsp://cam/sub' });
+    await tree();
+    expect(screen.getByLabelText('Camera stream')).toHaveDisplayValue('Secondary stream');
+    await add('Object detection');
+    expect(screen.getByLabelText('Camera stream')).toHaveDisplayValue('Secondary stream');
   });
 });

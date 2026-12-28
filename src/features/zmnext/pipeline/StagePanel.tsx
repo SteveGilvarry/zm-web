@@ -2,7 +2,7 @@ import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/common/Button';
-import { errorsFromDetails, type SettingSchema } from '../schema/pluginSchema';
+import { errorsFromDetails, fieldKind, offeredSettings, settingLabel, type SettingSchema } from '../schema/pluginSchema';
 import { SettingsForm } from '../schema/SettingsForm';
 import type { FormLook } from '../schema/formLook';
 import { countStages, type Placed } from './stages';
@@ -19,6 +19,14 @@ export function StagePanel({ page, placed, look, heading }: { page: PipelineEdit
   const info = page.infos.get(stage.kind);
   const label = t(info?.label ?? stage.kind);
   const errors = page.errors[stage.key] ?? errorsFromDetails(null);
+  // The form shows a problem beside its setting. These have no place in it: zm-api's own settings, and a group as a whole.
+  const shown = new Map(info?.schema ? offeredSettings(info.schema, stage.cfg) : []);
+  const homeless = Object.entries(errors).filter(([path]) => {
+    if (path === '' || !info?.schema) return path !== '' && path !== 'cfg';
+    const key = path.split(/[.[]/)[0];
+    const s = shown.get(key);
+    return !s || (path === key && fieldKind(s) === 'group');
+  });
   const below = countStages(stage) - 1;
   const parents = page.parents(stage);
   const parentKey = placed.parent?.key ?? null;
@@ -48,6 +56,10 @@ export function StagePanel({ page, placed, look, heading }: { page: PipelineEdit
       </div>
 
       {errors[''] && <p role="alert" className="text-sm text-danger mb-3">{errors['']}</p>}
+      {homeless.map(([path, message]) => {
+        const s = info?.schema?.properties?.[path];
+        return <p key={path} role="alert" className="text-sm text-danger mb-3">{s ? t(settingLabel(path, s)) : path}: {message}</p>;
+      })}
       <StageNotes page={page} placed={placed} disabled={disabled} />
 
       <div className={`${look.grid} mb-4`}>

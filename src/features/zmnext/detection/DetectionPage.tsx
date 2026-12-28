@@ -91,7 +91,7 @@ function LooksFor({ page, look }: { page: DetectionPageState; look: FormLook }) 
   if (!form) {
     return (
       <>
-        <RunningDetectors monitor={monitor!} />
+        <RunningDetectors monitor={monitor!} hasStages={detection.hasStages} />
         {detection.stored && page.canEdit && (
           <>
             <Button size="sm" className="mt-3" onClick={page.backToDefault.ask} disabled={page.backToDefault.busy}>{t('Back to default')}</Button>

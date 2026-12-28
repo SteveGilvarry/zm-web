@@ -14,12 +14,12 @@ export function DetectionSummary({ monitor, look, unsaved }: {
   unsaved: number;
 }) {
   const { t } = useTranslation();
-  const { form, loading, failed } = useDetectionSettings(monitor.id);
+  const { form, loading, failed, hasStages } = useDetectionSettings(monitor.id);
 
   let body;
   if (loading) body = <p className="text-sm text-fg-dim">{t('Loading…')}</p>;
   else if (failed) body = <p className="text-sm text-fg-muted">{t('Could not read the detection settings.')}</p>;
-  else if (!form) body = <RunningDetectors monitor={monitor} />;
+  else if (!form) body = <RunningDetectors monitor={monitor} hasStages={hasStages} />;
   else if (monitor.analysing === 'None') body = <p className="text-sm text-fg-muted">{t('Nothing is detected while Analysing is None.')}</p>;
   else {
     const setting = (key: string) => form.value[key] ?? form.inherited[key];

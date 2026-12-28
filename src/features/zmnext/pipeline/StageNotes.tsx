@@ -24,11 +24,14 @@ export function StageNotes({ page, placed, disabled }: { page: PipelineEditorSta
         return t('It has no rules yet, so it does nothing.');
       case 'rule':
         if (note.needs === 'pose') return t('Rule {{name}} never triggers: falls are seen by the Body pose stage, and there is none.', { name: note.name });
+        if (note.needs === 'track') return t('Rule {{name}} never triggers: it follows objects from the Tracker stage, and there is none.', { name: note.name });
         return note.needs === 'area'
-          ? t('Rule {{name}} never triggers: it needs an area with at least three corners.', { name: note.name })
-          : t('Rule {{name}} never triggers: it needs a line, from one point to another.', { name: note.name });
+          ? t('Rule {{name}} never triggers: it needs an area with at least three corners, each written x,y.', { name: note.name })
+          : t('Rule {{name}} never triggers: it needs a line, from one point to another, each written x,y.', { name: note.name });
       case 'clientName':
-        return t('Give it a client name that no other monitor uses, under Advanced. Two with the same name keep disconnecting each other.');
+        return t('Give it a client name that nothing else uses, under Advanced. Two with the same name keep disconnecting each other.');
+      case 'noStream':
+        return t('It gets no video: it reads the secondary stream, and this monitor has none.');
       case 'format':
         return (
           <>

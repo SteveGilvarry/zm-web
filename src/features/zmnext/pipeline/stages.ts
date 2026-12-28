@@ -60,6 +60,12 @@ export interface Placed {
 
 type Infos = ReadonlyMap<string, PluginInfo>;
 
+/** What a stage tells the others. One that lets you choose sends only what is chosen. */
+export function publishedBy(info: PluginInfo, cfg: Settings = {}): string[] {
+  const chosen = cfg.event_type ?? info.schema?.properties?.event_type?.default;
+  return typeof chosen === 'string' && info.publishes.includes(chosen) ? [chosen] : info.publishes;
+}
+
 /** The format a decoder makes, `gray8` being another name for `gray`. */
 function formatOf(stage: Stage, info: PluginInfo | undefined): string | undefined {
   const f = stage.cfg.output_format ?? info?.schema?.properties?.output_format?.default;
@@ -117,8 +123,8 @@ export function missingSource(stage: Stage, placed: Placed[], infos: Infos): Plu
   const needs = infos.get(stage.kind)?.needs ?? [];
   // Number plates can be looked for in the whole picture, without a tracker.
   if (needs.length === 0 || (stage.kind === 'lpr' && stage.cfg.find_in === 'frame')) return null;
-  const gives = (info: PluginInfo | undefined) => info?.publishes.some((e) => needs.includes(e)) ?? false;
-  if (placed.some((q) => q.stage !== stage && gives(infos.get(q.stage.kind)))) return null;
+  const gives = (info: PluginInfo | undefined, cfg?: Settings) => info != null && publishedBy(info, cfg).some((e) => needs.includes(e));
+  if (placed.some((q) => q.stage !== stage && gives(infos.get(q.stage.kind), q.stage.cfg))) return null;
   return [...infos.values()].filter((i) => i.offered && i.kind !== stage.kind && gives(i));
 }
 
@@ -151,9 +157,14 @@ export function parentsFor(stages: Stage[], stage: Stage, infos: Infos): (Placed
     unread(withStage(others, p?.stage.key ?? null, stage), infos) <= limit);
 }
 
-/** A name no other stage has. */
+/** The stored secrets a stage uses. Each is called after the stage it was typed in, `output_mqtt.password`, and keeps that name. */
+export const secretsOf = (stage: Stage): string[] =>
+  Object.values(stage.cfg).flatMap((v) => (isRecord(v) && typeof v.$secret === 'string' ? [v.$secret] : []));
+
+/** A name no other stage has, nor had when it stored a secret: a new secret under it would replace that one. */
 export function freeId(stages: Stage[], kind: string, infos: Infos): string {
-  const taken = new Set(placeStages(stages, infos).map((p) => p.stage.id));
+  const taken = new Set(placeStages(stages, infos).flatMap(({ stage }) =>
+    [stage.id, ...secretsOf(stage).map((name) => name.slice(0, name.lastIndexOf('.')))]));
   if (!taken.has(kind)) return kind;
   let n = 2;
   while (taken.has(`${kind}_${n}`)) n += 1;

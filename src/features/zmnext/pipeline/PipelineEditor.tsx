@@ -23,6 +23,7 @@ export function PipelineEditor({ page, look }: { page: PipelineEditorState; look
   const [adding, setAdding] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const text = useRef<HTMLTextAreaElement>(null);
   const { selected, json } = page;
   const { at, n } = page.view;
 
@@ -32,6 +33,8 @@ export function PipelineEditor({ page, look }: { page: PipelineEditorState; look
     if (at === 'stage') heading.current?.focus();
     else (list.current?.querySelector<HTMLElement>('[aria-current]') ?? list.current?.querySelector('button'))?.focus();
   }, [at, n]);
+  const asText = json != null;
+  useEffect(() => { if (asText) text.current?.focus(); }, [asText]);
 
   if (!page.onZmNext) return <p className="text-sm text-fg-muted">{t('This monitor runs on zmc, which has no stages. Switch it to zm-next on the General tab of its settings.')}</p>;
   if (!page.available) return <p className="text-sm text-fg-muted">{t("The stages can't be shown on this server. It needs a newer zm-api and zm-next.")}</p>;
@@ -40,7 +43,7 @@ export function PipelineEditor({ page, look }: { page: PipelineEditorState; look
     <>
       <p className="text-sm text-fg-muted mb-3 max-w-3xl">
         {page.stored
-          ? t("This monitor runs its own stages. Its detection settings and Analysing don't apply.")
+          ? t("This monitor runs its own stages. Its detection settings don't apply, and Analysing doesn't decide what it detects.")
           : t("These stages come from the monitor's settings. Once you save a change here, it runs exactly these instead, and its detection settings no longer apply.")}{' '}
         <Link to="/monitors/$monitorId/detection" params={{ monitorId: String(page.monitor!.id) }} className="text-accent underline">{t('Detection')}</Link>
       </p>
@@ -53,6 +56,7 @@ export function PipelineEditor({ page, look }: { page: PipelineEditorState; look
       {json ? (
         <div className="max-w-4xl">
           <Textarea
+            ref={text}
             label={t('Stages (JSON)')}
             rows={24}
             dir="ltr"
@@ -111,7 +115,7 @@ export function PipelineEditor({ page, look }: { page: PipelineEditorState; look
         variant="warning"
         title={t('Save these stages')}
         confirmText={t('Save')}
-        message={t('From now on this monitor runs exactly these stages. Changes to its detection settings or Analysing do nothing until you go back to the default.')}
+        message={t("From now on this monitor runs exactly these stages. Until you go back to the default, its detection settings do nothing, and Analysing doesn't decide what it detects.")}
       />
       <BackToDefaultDialog state={page.backToDefault} />
     </>
