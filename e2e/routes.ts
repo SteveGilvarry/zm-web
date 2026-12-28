@@ -30,6 +30,7 @@ export const ROUTES: readonly RouteEntry[] = [
   { key: 'monitors.edit', path: `/monitors/edit?ids=${SEED.monitors.frontDoor},${SEED.monitors.driveway}`, auth: true },
   { key: 'monitors.watch', path: `/monitors/${SEED.monitors.frontDoor}`, auth: true },
   { key: 'monitors.zones', path: `/monitors/${SEED.monitors.frontDoor}/zones`, auth: true },
+  { key: 'monitors.detection', path: `/monitors/${SEED.monitors.frontDoor}/detection`, auth: true },
   { key: 'zones.all', path: '/zones', auth: true },
   { key: 'montage', path: '/montage', auth: true },
   { key: 'montagereview', path: '/montagereview', auth: true },
