@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page, Request } from '@playwright/test';
@@ -26,12 +27,20 @@ import { ROUTES, type RouteEntry } from './routes';
  *   - `data-clock` and `data-visual-mask` in `src/`: the header clock, the
  *     cycle stage and countdown, the timeline and review-timeline charts
  *     (bars placed by time), and the log tables and summaries (a live tail);
+ *   - zm-web's own version on the login page, which changes at every release
+ *     (`markVolatileText` prints the one the baselines show);
  *   - existing hooks: classic's stat bar (polled load, CPU, DB, disk), its
  *     log table, and the Log item in both skins' navigation, which is
  *     coloured by how many errors the log holds.
  */
 const VISUAL = process.env.E2E_VISUAL === '1';
-const STYLE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'visual.css');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const STYLE_PATH = path.join(HERE, 'visual.css');
+/** This build's version, and the one drawn in the login baselines. */
+const VERSIONS = {
+  current: (JSON.parse(readFileSync(path.join(HERE, '../package.json'), 'utf8')) as { version: string }).version,
+  drawn: '0.9.0',
+};
 
 interface Look {
   id: string;
@@ -128,7 +137,7 @@ async function waitForSettled(page: Page, traffic: Traffic): Promise<void> {
  * the same reason.
  */
 async function markVolatileText(page: Page): Promise<void> {
-  await page.evaluate(() => {
+  await page.evaluate((versions) => {
     const patterns = [
       /\b\d{4}-\d{2}-\d{2}\b/, // 2026-12-06
       /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/, // 12/06/2026, 06/12/26
@@ -156,6 +165,7 @@ async function markVolatileText(page: Page): Promise<void> {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const text = node.textContent;
         if (text && volatile(text)) hits.push(node as Text);
+        else if (text === versions.current && text !== versions.drawn) node.textContent = versions.drawn;
       }
       for (const node of hits) {
         // The app can print "00:00" itself (midnight on an axis): mask it,
@@ -180,7 +190,7 @@ async function markVolatileText(page: Page): Promise<void> {
         sweep();
       });
     }).observe(document.body, { childList: true, characterData: true, subtree: true });
-  });
+  }, VERSIONS);
 }
 
 /** What a screenshot hides: see the header comment. */
