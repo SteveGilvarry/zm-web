@@ -18,6 +18,7 @@ describe('workingState', () => {
     ['not readable', on, undefined, { failed: true, stored: false }, 'unknown'],
     ['stopped until someone watches', { ...on, capturing: 'Ondemand' }, health({ state: 'stopped' }), known, 'onDemand'],
     ['stopped', on, health({ state: 'stopped' }), known, 'down'],
+    ['run by nobody', on, health({ state: 'unsupervised' }), known, 'unsupervised'],
     ['starting', on, health({ state: 'starting' }), known, 'starting'],
     ['a camera that fails beats a part that is missing', on, health({ streams: [badStream], degraded: [badPart] }), known, 'camera'],
     ['a stream that recovered', on, health({ streams: [{ ...badStream, state: 'streaming' }] }), known, 'ok'],

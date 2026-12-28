@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import type { ServerSentEvent } from '@/api/client';
+import { ApiClientError, type ServerSentEvent } from '@/api/client';
 import { BOXES_CLEAR_MS, useLiveDetections } from './useLiveDetections';
 
 const { stream } = vi.hoisted(() => ({
-  stream: { emit: (() => {}) as (e: { event: string; data: string }) => void, signal: undefined as AbortSignal | undefined },
+  stream: { refuse: (() => {}) as (e: unknown) => void, emit: (() => {}) as (e: { event: string; data: string }) => void, signal: undefined as AbortSignal | undefined },
 }));
 vi.mock('@/api/zmnext', () => ({
   streamMonitorDetections: (_id: number, signal: AbortSignal, emit: (e: ServerSentEvent) => void) => {
     stream.emit = emit;
     stream.signal = signal;
-    return new Promise<void>(() => {});
+    return new Promise<void>((_, reject) => { stream.refuse = reject; });
   },
 }));
 
@@ -44,6 +44,14 @@ describe('useLiveDetections', () => {
     send('detection', [moved]);
     advance(BOXES_CLEAR_MS - 1);
     expect(result.current.detection).toEqual([moved]);
+  });
+
+  it('says when zm-api refuses them, until it sends some', async () => {
+    const { result } = renderHook(() => useLiveDetections(1));
+    await act(async () => { stream.refuse(new ApiClientError('live streaming is off', 503)); });
+    expect(result.current).toEqual({ detection: [], motion: [], refused: true });
+    send('detection', [person]);
+    expect(result.current.refused).toBeFalsy();
   });
 
   it('ignores other events and broken data', () => {

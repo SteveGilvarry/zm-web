@@ -10,17 +10,19 @@ import type { DetectionBoxes as Boxes } from '../useLiveDetections';
  * The camera with its zones, and what is being found drawn over WebRTC. HLS
  * plays seconds behind the boxes and stills are older still, so they get none.
  */
-export function DetectionPicture({ monitor, frame, zones, boxes, onZoneClick, canEdit }: {
+export function DetectionPicture({ monitor, frame, zones, boxes, onZoneClick, canEdit, videoTry = '' }: {
   monitor: Monitor;
   frame: { width: number; height: number };
   zones: Zone[];
   boxes: Boxes;
   onZoneClick: (id: number) => void;
   canEdit: boolean;
+  /** A video that failed is tried again when this changes. */
+  videoTry?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  const onPlayerFailed = useCallback(() => setFailed(true), []);
-  const player: ZonePlayerResolved = failed ? 'stills'
+  const [failedTry, setFailedTry] = useState<string | null>(null);
+  const onPlayerFailed = useCallback(() => setFailedTry(videoTry), [videoTry]);
+  const player: ZonePlayerResolved = failedTry === videoTry ? 'stills'
     : resolveZonePlayer('', monitor.default_player) === 'hls' ? 'hls' : 'webrtc';
 
   return (

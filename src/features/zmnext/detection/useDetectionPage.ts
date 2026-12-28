@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { useToast } from '@/components/common/toastStore';
 import { usePerms } from '@/features/auth/usePerms';
 import { zoneViewDimensions } from '@/features/zones/useZonesPage';
 import { toDate } from '@/lib/datetime';
+import { useAuthStore } from '@/stores/auth';
 import { usesZmNext } from '../engine';
 import { useDetectionSettings } from '../useDetectionSettings';
 import { useLiveDetections } from '../useLiveDetections';
@@ -30,7 +31,7 @@ export function useDetectionPage(monitorId: number) {
   const monitor = monitorQ.data;
   const onZmNext = usesZmNext(monitor);
 
-  const detection = useDetectionSettings(onZmNext ? monitorId : null, true);
+  const detection = useDetectionSettings(onZmNext ? monitorId : null);
   const status = useZmNextStatus(monitor);
   const zonesQ = useQuery({
     queryKey: ['zones', monitorId],
@@ -53,18 +54,18 @@ export function useDetectionPage(monitorId: number) {
 
   const changed = detection.changeCount > 0;
   useBlocker({
-    shouldBlockFn: () => changed && !confirm(t('Leave without saving the detection settings?')),
+    // Signed out, there is nothing left to save with.
+    shouldBlockFn: () => changed && useAuthStore.getState().isAuthenticated && !confirm(t('Leave without saving the detection settings?')),
     enableBeforeUnload: changed,
   });
 
   const save = useMutation({
-    mutationFn: async () => {
-      await detection.persist();
-      await detection.settle();
-    },
+    mutationFn: detection.save,
     onSuccess: () => toast.success(t('Detection settings saved.')),
     onError: toast.apiError,
   });
+
+  const [refreshes, setRefreshes] = useState(0);
 
   return {
     monitorId,
@@ -74,10 +75,16 @@ export function useDetectionPage(monitorId: number) {
     loading: monitorQ.isLoading,
     error: monitorQ.error,
     refresh: () => {
+      setRefreshes((n) => n + 1);
       for (const q of onZmNext ? [monitorQ, zonesQ, lastEventQ] : [monitorQ]) void q.refetch();
-      if (onZmNext) status.refetch();
+      if (onZmNext) {
+        status.refetch();
+        detection.refetch();
+      }
     },
     frame: monitor ? zoneViewDimensions(monitor) : NO_FRAME,
+    /** Changes when a video that failed is worth another try. */
+    videoTry: `${refreshes}-${working?.tone === 'danger'}`,
     zones,
     /** Null until the zones are known. */
     roles: zonesQ.data ? zoneRoles(zones) : null,

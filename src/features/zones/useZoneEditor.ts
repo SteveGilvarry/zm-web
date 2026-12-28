@@ -6,6 +6,7 @@ import {
   listZonePresets, createZonePreset, deleteZonePreset,
   type CreateZonePresetPayload, type Point, type Zone, type ZonePreset, type ZoneSettingsPayload,
 } from '@/api/zones';
+import { refreshDetection } from '@/features/zmnext/usePipeline';
 import { useToast } from '@/components/common/toastStore';
 import { coordsToPixels, polygonArea } from './zoneArea';
 import {
@@ -607,6 +608,7 @@ export function useZoneEditor({
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['zones', monitorId] });
     void qc.invalidateQueries({ queryKey: ['monitor', monitorId] });
+    refreshDetection(qc, monitorId);
   };
 
   const saveMutation = useMutation({

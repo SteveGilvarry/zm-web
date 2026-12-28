@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { streamMonitorDetections, type LiveBox, type LiveDetections } from '@/api/zmnext';
-import type { ServerSentEvent } from '@/api/client';
+import { ApiClientError, type ServerSentEvent } from '@/api/client';
 import { useEventStream } from '@/hooks/useEventStream';
 
 /** The detector says nothing about an empty frame, so silence clears the boxes. */
@@ -11,6 +11,8 @@ export interface DetectionBoxes {
   detection: LiveBox[];
   /** Regions that moved. */
   motion: LiveBox[];
+  /** zm-api refused to send them, so having none says nothing. */
+  refused?: boolean;
 }
 
 const NONE: DetectionBoxes = { detection: [], motion: [] };
@@ -37,7 +39,7 @@ export function useLiveDetections(monitorId: number, enabled = true): DetectionB
     } catch {
       return;
     }
-    setBoxes((old) => ({ ...old, [kind]: found }));
+    setBoxes((old) => ({ ...old, [kind]: found, refused: undefined }));
     clearTimeout(timers.current[kind]);
     timers.current[kind] = setTimeout(() => setBoxes((old) => ({ ...old, [kind]: [] })), BOXES_CLEAR_MS);
   }, []);
@@ -45,7 +47,14 @@ export function useLiveDetections(monitorId: number, enabled = true): DetectionB
   useEventStream(
     `monitor-detections-${monitorId}`,
     enabled,
-    (signal, emit) => streamMonitorDetections(monitorId, signal, emit),
+    async (signal, emit) => {
+      try {
+        await streamMonitorDetections(monitorId, signal, emit);
+      } catch (e) {
+        if (e instanceof ApiClientError) setBoxes((old) => ({ ...old, refused: true }));
+        throw e;
+      }
+    },
     onEvent,
   );
   return boxes;

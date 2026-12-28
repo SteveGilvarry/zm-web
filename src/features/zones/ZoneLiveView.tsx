@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getOrientationStyle, isOrientationRotated } from '@/types';
 import { stageVideoStyle } from '@/features/monitors/orientation';
@@ -140,7 +140,12 @@ function ZoneVideo({ monitorId, protocol, layout, onViewingFps, onFailed }: {
     return () => onViewingFps?.(null);
   }, [fps, onViewingFps]);
   const failed = active.state === 'failed';
-  useEffect(() => { if (failed) onFailed?.(); }, [failed, onFailed]);
+  // A failure from before this view asked is not its own: starting tries again.
+  const stale = useRef(failed);
+  useEffect(() => {
+    if (!failed) stale.current = false;
+    else if (!stale.current) onFailed?.();
+  }, [failed, onFailed]);
 
   return (
     <video

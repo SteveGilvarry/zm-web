@@ -417,11 +417,11 @@ export async function apiPut<T, R = T>(endpoint: string, data: T): Promise<R> {
   return handleResponse<R>(response);
 }
 
-export async function apiDelete(endpoint: string): Promise<void> {
+export async function apiDelete<T = void>(endpoint: string): Promise<T> {
   const response = await authedFetch(`${API_BASE}${endpoint}`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
   });
 
-  return handleResponse<void>(response);
+  return handleResponse<T>(response);
 }

@@ -83,7 +83,7 @@ export function MonitorZonesRoute() {
 
 export function MonitorDetectionRoute() {
   const { monitorId } = useParams({ from: '/monitors/$monitorId_/detection' });
-  return <SkinPage page="monitors.detection" monitorId={Number(monitorId)} />;
+  return <SkinPage key={monitorId} page="monitors.detection" monitorId={Number(monitorId)} />;
 }
 
 export function ReportDetailRoute() {

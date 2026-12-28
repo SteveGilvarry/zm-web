@@ -71,6 +71,11 @@ test.describe('Detection page', () => {
       await save.click();
       await expect(save).toBeDisabled();
       expect(saved).toEqual([{ class_filter: [2], max_fps: 5 }]);
+
+      await page.reload();
+      await expect(looksFor.getByText('car', { exact: true }).first()).toBeVisible();
+      await looksFor.getByText('More settings').click();
+      await expect(looksFor.getByLabel(/^Frames to look at/)).toHaveValue('5');
     });
   }
 });

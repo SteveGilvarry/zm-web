@@ -19,6 +19,7 @@ import { useEncoderTemplates } from './useEncoderTemplates';
 import { copyZones } from './copyZones';
 import { extractEditableFields, sameValue, sameIdSet, isUnsetSecret } from './editorState';
 import { withoutFields } from '@/features/zmnext/ignoredSettings';
+import { refreshDetection } from '@/features/zmnext/usePipeline';
 import { badNameCharacters, legacyErrors, legacyWarnings, splitPathCredentials, type OtherMonitors } from './legacyValidation';
 import { resolveManufacturer, resolveModel } from './relationLookups';
 
@@ -306,7 +307,10 @@ export function useMonitorEditor({
       setBaseline({ ...draft, ...created });
       setGroupsDraft(null);
       actions.settle();
-      if (monitor) qc.invalidateQueries({ queryKey: ['monitor', monitor.id] });
+      if (monitor) {
+        qc.invalidateQueries({ queryKey: ['monitor', monitor.id] });
+        refreshDetection(qc, monitor.id);
+      }
       invalidate();
       toast.success(t('Monitor saved.'));
       if (closeAfter) onClose();

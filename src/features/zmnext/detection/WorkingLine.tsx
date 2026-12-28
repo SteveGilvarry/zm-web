@@ -30,6 +30,7 @@ function say(working: Working, boxes: DetectionBoxes, t: TFunction): string {
     case 'loading': return t('Loading…');
     case 'unknown': return t('Could not read the worker status.');
     case 'starting': return t('Starting');
+    case 'unsupervised': return t('Not working: {{reason}}', { reason: t('zm-api does not control capture on this server.') });
     case 'down': return working.reason ? t('Not working: {{reason}}', { reason: working.reason }) : t('Not working. The capture worker is not running.');
     case 'camera': return t('Not working: {{reason}}', {
       reason: [streamStateText(t, working.stream.state), working.stream.error].filter(Boolean).join('. '),
@@ -37,7 +38,8 @@ function say(working: Working, boxes: DetectionBoxes, t: TFunction): string {
     case 'degraded': return effectText(t, working.part.effect, working.part.component);
     case 'ok': {
       const things = inView(boxes, t);
-      return things ? t('Working. Sees: {{things}}', { things }) : t('Working. Nothing in view.');
+      if (things) return t('Working. Sees: {{things}}', { things });
+      return boxes.refused ? t('Working.') : t('Working. Nothing in view.');
     }
   }
 }

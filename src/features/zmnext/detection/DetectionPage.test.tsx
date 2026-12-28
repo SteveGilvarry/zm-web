@@ -7,9 +7,10 @@ import { renderRoute, type RenderRouteOptions } from '@/test/renderRoute';
 import { setupMockServer, server, db } from '@/test/msw/server';
 import { makeEvent, makeMonitor, makeZone } from '@/test/fixtures';
 import type { SkinId } from '@/skins/types';
+import { useAuthStore } from '@/stores/auth';
 
 vi.mock('@/hooks/useRefreshingSnapshot', () => ({ useRefreshingSnapshot: () => null }));
-const live = vi.hoisted(() => ({ boxes: { detection: [] as object[], motion: [] as object[] }, asked: [] as boolean[] }));
+const live = vi.hoisted(() => ({ boxes: { detection: [] as object[], motion: [] as object[], refused: false }, asked: [] as boolean[] }));
 vi.mock('../useLiveDetections', () => ({
   useLiveDetections: (_id: number, enabled: boolean) => { live.asked.push(enabled); return live.boxes; },
 }));
@@ -45,12 +46,13 @@ let zones: ReturnType<typeof makeZone>[];
 let status: { supervised: boolean; worker: object | null; live: object | null } | null;
 let events: ReturnType<typeof makeEvent>[];
 
+const answer = () => ({ ...stored, defaults: DEFAULTS, effective: { ...DEFAULTS, ...stored.settings } });
 const list = (items: unknown[]) => HttpResponse.json({ items, total: items.length, per_page: 100, current_page: 1, last_page: 1 });
 
 beforeEach(() => {
   HTMLMediaElement.prototype.load = () => {};
   HTMLMediaElement.prototype.play = () => Promise.resolve();
-  live.boxes = { detection: [], motion: [] };
+  live.boxes = { detection: [], motion: [], refused: false };
   live.asked = [];
   stored = { settings: {}, in_use: true };
   described = true;
@@ -81,8 +83,7 @@ beforeEach(() => {
     http.get('/api/v3/monitors/:id/events', gone),
     http.get('/api/v3/monitors/:id/zones', () => list(zones)),
     http.get('/api/v3/events', () => list(events)),
-    http.get('/api/v3/monitors/:id/detection', () =>
-      HttpResponse.json({ ...stored, defaults: DEFAULTS, effective: { ...DEFAULTS, ...stored.settings } })),
+    http.get('/api/v3/monitors/:id/detection', () => HttpResponse.json(answer())),
     http.put('/api/v3/monitors/:id/detection', async ({ request }) => {
       const settings = await request.json() as Record<string, unknown>;
       calls.push(settings);
@@ -90,12 +91,12 @@ beforeEach(() => {
         return HttpResponse.json({ error_message: 'zm-next refused it', details: [['max_fps', 'faster than the camera']] }, { status: 400 });
       }
       stored.settings = settings;
-      return HttpResponse.json(stored);
+      return HttpResponse.json(answer());
     }),
     http.delete('/api/v3/monitors/:id/detection', () => {
       calls.push('clear');
       stored.settings = {};
-      return HttpResponse.json(stored);
+      return HttpResponse.json(answer());
     }),
   );
 });
@@ -235,6 +236,39 @@ describe('what it looks for', () => {
     await waitFor(() => expect(writes()).toEqual([{ model_path: 'plates.onnx' }]));
   });
 
+  it('opens More settings on a refusal inside a list', async () => {
+    server.use(http.put('/api/v3/monitors/:id/detection', () =>
+      HttpResponse.json({ error_message: 'no', details: [['stream_filter[0]', 'no such stream']] }, { status: 400 })));
+    open();
+    const form = await looksFor();
+    await userEvent.type(await form.findByLabelText('Minimum confidence'), '0.5');
+    await save();
+    expect(await form.findByText('no such stream')).toBeVisible();
+  });
+
+  it('builds the next save on the last one, even when it cannot be read again', async () => {
+    open();
+    const form = await looksFor();
+    await userEvent.type(await form.findByLabelText('Minimum confidence'), '0.6');
+    server.use(http.get('/api/v3/monitors/:id/detection', () => HttpResponse.json({}, { status: 500 })));
+    await save();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+    expect(form.getByLabelText('Minimum confidence')).toHaveValue(0.6);
+    await userEvent.selectOptions(form.getByRole('combobox', { name: 'Objects to look for' }), 'car');
+    await save();
+    await waitFor(() => expect(writes()).toEqual([{ conf_threshold: 0.6 }, { conf_threshold: 0.6, class_filter: [2] }]));
+  });
+
+  it('says so when the settings cannot be read, and tries again', async () => {
+    server.use(http.get('/api/v3/monitors/:id/detection', () => HttpResponse.json({}, { status: 403 }), { once: true }));
+    open();
+    const form = await looksFor();
+    expect(await form.findByText(/Could not read the detection settings/)).toBeInTheDocument();
+    expect(form.queryByText(/zm-api's configuration/)).not.toBeInTheDocument();
+    await userEvent.click(form.getByRole('button', { name: 'Retry' }));
+    expect(await form.findByLabelText('Minimum confidence')).toBeInTheDocument();
+  });
+
   it('chooses a stream by name', async () => {
     open();
     const form = await looksFor();
@@ -272,6 +306,45 @@ describe('what it looks for', () => {
   });
 });
 
+describe('leaving', () => {
+  const go = (router: ReturnType<typeof open>['router'], to: string) => act(async () => { void router.navigate({ to }); });
+  const change = async () => userEvent.type(await (await looksFor()).findByLabelText('Minimum confidence'), '0.5');
+
+  it('does not ask once the changes are saved', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    ask.mockClear();
+    const { router } = open();
+    await change();
+    await save();
+    await screen.findByText('Detection settings saved.');
+    await go(router, '/monitors');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/monitors'));
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('does not ask someone who is signed out', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    ask.mockClear();
+    const { router } = open();
+    await change();
+    act(() => useAuthStore.setState({ isAuthenticated: false }));
+    await go(router, '/login');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('takes no changes along to another monitor', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { router } = open();
+    db.monitors[1] = makeMonitor({ id: 2, name: 'Back Door', capture_engine: 'zm-next', capturing: 'Always', analysing: 'Always' });
+    await change();
+    await go(router, '/monitors/2/detection');
+    await screen.findByRole('link', { name: /Back Door/ });
+    expect(await (await looksFor()).findByLabelText('Minimum confidence')).toHaveValue(null);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+});
+
 describe('where it looks', () => {
   it('says the whole picture without zones, and offers to add one', async () => {
     open();
@@ -285,7 +358,6 @@ describe('where it looks', () => {
       makeZone({ id: 1, monitor_id: 1, name: 'Drive', type: 'Active' }),
       makeZone({ id: 2, monitor_id: 1, name: 'Tree', type: 'Inactive' }),
       makeZone({ id: 3, monitor_id: 1, name: 'Lamp', type: 'Preclusive' }),
-      makeZone({ id: 4, monitor_id: 1, name: 'Neighbour', type: 'Privacy' }),
     ];
     open();
     const where = await part('Looks in');
@@ -293,7 +365,18 @@ describe('where it looks', () => {
     expect(where.queryByText('The whole picture')).not.toBeInTheDocument();
     expect(where.getByText('Ignores:').parentElement).toHaveTextContent('Ignores: Tree');
     expect(where.getByText('Movement here cancels the alarm:').parentElement).toHaveTextContent('Lamp');
+  });
+
+  it('says the other zones are not used beside a privacy zone', async () => {
+    zones = [
+      makeZone({ id: 1, monitor_id: 1, name: 'Drive', type: 'Active' }),
+      makeZone({ id: 4, monitor_id: 1, name: 'Neighbour', type: 'Privacy' }),
+    ];
+    open();
+    const where = await part('Looks in');
+    expect(await where.findByText('The whole picture')).toBeInTheDocument();
     expect(where.getByText('Blacked out:').parentElement).toHaveTextContent('Neighbour');
+    expect(where.getByText('Not used while part of the picture is blacked out:').parentElement).toHaveTextContent('Drive');
   });
 
   it('says so when the zones cannot be read', async () => {
@@ -320,9 +403,17 @@ describe('when it records', () => {
   });
 });
 
+it.each([
+  [{ recording: 'Always', capturing: 'None' }, 'Nothing while Capturing is None.'],
+  [{ recording: 'OnMotion', analysing: 'None' }, 'Nothing while Analysing is None.'],
+])('records nothing that is off: %o', async (fields, text) => {
+  open(fields);
+  expect(await (await part('Records')).findByText(text)).toBeInTheDocument();
+});
+
 describe('whether it works', () => {
   it('names what is in view, and links the last event', async () => {
-    live.boxes = { detection: [{ label: 'person', confidence: 0.6 }, { label: 'person', confidence: 0.91 }, { label: 'car' }], motion: [] };
+    live.boxes = { detection: [{ label: 'person', confidence: 0.6 }, { label: 'person', confidence: 0.91 }, { label: 'car' }], motion: [], refused: false };
     events = [makeEvent({ id: 42, monitor_id: 1, start_date_time: new Date(Date.now() - 2 * 3_600_000 - 60_000).toISOString() })];
     open();
     await waitFor(async () => expect(await working()).toHaveTextContent('Working. Sees: person 91%, car'));
@@ -331,17 +422,24 @@ describe('whether it works', () => {
 
   it.each<[string, object, () => void, string]>([
     ['nothing in view', {}, () => {}, 'Working. Nothing in view.'],
-    ['only movement', {}, () => { live.boxes = { detection: [], motion: [{}] }; }, 'Working. Sees: movement'],
+    ['only movement', {}, () => { live.boxes.motion = [{}]; }, 'Working. Sees: movement'],
     ['capturing off', { capturing: 'None' }, () => {}, 'Off, because Capturing is None. Change'],
     ['analysing off', { analysing: 'None' }, () => {}, 'Off, because Analysing is None. Change'],
     ['nobody watching', { capturing: 'Ondemand' }, () => { status!.worker = { ...RUNNING, state: 'stopped' }; }, 'Not running. It starts when someone watches.'],
     ['a dead worker', {}, () => { status!.worker = { ...RUNNING, state: 'stopped', failure_reason: 'out of memory' }; }, 'Not working: out of memory Open watch page'],
+    ['a server zm-api does not run', {}, () => { status!.supervised = false; }, 'Not working: zm-api does not control capture on this server.'],
     ['a worker that starts', {}, () => { status!.worker = { ...RUNNING, state: 'starting' }; }, 'Starting'],
     ['no status', {}, () => { status = null; }, 'Could not read the worker status.'],
   ])('says so with %s', async (_name, fields, arrange, text) => {
     arrange();
     open(fields);
     await waitFor(async () => expect(await working()).toHaveTextContent(text));
+  });
+
+  it('claims nothing about what is in view when it may not see the boxes', async () => {
+    live.boxes.refused = true;
+    open();
+    await waitFor(async () => expect((await working()).textContent).toBe('Working.'));
   });
 
   it('asks for no boxes while nothing is detected', async () => {

@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { useToast } from '@/components/common/toastStore';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { canChooseEngine, usesZmNext } from './engine';
+import { refreshDetection } from './usePipeline';
 
 /**
  * Which engine captures a monitor, and the button that changes it. Renders
@@ -29,9 +30,10 @@ export function EngineSwitch({ monitor }: { monitor: Monitor }) {
     onError: toast.apiError,
     onSettled: () => {
       setAsking(false);
-      for (const key of [['monitor', monitor.id], ['monitors'], ['monitorStatuses'], ['zmnext', monitor.id], ['zmnext-pipeline', monitor.id]]) {
+      for (const key of [['monitor', monitor.id], ['monitors'], ['monitorStatuses'], ['zmnext', monitor.id]]) {
         void qc.invalidateQueries({ queryKey: key });
       }
+      refreshDetection(qc, monitor.id);
     },
   });
 

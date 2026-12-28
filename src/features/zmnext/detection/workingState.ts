@@ -5,6 +5,7 @@ import type { WorkerHealth } from '../workerHealth';
 export type Working =
   | { kind: 'captureOff' | 'analysisOff' | 'onDemand' | 'loading'; tone: 'idle' }
   | { kind: 'unknown' | 'starting'; tone: 'warn' }
+  | { kind: 'unsupervised'; tone: 'danger' }
   | { kind: 'down'; tone: 'danger'; reason: string | null }
   | { kind: 'camera'; tone: 'danger'; stream: WorkerHealth['streams'][number] }
   | { kind: 'degraded'; tone: 'warn'; part: WorkerHealth['degraded'][number] }
@@ -23,6 +24,7 @@ export function workingState(
   if (monitor.capturing === 'None') return { kind: 'captureOff', tone: 'idle' };
   if (monitor.analysing === 'None' && !stored) return { kind: 'analysisOff', tone: 'idle' };
   if (!health) return failed ? { kind: 'unknown', tone: 'warn' } : { kind: 'loading', tone: 'idle' };
+  if (health.state === 'unsupervised') return { kind: 'unsupervised', tone: 'danger' };
   if (health.state === 'stopped' && monitor.capturing === 'Ondemand') return { kind: 'onDemand', tone: 'idle' };
   if (health.state === 'starting' || health.state === 'stopping') return { kind: 'starting', tone: 'warn' };
   if (health.state !== 'running') return { kind: 'down', tone: 'danger', reason: health.reason };
