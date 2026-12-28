@@ -1,9 +1,10 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
+import { Button } from '@/components/common/Button';
 import type { DetectionModel } from '@/api/zmnext';
 import {
-  classNames, errorAt, isGroup, isRecord, modelName, offeredSettings, parseList, settingLabel, withSetting,
+  classNames, errorAt, fieldKind, isGroup, isRecord, modelName, offeredSettings, parseList, parsePoints, settingLabel, withSetting,
   type SettingErrors, type SettingSchema, type Settings,
 } from './pluginSchema';
 import type { FormLook } from './formLook';
@@ -16,6 +17,10 @@ interface FormContext {
   disabled: boolean;
   /** Every setting in one list, with no Advanced part. */
   flat?: boolean;
+  /** The settings stand on their own, so mark the ones that must be filled in. */
+  complete?: boolean;
+  /** Write a model as `{ $model: name }`, as a pipeline holds it, and not as its bare name. */
+  modelRefs?: boolean;
 }
 
 interface SettingsFormProps extends FormContext {
@@ -61,10 +66,26 @@ function SettingsGroup({ schema, value, inherited, onChange, only, ctx, root, pa
 
   const rows = (list: [string, SettingSchema][]) => list.map(([key, s]) => {
     const change = (next: unknown) => onChange(withSetting(value, key, next));
-    if (s.type === 'object' && s.properties) {
+    const kind = fieldKind(s);
+    if (kind === 'items') {
+      return (
+        <ItemList
+          key={key}
+          schema={s}
+          label={t(settingLabel(key, s))}
+          value={Array.isArray(value[key]) ? value[key] : []}
+          onChange={change}
+          ctx={ctx}
+          root={root}
+          path={at(key)}
+        />
+      );
+    }
+    if (kind === 'group') {
       return (
         <fieldset key={key} className={ctx.look.group}>
           <legend className={ctx.look.heading}>{t(settingLabel(key, s))}</legend>
+          {s.description && <p className={`${ctx.look.hint} mb-3`}>{t(s.description)}</p>}
           <SettingsGroup
             schema={s}
             value={isRecord(value[key]) ? value[key] : {}}
@@ -85,6 +106,7 @@ function SettingsGroup({ schema, value, inherited, onChange, only, ctx, root, pa
         value={value[key]}
         inherited={inherited[key] ?? s.default}
         onChange={change}
+        required={!!ctx.complete && (schema.required ?? []).includes(key) && inherited[key] === undefined && s.default === undefined}
         ctx={ctx}
         root={root}
         error={errorAt(ctx.errors, at(key))}
@@ -107,6 +129,61 @@ function SettingsGroup({ schema, value, inherited, onChange, only, ctx, root, pa
   );
 }
 
+/** A list of things with settings of their own, such as rules. */
+function ItemList({ schema, label, value, onChange, ctx, root, path }: {
+  schema: SettingSchema;
+  label: string;
+  value: unknown[];
+  onChange: (next: unknown) => void;
+  ctx: FormContext;
+  root: GroupProps['root'];
+  path: string;
+}) {
+  const { t } = useTranslation();
+  const own = ctx.errors[path];
+  return (
+    <fieldset className={ctx.look.group}>
+      <legend className={ctx.look.heading}>{label}</legend>
+      {schema.description && <p className={`${ctx.look.hint} mb-3`}>{t(schema.description)}</p>}
+      {own && <p role="alert" className={ctx.look.error}>{own}</p>}
+      {value.map((item, i) => {
+        const settings = isRecord(item) ? item : {};
+        const name = typeof settings.name === 'string' && settings.name ? settings.name : String(i + 1);
+        return (
+          <div key={i} role="group" aria-label={`${label}: ${name}`} className="border-s-2 border-border-subtle ps-3 mb-4">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-sm text-fg truncate">{name}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={ctx.disabled}
+                onClick={() => onChange(value.length === 1 ? undefined : value.filter((_, j) => j !== i))}
+                aria-label={t('Remove {{name}}', { name })}
+              >
+                <X size={12} aria-hidden />
+                {t('Remove')}
+              </Button>
+            </div>
+            <SettingsGroup
+              schema={schema.items!}
+              value={settings}
+              inherited={{}}
+              onChange={(next) => onChange(value.map((v, j) => (j === i ? next : v)))}
+              ctx={ctx}
+              root={root}
+              path={`${path}[${i}]`}
+            />
+          </div>
+        );
+      })}
+      <Button size="sm" disabled={ctx.disabled} onClick={() => onChange([...value, {}])} aria-label={t('Add to {{name}}', { name: label })}>
+        <Plus size={12} aria-hidden />
+        {t('Add')}
+      </Button>
+    </fieldset>
+  );
+}
+
 interface RowProps {
   name: string;
   schema: SettingSchema;
@@ -114,33 +191,35 @@ interface RowProps {
   /** What applies while this is unset. */
   inherited: unknown;
   onChange: (next: unknown) => void;
+  required: boolean;
   ctx: FormContext;
   root: GroupProps['root'];
   error?: string;
 }
 
-function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, error }: RowProps) {
+function SettingRow({ name, schema: s, value, inherited, onChange, required, ctx, root, error }: RowProps) {
   const { t } = useTranslation();
   const id = useId();
-  const { look, models, disabled } = ctx;
+  const { look, models, disabled, modelRefs } = ctx;
   const isSet = value !== undefined;
+  const kind = fieldKind(s);
   const label = t(settingLabel(name, s));
 
-  const classes = s['x-choices'] === 'classes' ? classNames((key) => root.value[key] ?? root.inherited[key], models) : undefined;
+  const classes = kind === 'classes' ? classNames((key) => root.value[key] ?? root.inherited[key], models) : undefined;
 
-  // zm-api numbers a camera's streams: 0 is the source path, 1 the secondary path.
-  const streams = name === 'stream_filter' ? [t('Primary stream'), t('Secondary stream')] : undefined;
+  // zm-api numbers a camera's streams: 0 is the source path, 1 the secondary path. Some stages take several, as a list.
+  const streams = name === 'stream_filter' && s.maxItems === 1 ? [t('Primary stream'), t('Secondary stream')] : undefined;
 
   const show = (v: unknown): string => {
     if (v === undefined || v === null || v === '') return '';
     if (v === s['x-auto']) return t('Automatic');
     if (typeof v === 'boolean') return v ? t('On') : t('Off');
-    if (s['x-choices'] === 'models') return modelName(v) ?? '';
+    if (kind === 'model') return modelName(v) ?? '';
     if (Array.isArray(v)) return v.map((c) => (classes ?? streams)?.[Number(c)] ?? String(c)).join(', ');
     return String(v);
   };
   const defaultText = show(inherited);
-  const defaultOption = defaultText ? t('Default ({{value}})', { value: defaultText }) : t('Default');
+  const defaultOption = required ? t('Choose…') : defaultText ? t('Default ({{value}})', { value: defaultText }) : t('Default');
 
   const shared = {
     id,
@@ -152,13 +231,57 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
 
   let control: ReactNode;
   let wide = false;
+  const list = (parse: (text: string) => unknown, format: (v: unknown) => string, placeholder = defaultOption) => (
+    <ParsedInput
+      {...shared}
+      dir="ltr"
+      placeholder={placeholder}
+      value={value}
+      format={format}
+      parse={(text) => (text.trim() === '' ? undefined : parse(text))}
+      onChange={onChange}
+    />
+  );
   if (classes) {
     wide = true;
-    control = <ClassPicker id={id} names={classes} value={value ?? inherited} onChange={onChange} disabled={disabled} className={look.control(!!error)} />;
-  } else if (s['x-choices'] === 'models' && models.length > 0) {
+    control = (
+      <ListPicker
+        {...{ id, disabled }}
+        options={classes.map((name, i) => ({ value: i, label: name }))}
+        value={value ?? inherited}
+        empty={t('Everything the model knows')}
+        onChange={onChange}
+        className={look.control(!!error)}
+      />
+    );
+  } else if (kind === 'choices') {
+    wide = true;
+    control = (
+      <ListPicker
+        {...{ id, disabled }}
+        options={s.items!.enum!.map((o) => ({ value: o, label: String(o) }))}
+        value={value ?? inherited}
+        empty={t('None')}
+        onChange={onChange}
+        className={look.control(!!error)}
+      />
+    );
+  } else if (kind === 'secret') {
+    control = <SecretInput {...shared} value={value} onChange={onChange} />;
+  } else if (kind === 'json') {
+    wide = true;
+    control = list(
+      (text) => { try { return JSON.parse(text) as unknown; } catch { return text; } },
+      (v) => (v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v)),
+      'JSON',
+    );
+  } else if (kind === 'points') {
+    wide = true;
+    control = list(parsePoints, (v) => (Array.isArray(v) ? v.map((p) => (Array.isArray(p) ? p.join(',') : String(p))).join(' ') : ''), 'x,y x,y x,y');
+  } else if (kind === 'model' && models.length > 0) {
     const chosen = modelName(value);
     control = (
-      <select {...shared} value={chosen ?? ''} onChange={(e) => onChange(e.target.value || undefined)}>
+      <select {...shared} value={chosen ?? ''} onChange={(e) => onChange(!e.target.value ? undefined : modelRefs ? { $model: e.target.value } : e.target.value)}>
         <option value="">{defaultOption}</option>
         {chosen && !models.some((m) => m.name === chosen) && <option value={chosen}>{chosen}</option>}
         {models.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
@@ -173,7 +296,7 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
         {streams.map((label, i) => <option key={i} value={i}>{label}</option>)}
       </select>
     );
-  } else if (s.type === 'boolean') {
+  } else if (kind === 'switch') {
     control = (
       <select {...shared} value={isSet ? String(value) : ''} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value === 'true')}>
         <option value="">{defaultOption}</option>
@@ -181,26 +304,16 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
         <option value="false">{t('Off')}</option>
       </select>
     );
-  } else if (s.enum) {
+  } else if (kind === 'choice') {
     control = (
       <select {...shared} value={isSet ? String(value) : ''} onChange={(e) => onChange(s.enum!.find((o) => String(o) === e.target.value))}>
         <option value="">{defaultOption}</option>
-        {s.enum.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
+        {s.enum!.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
       </select>
     );
-  } else if (s.type === 'array') {
-    control = (
-      <ParsedInput
-        {...shared}
-        dir="ltr"
-        placeholder={defaultOption}
-        value={value}
-        format={(v) => (Array.isArray(v) ? v.join(', ') : '')}
-        parse={(text) => (text.trim() === '' ? undefined : parseList(text, s.items))}
-        onChange={onChange}
-      />
-    );
-  } else if (s.type === 'integer' || s.type === 'number') {
+  } else if (kind === 'list' || kind === 'classes') {
+    control = list((text) => parseList(text, s.items), (v) => (Array.isArray(v) ? v.join(', ') : ''));
+  } else if (kind === 'number') {
     control = (
       <input
         {...shared}
@@ -216,14 +329,15 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
     );
   } else {
     control = (
-      <input {...shared} type="text" placeholder={defaultOption} value={show(value)} onChange={(e) => onChange(e.target.value || undefined)} />
+      <input {...shared} type="text" placeholder={required ? undefined : defaultOption} value={typeof value === 'string' ? value : show(value)} onChange={(e) => onChange(e.target.value || undefined)} />
     );
   }
 
   return (
-    <div className={wide ? look.wide : look.row} role={classes ? 'group' : undefined} aria-labelledby={classes ? `${id}-label` : undefined}>
+    <div className={wide ? look.wide : look.row} role={classes || kind === 'choices' ? 'group' : undefined} aria-labelledby={classes || kind === 'choices' ? `${id}-label` : undefined}>
       <div className={look.label}>
         <label id={`${id}-label`} htmlFor={id}>{s['x-unit'] ? `${label} (${s['x-unit']})` : label}</label>
+        {required && <span aria-hidden className="text-danger -ms-1">*</span>}
       </div>
       <div className="min-w-0 flex-1">
         {control}
@@ -239,7 +353,7 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
               className="text-accent underline disabled:opacity-50"
               aria-label={t('Use the default for {{setting}}', { setting: label })}
             >
-              {t('Use default')}
+              {kind === 'secret' || (!defaultText && ctx.complete) ? t('Clear') : t('Use default')}
             </button>
           </p>
         )}
@@ -272,24 +386,43 @@ function ParsedInput({ value, format, parse, onChange, ...rest }: {
   );
 }
 
-/** Which of a model's classes to report. An empty list is all of them. */
-function ClassPicker({ id, names, value, onChange, disabled, className }: {
+/** A stored secret is never shown. Typing replaces it, and clearing the box again keeps it. */
+function SecretInput({ value, onChange, ...rest }: { value: unknown; onChange: (v: unknown) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const { t } = useTranslation();
+  const [stored] = useState(() => (isRecord(value) ? value : undefined));
+  return (
+    <input
+      {...rest}
+      type="password"
+      autoComplete="new-password"
+      dir="ltr"
+      placeholder={isRecord(value) ? t('Saved. Type to replace it.') : undefined}
+      value={typeof value === 'string' ? value : ''}
+      onChange={(e) => onChange(e.target.value || stored)}
+    />
+  );
+}
+
+/** Some of a known list, in the order chosen. */
+function ListPicker({ id, options, value, empty, onChange, disabled, className }: {
   id: string;
-  names: string[];
+  options: { value: unknown; label: string }[];
   value: unknown;
-  onChange: (ids: number[]) => void;
+  /** What choosing nothing means. */
+  empty: string;
+  onChange: (chosen: unknown[]) => void;
   disabled: boolean;
   className: string;
 }) {
   const { t } = useTranslation();
-  const chosen = Array.isArray(value) ? value.map(Number) : [];
+  const chosen: unknown[] = Array.isArray(value) ? value : [];
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {chosen.length === 0 && <span className="text-sm text-fg-muted">{t('Everything the model knows')}</span>}
+      {chosen.length === 0 && <span className="text-sm text-fg-muted">{empty}</span>}
       {chosen.map((c) => {
-        const name = names[c] ?? String(c);
+        const name = options.find((o) => o.value === c)?.label ?? String(c);
         return (
-          <span key={c} className="inline-flex items-center gap-1 rounded border border-border-subtle bg-surface-2 ps-2 pe-1 py-0.5 text-sm text-fg">
+          <span key={String(c)} className="inline-flex items-center gap-1 rounded border border-border-subtle bg-surface-2 ps-2 pe-1 py-0.5 text-sm text-fg">
             {name}
             <button
               type="button"
@@ -304,9 +437,9 @@ function ClassPicker({ id, names, value, onChange, disabled, className }: {
         );
       })}
       <div className="w-48">
-        <select id={id} disabled={disabled} value="" onChange={(e) => onChange([...chosen, Number(e.target.value)])} className={className}>
-          <option value="">{chosen.length === 0 ? t('Only look for…') : t('Add…')}</option>
-          {names.map((name, i) => (chosen.includes(i) ? null : <option key={i} value={i}>{name}</option>))}
+        <select id={id} disabled={disabled} value="" onChange={(e) => onChange([...chosen, options[Number(e.target.value)].value])} className={className}>
+          <option value="">{chosen.length === 0 && options.length > 0 ? t('Choose…') : t('Add…')}</option>
+          {options.map((o, i) => (chosen.includes(o.value) ? null : <option key={i} value={i}>{o.label}</option>))}
         </select>
       </div>
     </div>

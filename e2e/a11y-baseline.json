@@ -95,6 +95,12 @@
     ],
     "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
   },
+  "classic/monitors.pipeline": {
+    "rules": [
+      "color-contrast"
+    ],
+    "reason": "legacy colour, classic fidelity: ZoneMinder 1.39's classic skin (web/skins/classic/css/base/skin.css and Bootstrap's link, button and navbar colours)"
+  },
   "classic/monitors.watch": {
     "rules": [
       "color-contrast"

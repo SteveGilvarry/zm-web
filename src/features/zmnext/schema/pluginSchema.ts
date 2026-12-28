@@ -23,6 +23,8 @@ export interface SettingSchema {
   deprecated?: boolean;
   /** Most people should leave it alone. */
   'x-advanced'?: boolean;
+  /** Stored apart. zm-api sends `{"$secret": name}` in its place, never the value. */
+  'x-secret'?: boolean;
   'x-unit'?: string;
   /** zm-api sets it, so it is never offered. */
   'x-server'?: boolean;
@@ -60,7 +62,7 @@ export function settingLabel(key: string, schema: SettingSchema): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export const isGroup = (s: SettingSchema) => s.type === 'object' && s.properties != null;
+export const isGroup = (s: SettingSchema) => ['group', 'items'].includes(fieldKind(s));
 
 /** The settings a form offers, groups last, in the order of `only`: not zm-api's own, and a deprecated one only while it is set. */
 export function offeredSettings(schema: SettingSchema, value: Settings, only?: ReadonlySet<string>): [string, SettingSchema][] {
@@ -85,11 +87,37 @@ export function parseList(text: string, item: SettingSchema | undefined): unknow
   return parts.map((p) => (Number.isFinite(Number(p)) ? Number(p) : p));
 }
 
+/** A list of `[x, y]` pairs, written `10,20 30,40` as ZoneMinder writes a zone. */
+export function parsePoints(text: string): unknown {
+  return text.trim().split(/\s+/).filter(Boolean).map((pair) => pair.split(',').map((n) => (n !== '' && Number.isFinite(Number(n)) ? Number(n) : n)));
+}
+
+export type FieldKind = 'secret' | 'classes' | 'model' | 'switch' | 'choice' | 'choices' | 'number' | 'list' | 'points' | 'items' | 'group' | 'json' | 'text';
+
+/** The kind of box a setting gets. What fits nothing else is edited as JSON. */
+export function fieldKind(s: SettingSchema): FieldKind {
+  if (s['x-secret']) return 'secret';
+  if (s['x-choices'] === 'classes') return 'classes';
+  if (s['x-choices'] === 'models') return 'model';
+  if (s.type === 'boolean') return 'switch';
+  if (s.type === 'integer' || s.type === 'number') return 'number';
+  if (s.type === 'object') return s.properties ? 'group' : 'json';
+  if (s.type === 'array') {
+    const item = s.items;
+    if (item?.enum) return 'choices';
+    if (item?.type === 'object' && item.properties) return 'items';
+    if (item?.type === 'array') return item.items?.type === 'number' && !s['x-choices'] ? 'points' : 'json';
+    return item?.type === 'object' ? 'json' : 'list';
+  }
+  if (s.enum) return 'choice';
+  return s.type === 'string' ? 'text' : 'json';
+}
+
 type Translate = TFunction;
 /** Setting path, such as `motion.min_cells`, to what is wrong with it. */
 export type SettingErrors = Record<string, string>;
 
-function checkValue(s: SettingSchema, v: unknown, path: string, t: Translate, out: SettingErrors) {
+function checkValue(s: SettingSchema, v: unknown, path: string, t: Translate, out: SettingErrors, complete: boolean) {
   switch (s.type) {
     case 'integer':
     case 'number':
@@ -101,25 +129,37 @@ function checkValue(s: SettingSchema, v: unknown, path: string, t: Translate, ou
       else if (s.exclusiveMaximum != null && v >= s.exclusiveMaximum) out[path] = t('Must be less than {{max}}.', { max: s.exclusiveMaximum });
       return;
     case 'array':
-      if (!Array.isArray(v)) return;
+      if (!Array.isArray(v)) {
+        out[path] = t('This is not a list.');
+        return;
+      }
       if (s.minItems != null && v.length < s.minItems) out[path] = t('Needs at least {{n}}.', { n: s.minItems });
       else if (s.maxItems != null && v.length > s.maxItems) out[path] = t('Takes at most {{n}}.', { n: s.maxItems });
-      else if (s.items) v.forEach((item, i) => checkValue(s.items!, item, `${path}[${i}]`, t, out));
+      else if (s.items) v.forEach((item, i) => checkValue(s.items!, item, `${path}[${i}]`, t, out, complete));
       return;
     case 'object':
-      if (isRecord(v)) Object.assign(out, checkSettings(s, v, t, path));
+      if (isRecord(v)) Object.assign(out, checkSettings(s, v, t, { path, complete }));
+      else out[path] = t('This is not valid JSON.');
   }
 }
 
 /**
  * What the form can tell is wrong before asking zm-api, which checks
- * everything again. Unset settings are fine: they have a default.
+ * everything again. An unset setting is fine unless the settings have to be
+ * `complete`: a monitor's own settings lean on the server's, a stage's do not.
  */
-export function checkSettings(schema: SettingSchema, value: Settings, t: Translate, path = ''): SettingErrors {
+export function checkSettings(schema: SettingSchema, value: Settings, t: Translate, { path = '', complete = false } = {}): SettingErrors {
   const out: SettingErrors = {};
+  const at = (key: string) => (path ? `${path}.${key}` : key);
+  if (complete) {
+    for (const key of schema.required ?? []) {
+      const s = schema.properties?.[key];
+      if (value[key] === undefined && s && s.default === undefined && !s['x-server']) out[at(key)] = t('This is needed.');
+    }
+  }
   for (const [key, v] of Object.entries(value)) {
     const s = schema.properties?.[key];
-    if (s) checkValue(s, v, path ? `${path}.${key}` : key, t, out);
+    if (s) checkValue(s, v, at(key), t, out, complete);
   }
   return out;
 }

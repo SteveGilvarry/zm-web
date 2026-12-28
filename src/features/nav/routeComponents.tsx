@@ -86,6 +86,11 @@ export function MonitorDetectionRoute() {
   return <SkinPage key={monitorId} page="monitors.detection" monitorId={Number(monitorId)} />;
 }
 
+export function MonitorPipelineRoute() {
+  const { monitorId } = useParams({ from: '/monitors/$monitorId_/pipeline' });
+  return <SkinPage key={monitorId} page="monitors.pipeline" monitorId={Number(monitorId)} />;
+}
+
 export function ReportDetailRoute() {
   const { reportId } = useParams({ from: '/reports/$reportId' });
   return <SkinPage page="reports.detail" reportId={parseInt(reportId, 10)} />;

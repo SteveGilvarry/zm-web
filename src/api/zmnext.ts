@@ -183,3 +183,29 @@ export interface DetectionModel {
 export async function getZmNextModels(): Promise<{ models: DetectionModel[] }> {
   return apiGet('/zmnext/models');
 }
+
+/** One thing wrong with a pipeline, and where: `plugins[0].children[1].cfg.iou_threshold`. */
+export interface PipelineProblem {
+  path: string;
+  message: string;
+}
+
+export interface PipelineCheck {
+  valid: boolean;
+  errors: PipelineProblem[];
+}
+
+/** Whether zm-next would run this pipeline. Stores nothing. */
+export async function checkMonitorPipeline(monitorId: number, graph: unknown): Promise<PipelineCheck> {
+  return apiPost<unknown, PipelineCheck>(`/monitors/${monitorId}/pipeline/validate`, graph);
+}
+
+/** Store a pipeline and run it. The monitor's own detection settings stop applying. */
+export async function saveMonitorPipeline(monitorId: number, graph: unknown): Promise<MonitorPipeline> {
+  return apiPut<unknown, MonitorPipeline>(`/monitors/${monitorId}/pipeline`, graph);
+}
+
+/** Forget the stored pipeline, and run the one made from the monitor's settings. */
+export async function clearMonitorPipeline(monitorId: number): Promise<void> {
+  return apiDelete(`/monitors/${monitorId}/pipeline`);
+}

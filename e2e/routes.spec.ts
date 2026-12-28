@@ -42,6 +42,8 @@ const ANCHORS: Record<PageKey, Anchor> = {
       : p.getByRole('button', { name: /^e2e-All/ }),
   // Every seeded monitor runs on zmc; zmnext-detection.spec.ts covers the page itself.
   'monitors.detection': (p) => p.getByText('This monitor runs on zmc', { exact: false }),
+  // Every seeded monitor runs on zmc; zmnext-pipeline.spec.ts covers the editor.
+  'monitors.pipeline': (p) => p.getByText('This monitor runs on zmc', { exact: false }),
   // One zone table per monitor, each named after its monitor.
   'zones.all': (p) => p.getByRole('table', { name: `Zones of ${SEED.monitors.names[SEED.monitors.frontDoor]}` }),
   // Classic montage is a grid of snapshot cells; modern has the preset rail.

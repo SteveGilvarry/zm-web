@@ -40,7 +40,7 @@ export function RunningDetectors({ monitor }: { monitor: Monitor }) {
       ))}
       <p className="text-xs text-fg-dim">
         {data.stored
-          ? t("From the pipeline stored for this monitor. It can't be changed here.")
+          ? t('This monitor runs its own pipeline.')
           : t("Set in zm-api's configuration for every zm-next monitor. It can't be changed here.")}
       </p>
     </>
