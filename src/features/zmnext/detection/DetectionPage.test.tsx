@@ -428,6 +428,10 @@ describe('whether it works', () => {
     ['nobody watching', { capturing: 'Ondemand' }, () => { status!.worker = { ...RUNNING, state: 'stopped' }; }, 'Not running. It starts when someone watches.'],
     ['a dead worker', {}, () => { status!.worker = { ...RUNNING, state: 'stopped', failure_reason: 'out of memory' }; }, 'Not working: out of memory Open watch page'],
     ['a server zm-api does not run', {}, () => { status!.supervised = false; }, 'Not working: zm-api does not control capture on this server.'],
+    ['a camera that refuses it', {}, () => { status!.live = { state: 'running', streams: { 0: { state: 'auth_failed', error: '401' } } }; }, 'Not working: Sign-in refused. 401'],
+    ['a camera it cannot reach', {}, () => { status!.live = { state: 'running', streams: { 0: { state: 'connection_failed' } } }; }, 'Not working: Cannot connect'],
+    ['a part missing', {}, () => { status!.live = { state: 'running', degraded: { 'zm-infer': 'detections_dropped' } }; }, 'Detections are being dropped (zm-infer)'],
+    ['a step skipped', {}, () => { status!.live = { state: 'running', degraded: { faces: 'stage_skipped' } }; }, 'A step is being skipped (faces)'],
     ['a worker that starts', {}, () => { status!.worker = { ...RUNNING, state: 'starting' }; }, 'Starting'],
     ['no status', {}, () => { status = null; }, 'Could not read the worker status.'],
   ])('says so with %s', async (_name, fields, arrange, text) => {
