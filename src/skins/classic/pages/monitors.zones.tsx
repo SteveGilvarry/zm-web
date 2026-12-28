@@ -14,7 +14,7 @@ import { CHECK_METHODS, alarmToHex, useZoneEditor, type ZoneAreaField, type Zone
 import { useObjectSizeTool, type ObjectSizeToolState } from '@/features/zones/useObjectSizeTool';
 import { useZonePlayer, type ZonePlayer } from '@/features/zones/useZonePlayer';
 import { UnmaskedZone } from '@/features/zmnext/pipeline/PrivacyNotice';
-import { useIgnoredZoneSettings } from '@/features/zmnext/usePipeline';
+import { useIgnoredZoneSettings, useIgnoresPrivacy } from '@/features/zmnext/usePipeline';
 import { ZoneCanvas } from '@/features/zones/ZoneCanvas';
 import { ZoneLiveView } from '@/features/zones/ZoneLiveView';
 import { AreaPair, FilterSizeInput, PointTable } from '@/features/zones/ZoneFormParts';
@@ -160,6 +160,7 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
   const changed = (f: string) => tool.changed.has(f);
   // On zm-next's own pipeline only the lower pixel threshold means anything.
   const limited = editor.ignored.size > 0;
+  const unmasked = useIgnoresPrivacy(monitor);
   const detects = draft != null && draft.type !== 'Inactive' && draft.type !== 'Privacy';
 
   const end = (
@@ -327,7 +328,7 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
                         </option>
                       ))}
                     </select>
-                    <UnmaskedZone monitor={monitor} type={draft.type} />
+                    {unmasked && draft.type === 'Privacy' && <UnmaskedZone monitorId={monitor.id} />}
                   </td>
                 </tr>
                 {!limited && (<>

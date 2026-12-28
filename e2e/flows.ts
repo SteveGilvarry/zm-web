@@ -169,6 +169,7 @@ export const FLOWS: Flow[] = [
   { id: 'zones.undo', page: 'monitors.zones', skins: BOTH, rows: ['monitor:208', 'monitor:209'] },
   { id: 'zones.presets', page: 'monitors.zones', skins: BOTH, rows: ['monitor:211'] },
   { id: 'detection.save', page: 'monitors.detection', skins: BOTH },
+  { id: 'stages.save', page: 'monitors.pipeline', skins: BOTH },
   { id: 'zones.all-open-zone', page: 'zones.all', skins: BOTH, rows: ['console:C16', 'console:FT4'] },
 
   // Logs.

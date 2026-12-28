@@ -35,8 +35,8 @@ export const GROUPS = ['detect', 'track', 'understand', 'output', 'motion', 'vid
 
 /** zm-api adds these itself. */
 const COMPOSED = new Set(['source', 'record']);
-/** `zones` is read by no other stage yet, and masks are set up elsewhere. */
-const NOT_OFFERED = new Set(['capture_rtsp_multi', 'capture_file', 'store', 'zones', 'privacy_mask', 'hello']);
+/** `zones` is read by no other stage yet, and masks and the synopsis are set up elsewhere. */
+const NOT_OFFERED = new Set(['capture_rtsp_multi', 'capture_file', 'store', 'zones', 'privacy_mask', 'review_export', 'hello']);
 
 /** These work the size of their pictures out, or have it from zm-api. */
 const KNOWS_SIZE = new Set(['lpr', 'zones', 'privacy_mask', 'motion_pixel_diff', 'review_export']);

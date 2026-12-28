@@ -3,7 +3,7 @@ import { test, expect, gotoSkin, SKINS, seededOnly } from './fixtures';
 import { SEED } from './seed/seed-data';
 
 /**
- * The pipeline editor (`/monitors/$id/pipeline`). The seeded server has no
+ * The stages of a zm-next monitor (`/monitors/$id/pipeline`). The seeded server has no
  * zm-next, so the monitor's engine and zm-next's own answers are filled in
  * here; everything else is the real server.
  */
@@ -51,13 +51,14 @@ async function withZmNext(page: Page) {
   return saved;
 }
 
-test.describe('Pipeline editor', () => {
+test.describe('Stages of a zm-next monitor', () => {
   test.skip(seededOnly.condition, seededOnly.reason);
 
   for (const skin of SKINS) {
-    test(`${skin}: adds a stage and saves it, after asking @skin:${skin} @route:monitors.pipeline`, async ({ loggedInPage: page }) => {
+    test(`${skin}: adds a stage and saves it, after asking @flow:stages.save @skin:${skin} @route:monitors.pipeline`, async ({ loggedInPage: page }) => {
       const saved = await withZmNext(page);
-      await gotoSkin(page, `/monitors/${MON}/pipeline`, skin);
+      await gotoSkin(page, `/monitors/${MON}/detection`, skin);
+      await page.getByRole('link', { name: 'Advanced: the stages' }).click();
       const stages = page.getByRole('list', { name: 'Stages' });
       await expect(stages.getByRole('button', { name: /^Object detection/ })).toBeVisible();
 
@@ -69,7 +70,7 @@ test.describe('Pipeline editor', () => {
       await kinds.getByRole('button', { name: /^Tracker/ }).click();
       await page.getByLabel('Keep a lost object for').fill('50');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Save this pipeline' });
+      const dialog = page.getByRole('dialog', { name: 'Save these stages' });
       await expect(dialog).toBeVisible();
       expect(saved).toEqual([]);
       await dialog.getByRole('button', { name: 'Save', exact: true }).click();

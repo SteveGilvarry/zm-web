@@ -110,6 +110,7 @@ describe('ZoneEditor and zm-next', () => {
     expect(screen.queryByText(/This zone hides nothing/)).not.toBeInTheDocument();
     await userEvent.selectOptions(type, 'Privacy');
     expect(await screen.findByText(/This zone hides nothing/)).toBeInTheDocument();
+    expect(screen.queryByText(/Region is blacked out/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Stages' })).toHaveAttribute('href', '/monitors/1/pipeline');
   });
 

@@ -1,7 +1,5 @@
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import type { Monitor } from '@/types';
-import { useIgnoresPrivacy } from '../usePipeline';
 import type { PipelineEditorState } from './usePipelineEditor';
 
 const LINK = 'text-accent underline';
@@ -29,14 +27,12 @@ export function PrivacyNotice({ page }: { page: PipelineEditorState }) {
 }
 
 /** For the zone editor: a privacy zone that hides nothing, because the monitor runs stages of its own. */
-export function UnmaskedZone({ monitor, type }: { monitor: Monitor | undefined; type: string | undefined }) {
+export function UnmaskedZone({ monitorId }: { monitorId: number }) {
   const { t } = useTranslation();
-  const ignored = useIgnoresPrivacy(monitor);
-  if (!monitor || !ignored || type !== 'Privacy') return null;
   return (
     <p role="alert" className="text-sm text-danger">
       {t('This zone hides nothing: the monitor runs its own stages, which ignore privacy zones. Go back to the default stages first.')}{' '}
-      <Link to="/monitors/$monitorId/pipeline" params={{ monitorId: String(monitor.id) }} className={LINK}>{t('Stages')}</Link>
+      <Link to="/monitors/$monitorId/pipeline" params={{ monitorId: String(monitorId) }} className={LINK}>{t('Stages')}</Link>
     </p>
   );
 }
