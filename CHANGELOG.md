@@ -20,8 +20,7 @@ silently doing nothing.
 - **The stages behind it**, under Advanced on that page: add, move, set up and
   remove what zm-next runs for one monitor, such as tracking, rules, number
   plates and MQTT, or edit it all as JSON. A monitor follows its own settings
-  until you save its stages, and can go back to them. Stages can't be saved for
-  a monitor with a privacy zone, because zm-api would then record that part.
+  until you save its stages, and can go back to them.
 
 ## [1.0.0-alpha.1] - 2026-12-28
 

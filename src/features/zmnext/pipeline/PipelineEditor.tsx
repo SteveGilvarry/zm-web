@@ -9,7 +9,6 @@ import { Textarea } from '@/components/common/Textarea';
 import type { FormLook } from '../schema/formLook';
 import { AddStageDialog } from './AddStageDialog';
 import { BackToDefaultDialog } from './BackToDefaultDialog';
-import { PrivacyNotice } from './PrivacyNotice';
 import { StageList } from './StageList';
 import { StagePanel } from './StagePanel';
 import type { PipelineEditorState } from './usePipelineEditor';
@@ -45,7 +44,6 @@ export function PipelineEditor({ page, look }: { page: PipelineEditorState; look
           : t("These stages come from the monitor's settings. Once you save a change here, it runs exactly these instead, and its detection settings no longer apply.")}{' '}
         <Link to="/monitors/$monitorId/detection" params={{ monitorId: String(page.monitor!.id) }} className="text-accent underline">{t('Detection')}</Link>
       </p>
-      <div className="max-w-3xl"><PrivacyNotice page={page} /></div>
       {page.problems.length > 0 && (
         <div role="alert" className="text-sm text-danger mb-3">
           {page.problems.map((p, i) => <p key={i}>{p}</p>)}

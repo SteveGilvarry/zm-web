@@ -219,15 +219,6 @@ describe('a monitor with stages of its own', () => {
     expect(await (await looksFor()).findByText(/This monitor runs its own stages/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back to default' })).not.toBeInTheDocument();
   });
-
-  it('never says a privacy zone is blacked out', async () => {
-    zones = [makeZone({ id: 1, monitor_id: 1, name: 'Drive', type: 'Active' }), makeZone({ id: 4, monitor_id: 1, name: 'Neighbour', type: 'Privacy' })];
-    open();
-    const where = await part('Looks in');
-    expect(await where.findByText(/^Not blacked out/)).toHaveTextContent('Neighbour');
-    expect(where.getByText('Drive')).toBeInTheDocument();
-    expect(where.queryByText('Blacked out:')).not.toBeInTheDocument();
-  });
 });
 
 describe('what it looks for', () => {

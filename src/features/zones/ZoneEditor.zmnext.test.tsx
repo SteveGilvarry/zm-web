@@ -46,9 +46,9 @@ beforeEach(() => {
   );
 });
 
-function open(zid: string, engine: object, skin: 'modern' | 'classic' = 'modern') {
+function open(zid: string, engine: object) {
   db.monitors[0] = makeMonitor({ id: 1, name: 'Front Door', width: 1920, height: 1080, ...engine });
-  renderRoute(`/monitors/1/zones?zid=${zid}`, { skin });
+  renderRoute(`/monitors/1/zones?zid=${zid}`);
 }
 
 describe('ZoneEditor and zm-next', () => {
@@ -100,25 +100,5 @@ describe('ZoneEditor and zm-next', () => {
     await waitFor(() => expect(asked).toBeGreaterThan(0));
     expect(screen.getByLabelText('Check Method')).toBeInTheDocument();
     expect(screen.queryByLabelText('Min Pixel Threshold')).not.toBeInTheDocument();
-  });
-
-  it.each(['modern', 'classic'] as const)('says a privacy zone hides nothing while a pipeline is stored, in %s', async (skin) => {
-    serve(true);
-    open('7', { capture_engine: 'zm-next' }, skin);
-    const type = await screen.findByLabelText('Type', {}, { timeout: 5_000 });
-    await waitFor(() => expect(asked).toBeGreaterThan(0));
-    expect(screen.queryByText(/This zone hides nothing/)).not.toBeInTheDocument();
-    await userEvent.selectOptions(type, 'Privacy');
-    expect(await screen.findByText(/This zone hides nothing/)).toBeInTheDocument();
-    expect(screen.queryByText(/Region is blacked out/)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Stages' })).toHaveAttribute('href', '/monitors/1/pipeline');
-  });
-
-  it('says nothing of the kind while the monitor follows its settings', async () => {
-    serve(false);
-    open('7', { capture_engine: 'zm-next' });
-    await userEvent.selectOptions(await screen.findByLabelText('Type', {}, { timeout: 5_000 }), 'Privacy');
-    await waitFor(() => expect(asked).toBeGreaterThan(0));
-    expect(screen.queryByText(/This zone hides nothing/)).not.toBeInTheDocument();
   });
 });

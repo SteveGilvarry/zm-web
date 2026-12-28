@@ -9,7 +9,7 @@ import type { PagePropsMap } from '@/skins/types';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { usePerms } from '@/features/auth/usePerms';
 import { ZoneEditor } from '@/features/zones/ZoneEditor';
-import { useIgnoredZoneSettings, useIgnoresPrivacy } from '@/features/zmnext/usePipeline';
+import { useIgnoredZoneSettings } from '@/features/zmnext/usePipeline';
 import { useZonesListPage } from '@/features/zones/useZonesListPage';
 import { zoneArea } from '@/features/zones/zoneArea';
 import { zoneSettingRows } from '@/features/zones/zoneSettings';
@@ -32,7 +32,6 @@ export default function MonitorZonesPage({ monitorId }: PagePropsMap['monitors.z
   const { monitor, isLoading, view, hasDimensions, zones, marked } = page;
   useDocumentTitle(t('Zones'));
   const ignoredSettings = useIgnoredZoneSettings(monitor);
-  const unmasked = useIgnoresPrivacy(monitor);
 
   // The zone whose settings the panel below the editor describes.
   const selectedZone = zones.find((z) => z.id === page.editing) ?? null;
@@ -131,7 +130,6 @@ export default function MonitorZonesPage({ monitorId }: PagePropsMap['monitors.z
                       defaultPlayer={monitor.default_player}
                       orientation={monitor.orientation}
                       ignored={ignoredSettings}
-                      unmasked={unmasked}
                     />
                   </div>
                 </RequirePerm>

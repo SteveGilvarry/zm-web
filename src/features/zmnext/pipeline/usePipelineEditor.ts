@@ -4,9 +4,8 @@ import { useBlocker } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { ApiClientError, apiErrorMessage } from '@/api/client';
 import { getMonitor } from '@/api/monitors';
-import { listZonesForMonitor } from '@/api/zones';
 import {
-  checkMonitorPipeline, getMonitorDetection, saveMonitorPipeline, type MonitorPipeline, type PipelineProblem,
+  checkMonitorPipeline, getMonitorDetection, saveMonitorPipeline, type PipelineProblem,
 } from '@/api/zmnext';
 import { useToast } from '@/components/common/toastStore';
 import { usePerms } from '@/features/auth/usePerms';
@@ -53,10 +52,6 @@ export function usePipelineEditor(monitorId: number) {
   });
   const detection = detectionQ.data;
   const serverModel = modelName(detection?.defaults?.model_path);
-  // It masks nothing while it runs a stored pipeline.
-  const zonesOf = { queryKey: ['zones', monitorId], queryFn: () => listZonesForMonitor(monitorId, { page: 1, page_size: 100 }) };
-  const zonesQ = useQuery({ ...zonesOf, enabled: available === true });
-  const privacyZones = zonesQ.data?.items.filter((z) => z.type === 'Privacy').map((z) => z.name) ?? [];
   const stored = pipelineQ.data?.stored === true;
   const saved = useMemo(() => {
     const read = pipelineQ.data ? stagesFromGraph(pipelineQ.data.graph) : null;
@@ -141,14 +136,10 @@ export function usePipelineEditor(monitorId: number) {
     else setProblems([apiErrorMessage(e)]);
   };
 
-  /** Asked again each time: somebody may have drawn one since this page was opened. */
-  const hasPrivacyZones = async () => (await qc.fetchQuery({ ...zonesOf, staleTime: 0 })).items.some((z) => z.type === 'Privacy');
   const store = useMutation({
-    mutationFn: async (): Promise<MonitorPipeline | null> =>
-      (await hasPrivacyZones()) ? null : saveMonitorPipeline(monitorId, graphFromStages(stages)),
+    mutationFn: () => saveMonitorPipeline(monitorId, graphFromStages(stages)),
     onSuccess: (now) => {
       setAsking(false);
-      if (!now) return;
       setOpen({ path: selected?.path });
       qc.setQueryData(['zmnext-pipeline', monitorId], now);
       for (const key of ['zmnext-detection', 'zmnext']) void qc.invalidateQueries({ queryKey: [key, monitorId] });
@@ -158,9 +149,8 @@ export function usePipelineEditor(monitorId: number) {
     onError: refused,
   });
   const verify = useMutation({
-    mutationFn: async () => ((await hasPrivacyZones()) ? null : checkMonitorPipeline(monitorId, graphFromStages(stages))),
+    mutationFn: () => checkMonitorPipeline(monitorId, graphFromStages(stages)),
     onSuccess: (result) => {
-      if (!result) return;
       if (!result.valid) showProblems(result.errors);
       else if (stored) store.mutate();
       else setAsking(true);
@@ -181,7 +171,7 @@ export function usePipelineEditor(monitorId: number) {
     monitor,
     onZmNext,
     canEdit,
-    loading: monitorQ.isLoading || pluginsLoading || pipelineQ.isLoading || detectionQ.isLoading || zonesQ.isLoading,
+    loading: monitorQ.isLoading || pluginsLoading || pipelineQ.isLoading || detectionQ.isLoading,
     // Without its detection settings, a first save would lose them.
     error: monitorQ.error ?? pipelineQ.error ?? (stored ? null : detectionQ.error),
     /** False when this zm-api can't list what zm-next offers. */
@@ -196,11 +186,6 @@ export function usePipelineEditor(monitorId: number) {
     view,
     showList: () => go('list'),
     stored,
-    /** Their names. A pipeline is not saved for a monitor that has one. */
-    privacyZones,
-    /** Unread, there may be a privacy zone, so nothing is saved then either. */
-    zonesFailed: zonesQ.isError,
-    canSave: canEdit && zonesQ.isSuccess && privacyZones.length === 0,
     changed,
     empty: stages.length === 0,
     errors,
@@ -235,7 +220,7 @@ export function usePipelineEditor(monitorId: number) {
     refresh: () => {
       if (unsaved && !confirm(t('Discard your changes?'))) return;
       startOver();
-      for (const q of available ? [monitorQ, pipelineQ, detectionQ, zonesQ] : [monitorQ]) void q.refetch();
+      for (const q of available ? [monitorQ, pipelineQ, detectionQ] : [monitorQ]) void q.refetch();
     },
     json,
     openJson: () => {

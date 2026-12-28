@@ -3,7 +3,6 @@ import { clsx } from 'clsx';
 import { Trans, useTranslation } from 'react-i18next';
 import { Image as ImageIcon, Plus, RotateCcw, Save, Scan, Square, Trash2, Undo2, X } from 'lucide-react';
 import { buttonClasses, fieldClasses } from '@/components/common/styles';
-import { UnmaskedZone } from '@/features/zmnext/pipeline/PrivacyNotice';
 import { zoneCheckMethodLabel, type ZoneSettingField } from './zoneSettings';
 import {
   CHECK_METHODS, alarmToHex, useZoneEditor,
@@ -35,8 +34,6 @@ interface ZoneEditorProps {
   orientation?: string | null;
   /** Settings the monitor's capture engine doesn't use; the form leaves them out. */
   ignored?: ReadonlySet<ZoneSettingField>;
-  /** The monitor's capture engine blacks nothing out, whatever its privacy zones say. */
-  unmasked?: boolean;
 }
 
 /**
@@ -44,7 +41,7 @@ interface ZoneEditorProps {
  * list and the form beside it. State and verbs come from `useZoneEditor`,
  * which the classic skin's legacy-layout page uses too.
  */
-export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange, defaultPlayer, orientation, ignored, unmasked = false }: ZoneEditorProps) {
+export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange, defaultPlayer, orientation, ignored }: ZoneEditorProps) {
   const { t } = useTranslation();
   const editor = useZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange, ignored });
   const tool = useObjectSizeTool(editor);
@@ -119,7 +116,7 @@ export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionCh
           )}
         </div>
 
-        {draft && <ZoneForm editor={editor} tool={tool} unmaskedOn={unmasked ? monitorId : null} />}
+        {draft && <ZoneForm editor={editor} tool={tool} />}
       </div>
     </div>
   );
@@ -258,7 +255,7 @@ function ObjectSizeSettings({ tool }: { tool: ObjectSizeToolState }) {
   );
 }
 
-function ZoneForm({ editor, tool, unmaskedOn }: { editor: ZoneEditorState; tool: ObjectSizeToolState; unmaskedOn: number | null }) {
+function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeToolState }) {
   const { t } = useTranslation();
   const draft = editor.draft!;
   const enabled = editor.enabled!;
@@ -301,9 +298,7 @@ function ZoneForm({ editor, tool, unmaskedOn }: { editor: ZoneEditorState; tool:
           ))}
         </select>
       </Field>
-      {unmaskedOn != null && draft.type === 'Privacy'
-        ? <UnmaskedZone monitorId={unmaskedOn} />
-        : <div className="text-xs text-fg-dim italic px-1">{zoneTypeHint(draft.type, t)}</div>}
+      <div className="text-xs text-fg-dim italic px-1">{zoneTypeHint(draft.type, t)}</div>
       {!limited && (
         <>
           <Field label={t('Preset')}>

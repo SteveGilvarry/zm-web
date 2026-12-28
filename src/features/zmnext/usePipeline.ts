@@ -32,9 +32,3 @@ export function useIgnoredZoneSettings(monitor: Monitor | undefined): ReadonlySe
   const { data } = usePipeline(monitor);
   return usesZmNext(monitor) && data?.stored === false ? ZMNEXT_IGNORED_ZONE_FIELDS : NONE;
 }
-
-/** Its own stages leave this monitor's privacy zones out of what they do, so its video is kept with nothing blacked out. */
-export function useIgnoresPrivacy(monitor: Monitor | undefined): boolean {
-  const { data } = usePipeline(monitor);
-  return usesZmNext(monitor) && data?.stored === true;
-}

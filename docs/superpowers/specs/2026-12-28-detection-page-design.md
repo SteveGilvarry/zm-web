@@ -111,12 +111,9 @@ disagree sooner or later.
 PR #163's page, linked from the bottom of this one, with these repairs before it
 merges:
 
-1. **It won't save for a camera with privacy zones**, and says why. zm-api drops
-   the mask when it runs a stored pipeline, so the camera would be recorded
-   unmasked. zm-api isn't changing that for now (Steve, 2026-12-28). It also says
-   so if a camera with a stored pipeline has a privacy zone already.
-   Adding a privacy zone to such a camera shows the same warning in the zone
-   editor.
+1. Dropped (Steve, 2026-12-28): privacy zones don't block or warn here. The camera
+   will do the masking, set up by zm-next, and ZoneMinder's passthrough recording
+   doesn't apply those zones today either.
 2. **It starts from the camera's own detection settings.** Today the first save
    goes back to the server's.
 3. **It doesn't offer stages that do nothing here.** Some need a frame size zm-api

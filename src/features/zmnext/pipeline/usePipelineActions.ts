@@ -10,6 +10,6 @@ export function usePipelineActions(page: PipelineEditorState) {
   return [
     ...(page.stored ? [{ key: 'clear', label: t('Back to default'), run: page.backToDefault.ask, disabled: page.busy, primary: false }] : []),
     { key: 'reset', label: t('Reset'), run: page.reset, disabled: page.busy || !page.changed || typing, primary: false },
-    { key: 'save', label: t('Save'), run: page.save, disabled: page.busy || !page.changed || typing || page.empty || !page.canSave, primary: true },
+    { key: 'save', label: t('Save'), run: page.save, disabled: page.busy || !page.changed || typing || page.empty, primary: true },
   ];
 }

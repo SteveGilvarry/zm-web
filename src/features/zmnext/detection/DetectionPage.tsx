@@ -136,7 +136,6 @@ function LooksIn({ page }: { page: DetectionPageState }) {
   // zm-api masks the picture with a detector of its own then, and tells it of no other zone.
   const masked = roles.hides.length > 0 && !page.detection.stored;
   const unused = [...roles.looksIn, ...roles.ignores, ...roles.cancels];
-  const bare = page.detection.stored ? roles.hides : [];
   const rows: [string, Zone[]][] = masked
     ? [[t('Blacked out'), roles.hides], [t('Not used while part of the picture is blacked out'), unused]]
     : [[t('Ignores'), roles.ignores], [t('Movement here cancels the alarm'), roles.cancels]];
@@ -146,9 +145,6 @@ function LooksIn({ page }: { page: DetectionPageState }) {
       {rows.map(([label, zones]) => zones.length > 0 && (
         <p key={label}><span className="text-fg-muted">{label}:</span> {names(zones)}</p>
       ))}
-      {bare.length > 0 && (
-        <p className="text-danger">{t('Not blacked out, because this monitor runs its own stages:')} {names(bare)}</p>
-      )}
       {canEdit && (
         <p><Link to="/monitors/$monitorId/zones" params={params} search={{ zid: 'new' }} className={LINK}>{t('Add zone')}</Link></p>
       )}

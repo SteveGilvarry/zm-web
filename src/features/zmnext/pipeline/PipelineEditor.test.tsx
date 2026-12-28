@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { renderRoute } from '@/test/renderRoute';
 import { setupMockServer, server, db } from '@/test/msw/server';
-import { makeMonitor, makeZone } from '@/test/fixtures';
+import { makeMonitor } from '@/test/fixtures';
 import { TEST_PLUGINS } from './testPlugins';
 
 setupMockServer();
@@ -17,7 +17,6 @@ let stored: boolean;
 let calls: string[];
 let sent: { plugins: Record<string, unknown>[] }[];
 let detection: { settings: object; effective: object };
-let zones: { name: string; type: string }[];
 let problems: { path: string; message: string }[];
 
 beforeEach(() => {
@@ -27,7 +26,6 @@ beforeEach(() => {
   sent = [];
   problems = [];
   detection = { settings: {}, effective: OWN };
-  zones = [];
   const answer = () => HttpResponse.json({ monitor_id: 1, stored, graph });
   const note = (what: string, reply: (body: never) => Response) => async ({ request }: { request: Request }) => {
     calls.push(what);
@@ -38,7 +36,6 @@ beforeEach(() => {
     http.get('/api/v3/zmnext/plugins', note('plugins', () => HttpResponse.json({ plugins: TEST_PLUGINS }))),
     http.get('/api/v3/zmnext/models', () => HttpResponse.json({ models: [{ name: 'faces.onnx' }, { name: 'server.onnx', class_names: ['person', 'car'] }, { name: 'small.onnx', input_size: 320 }] })),
     http.get('/api/v3/monitors/:id/detection', () => HttpResponse.json({ ...detection, defaults: { model_path: 'server.onnx' }, in_use: !stored })),
-    http.get('/api/v3/monitors/:id/zones', () => HttpResponse.json({ items: zones.map((z, i) => makeZone({ id: i + 1, ...z })), total: zones.length, per_page: 100, current_page: 1, last_page: 1 })),
     http.get('/api/v3/monitors/:id/pipeline', note('read', answer)),
     http.post('/api/v3/monitors/:id/pipeline/validate', note('check', () => HttpResponse.json({ valid: problems.length === 0, errors: problems }))),
     http.put('/api/v3/monitors/:id/pipeline', note('save', (body) => {
@@ -352,61 +349,5 @@ describe('the pipeline page', () => {
     ask.mockReturnValue(true);
     await click('Refresh');
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Tracker' })).not.toBeInTheDocument());
-  });
-});
-
-describe('a monitor with a privacy zone', () => {
-  const HIDDEN = { name: 'Neighbour', type: 'Privacy' };
-
-  it('says why its stages cannot be saved', async () => {
-    zones = [{ name: 'Drive', type: 'Active' }, HIDDEN];
-    open();
-    await tree();
-    expect(screen.getByRole('alert')).toHaveTextContent('has a privacy zone (Neighbour)');
-    await add('Tracker');
-    expect(button('Save')).toBeDisabled();
-    expect(button('Reset')).toBeEnabled();
-  });
-
-  it('says what is recorded when its stages were saved before', async () => {
-    zones = [HIDDEN];
-    stored = true;
-    open();
-    await tree();
-    expect(screen.getByRole('alert')).toHaveTextContent("it isn't blacked out");
-    expect(button('Back to default')).toBeEnabled();
-  });
-
-  it('looks again when saving, for one drawn meanwhile', async () => {
-    open();
-    await tree();
-    await add('Tracker');
-    zones = [HIDDEN];
-    await click('Save');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Neighbour');
-    expect(button('Save')).toBeDisabled();
-    expect(calls).not.toContain('check');
-  });
-
-  it('looks once more after the question', async () => {
-    open();
-    await tree();
-    await add('Tracker');
-    await click('Save');
-    const dialog = await screen.findByRole('dialog', { name: 'Save these stages' });
-    zones = [HIDDEN];
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Neighbour');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(sent).toEqual([]);
-  });
-
-  it('saves nothing when the zones cannot be read', async () => {
-    server.use(http.get('/api/v3/monitors/:id/zones', () => HttpResponse.json({}, { status: 403 })));
-    open();
-    await tree();
-    expect(screen.getByRole('alert')).toHaveTextContent("Could not read this monitor's zones");
-    await add('Tracker');
-    expect(button('Save')).toBeDisabled();
   });
 });
