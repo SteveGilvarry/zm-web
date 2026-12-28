@@ -58,13 +58,13 @@ export function WorkingLine({ page }: { page: DetectionPageState }) {
       <div className="min-w-0">
         <p className={clsx('break-words', TEXT[working.tone])}>
           {say(working, page.boxes, t)}
-          {off && canEdit && <> <Link {...watch} search={{ edit: true, tab: off }} className="text-accent hover:underline">{t('Change')}</Link></>}
-          {working.tone === 'danger' && <> <Link {...watch} className="text-accent hover:underline">{t('Open watch page')}</Link></>}
+          {off && canEdit && <> <Link {...watch} search={{ edit: true, tab: off }} className="text-accent underline">{t('Change')}</Link></>}
+          {working.tone === 'danger' && <> <Link {...watch} className="text-accent underline">{t('Open watch page')}</Link></>}
         </p>
         {lastEvent && (
           <p className="text-fg-muted">
             {t('Last event')}{' '}
-            <Link to="/events/$eventId" params={{ eventId: String(lastEvent.id) }} className="text-accent hover:underline">
+            <Link to="/events/$eventId" params={{ eventId: String(lastEvent.id) }} className="text-accent underline">
               {ago(lastEvent.ageMs, i18n.language)}
             </Link>
           </p>

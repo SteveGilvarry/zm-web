@@ -13,7 +13,7 @@ import type { DetectionPageState } from './useDetectionPage';
 
 /** What most people set. The rest is behind More settings. */
 const FIRST = new Set(['class_filter', 'conf_threshold', 'still_after']);
-const LINK = 'text-accent hover:underline';
+const LINK = 'text-accent underline';
 
 /**
  * What a zm-next monitor detects, beside its picture. Shared by both skins,

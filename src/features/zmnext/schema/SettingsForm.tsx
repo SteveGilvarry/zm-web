@@ -236,7 +236,7 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
               type="button"
               disabled={disabled}
               onClick={() => onChange(undefined)}
-              className="text-accent hover:underline disabled:opacity-50"
+              className="text-accent underline disabled:opacity-50"
               aria-label={t('Use the default for {{setting}}', { setting: label })}
             >
               {t('Use default')}
