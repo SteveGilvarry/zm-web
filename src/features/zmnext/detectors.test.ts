@@ -17,6 +17,11 @@ describe('detectorsOf', () => {
     ]))).toEqual([{ id: 'd', model: 'people', confidence: null, inputSize: null, hardware: null }]);
   });
 
+  it("finds a detector on the server's own model, which zm-api leaves out", () => {
+    expect(detectorsOf(pipeline([{ id: 'detect', kind: 'decode_detect', cfg: { conf_threshold: 0.5 } }])))
+      .toEqual([{ id: 'detect', model: null, confidence: 0.5, inputSize: null, hardware: null }]);
+  });
+
   it.each([null, {}, { plugins: 'x' }, { plugins: [null, 3] }])('finds none in %j', (graph) => {
     expect(detectorsOf({ monitor_id: 1, graph })).toEqual([]);
   });

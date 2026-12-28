@@ -19,6 +19,9 @@ Captured 2026-12-06 from the dev box (zm-api master 2bf3a04, 3.0.0-alpha.1,
 Brought to zm-api master 1a981b2 on 2026-12-26 (222 paths): the zm-next fields
 (`capture_engine`, `zmnext_available`, `stored`), monitor `cpu_affinity`, and
 `POST /auth/media-token`.
+On 2026-12-27 `/monitors/{id}/detection`, `/zmnext/plugins` and
+`/zmnext/models` were added (225 paths), as zm-api#350 (8e93a55) has them.
+Nothing else in the copy moved past 1a981b2.
 
 Take it from a running server. zm-api's own `openapi.json` and `zm-api --openapi`
 leave out the three `/discovery` routes. The 1a981b2 copy is zm-api's file with

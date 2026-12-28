@@ -24,6 +24,7 @@ import { DetectionSettings } from '@/features/zmnext/DetectionSettings';
 import { canChooseEngine, usesZmNext } from '@/features/zmnext/engine';
 import { EngineSwitch } from '@/features/zmnext/EngineSwitch';
 import { ZMNEXT_IGNORED_FIELDS } from '@/features/zmnext/ignoredSettings';
+import { MODERN_LOOK } from '@/features/zmnext/schema/formLook';
 import { useMonitorEditor, type MonitorEditorSeed } from './useMonitorEditor';
 import { PresetDialog } from '../presets/PresetDialog';
 import { DiscoveryDialog } from '../discovery/DiscoveryDialog';
@@ -267,7 +268,7 @@ function MonitorEditorBody({ monitor, seed, onCreated, onClose, onDeleted, initi
           />
           {monitor && onZmNext && activeTabDef.id === 'analysis' && (
             <div className="max-w-4xl mx-auto px-6 pb-6">
-              <DetectionSettings monitor={monitor} />
+              <DetectionSettings monitor={monitor} detection={ed.detection} look={MODERN_LOOK} />
             </div>
           )}
           {monitor && canChooseEngine(monitor) && activeTabDef.id === 'general' && (
