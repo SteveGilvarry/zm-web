@@ -64,3 +64,6 @@ e2e/.auth/
 
 # show-me-your-work decision logs: local working artifacts, not history.
 /.audit/
+
+# packaging/build.sh and packaging/test.sh
+/build/

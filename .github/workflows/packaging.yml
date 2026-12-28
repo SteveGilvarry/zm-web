@@ -1,0 +1,92 @@
+# Builds the zm-web packages and installs each one beside a released zm-api, on
+# every distro zm-api ships for. See packaging/README.md.
+#
+# One package per format covers all of them, so there is one build and a test
+# for each distro. The Release workflow calls this one and publishes what it
+# built.
+name: Packaging
+
+on:
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - 'public/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'package.json'
+      - '.github/workflows/packaging.yml'
+      - '.github/workflows/release.yml'
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packaging-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint the shell scripts
+        # SC1091, SC2034 and SC2154: guest.sh uses zm-api's test helpers, which
+        # are not in this repository.
+        run: shellcheck -S warning -e SC1091,SC2034,SC2154 packaging/*.sh packaging/scripts/*.sh packaging/test/*.sh
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npm run build
+      - run: packaging/build.sh
+      - name: Build an older version, to test the upgrade
+        run: packaging/build.sh --version 0.0.1 --out build/previous
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: build/packages/zm-web*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-previous
+          path: build/previous/zm-web*
+          if-no-files-found: error
+          retention-days: 3
+
+  install:
+    name: ${{ matrix.distro }} ${{ matrix.arch }}
+    needs: build
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # What zm-api's Release workflow ships. Add a distro here when it does.
+        include:
+          - { distro: ubuntu-26.04, arch: amd64 }
+          - { distro: ubuntu-26.04, arch: arm64 }
+          - { distro: ubuntu-24.04, arch: amd64 }
+          - { distro: ubuntu-24.04, arch: arm64 }
+          - { distro: debian-13, arch: amd64 }
+          - { distro: debian-13, arch: arm64 }
+          - { distro: fedora-45, arch: amd64 }
+          - { distro: opensuse-tumbleweed, arch: amd64 }
+          - { distro: arch, arch: amd64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: build/packages }
+      - uses: actions/download-artifact@v8
+        with: { name: packages-previous, path: build/previous }
+      - name: Install, upgrade and remove it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: packaging/test.sh ${{ matrix.distro }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: logs-${{ matrix.distro }}-${{ matrix.arch }}
+          path: build/test/*/src/target/e2e/*/logs
+          if-no-files-found: ignore

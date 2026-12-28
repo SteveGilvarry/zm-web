@@ -1,0 +1,69 @@
+# The zm-web package: the built UI, and a systemd drop-in that has zm-api serve
+# it. Nothing is compiled, so one package per format covers every distro and
+# CPU. packaging/build.sh prepares build/packages/stage and runs nFPM on this.
+name: zm-web
+arch: all
+version: ${VERSION}
+release: 1
+section: web
+priority: optional
+maintainer: Steve Gilvarry <SteveGilvarry@users.noreply.github.com>
+homepage: https://github.com/ZoneMinder/zm-web
+license: AGPL-3.0-only
+description: |
+  ZoneMinder web interface, served by zm-api
+  The browser interface for ZoneMinder that replaces the PHP one. zm-api serves
+  it on its own port, so no web server is needed. It installs alongside the PHP
+  interface and leaves it alone.
+
+# Not a hard dependency: a web server can serve the files for a zm-api that
+# runs on another host.
+recommends:
+  - zm-api
+
+contents:
+  - src: build/packages/stage/www
+    dst: /usr/share/zm-web
+    type: tree
+
+  # The one file an administrator may edit, so it lives in /etc and the web
+  # root links to it.
+  - src: public/config.js
+    dst: /etc/zm-web/config.js
+    type: config|noreplace
+  - src: /etc/zm-web/config.js
+    dst: /usr/share/zm-web/config.js
+    type: symlink
+
+  - src: packaging/zm-api-web.conf
+    dst: /usr/lib/systemd/system/zm-api.service.d/20-zm-web.conf
+
+  - src: LICENSE
+    dst: /usr/share/doc/zm-web/copyright
+    packager: deb
+  - src: LICENSE
+    dst: /usr/share/licenses/zm-web/LICENSE
+    packager: rpm
+  - src: LICENSE
+    dst: /usr/share/licenses/zm-web/LICENSE
+    packager: archlinux
+
+  # rpm removes only the directories a package claims. zm-api.service.d is
+  # shared, so it is not claimed here.
+  - dst: /etc/zm-web
+    type: dir
+    packager: rpm
+  - dst: /usr/share/licenses/zm-web
+    type: dir
+    packager: rpm
+
+scripts:
+  preinstall: packaging/scripts/preinstall.sh
+  postinstall: packaging/scripts/postinstall.sh
+  postremove: packaging/scripts/postremove.sh
+
+deb:
+  compression: xz
+
+archlinux:
+  packager: Steve Gilvarry <SteveGilvarry@users.noreply.github.com>

@@ -241,6 +241,12 @@ Node is pinned by `.nvmrc` (22). CI honours it, and a different major has
 
 ## 📦 Production deployment
 
+**Packages** for Debian, Ubuntu, Fedora, openSUSE and Arch install the UI next to
+[`zm-api`](https://github.com/ZoneMinder/zm-api), which then serves it. No web server
+is needed. See [Option D](docs/DEPLOYMENT.md#option-d-the-package-served-by-zm-api).
+
+To serve it yourself:
+
 `npm run build` writes a static site to `dist/`. Serving it needs an SPA fallback
 (deep links such as `/events/123` must return `index.html`), a reverse proxy from
 `/api/` to `zm-api` that forwards WebSocket upgrades (WebRTC signaling lives on

@@ -13,6 +13,9 @@ silently doing nothing.
 
 ### Added
 
+- **Packages for Debian, Ubuntu, Fedora, openSUSE and Arch.** Install one next to
+  zm-api 3.0.0-alpha.1 or newer and zm-api serves this interface on its own
+  port, with no web server to set up. See Option D in `docs/DEPLOYMENT.md`.
 - **Edit several monitors at once**: tick them on the console and press Edit.
 - **All zones on one page**, with undo, arrow-key nudging and your own presets.
 - **Scheduled monitor actions**, and "Also clone the zones" when cloning.
