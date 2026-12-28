@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent } from 'react';
+import { useRef, type MouseEvent, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +10,7 @@ import type { Monitor } from '@/types';
 import { MonitorPreview } from '@/components/monitors/MonitorPreview';
 import { zoneColour, zonePixelPoints } from './zoneArea';
 import { ZoneLiveView } from './ZoneLiveView';
-import { resolveZonePlayer } from './useZonePlayer';
+import { resolveZonePlayer, type ZonePlayerResolved } from './useZonePlayer';
 
 interface ZonesPictureProps {
   monitor: Monitor;
@@ -27,6 +27,11 @@ interface ZonesPictureProps {
   oneOfMany?: boolean;
   /** The rate the video plays at, for the status line; null for stills. */
   onViewingFps?: (fps: number | null) => void;
+  /** Play this way, whatever the Default Player. */
+  player?: ZonePlayerResolved;
+  onPlayerFailed?: () => void;
+  /** Drawn over the zones, and zoomed with them. */
+  children?: ReactNode;
 }
 
 /**
@@ -38,7 +43,7 @@ interface ZonesPictureProps {
  * zooms all the way
  * out; pinch and double-click work too.
  */
-export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonitor = true, oneOfMany = false, onViewingFps }: ZonesPictureProps) {
+export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonitor = true, oneOfMany = false, onViewingFps, player, onPlayerFailed, children }: ZonesPictureProps) {
   const { t } = useTranslation();
   const boxRef = useRef<HTMLDivElement | null>(null);
   const inView = useInViewport(boxRef, '200px');
@@ -82,9 +87,10 @@ export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonito
         // this page); with no preference that is stills.
         <ZoneLiveView
           monitorId={monitor.id}
-          player={oneOfMany ? 'stills' : resolveZonePlayer('', monitor.default_player)}
+          player={player ?? (oneOfMany ? 'stills' : resolveZonePlayer('', monitor.default_player))}
           active={!oneOfMany || inView}
           onViewingFps={onViewingFps}
+          onFailed={onPlayerFailed}
           frame={frame}
           orientation={monitor.orientation}
         />
@@ -128,6 +134,7 @@ export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonito
           })}
         </svg>
       )}
+      {children}
       </div>
       {/* Legacy shows both on hover (`Monitor.php` `.button_zoom`); they stay
           up while zoomed, so there is always a way back out. */}

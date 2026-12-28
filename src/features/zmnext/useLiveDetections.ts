@@ -18,9 +18,9 @@ const NONE: DetectionBoxes = { detection: [], motion: [] };
 /**
  * The boxes to draw over a zm-next monitor's live picture right now. Objects
  * and motion come in separate events, so each replaces and clears only its
- * own. Mount it only while the boxes are on screen: it holds a stream open.
+ * own. Enable it only while something shows them: it holds a stream open.
  */
-export function useLiveDetections(monitorId: number): DetectionBoxes {
+export function useLiveDetections(monitorId: number, enabled = true): DetectionBoxes {
   const [boxes, setBoxes] = useState(NONE);
   const timers = useRef<Partial<Record<keyof DetectionBoxes, ReturnType<typeof setTimeout>>>>({});
   useEffect(() => {
@@ -44,7 +44,7 @@ export function useLiveDetections(monitorId: number): DetectionBoxes {
 
   useEventStream(
     `monitor-detections-${monitorId}`,
-    true,
+    enabled,
     (signal, emit) => streamMonitorDetections(monitorId, signal, emit),
     onEvent,
   );

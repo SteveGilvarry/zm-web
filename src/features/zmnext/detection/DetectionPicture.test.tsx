@@ -1,0 +1,38 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { makeMonitor } from '@/test/fixtures';
+import { DetectionPicture } from './DetectionPicture';
+
+vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: ReactNode }) => <a href="#x">{children}</a> }));
+vi.mock('@/hooks/useRefreshingSnapshot', () => ({ useRefreshingSnapshot: () => 'blob:snapshot' }));
+vi.mock('@/features/monitors/useViewingFps', () => ({ useViewingFps: () => null }));
+const stream = vi.hoisted(() => ({ videoRef: { current: null }, state: 'connected', error: null, hasAudio: false, start: () => {}, stop: () => {}, pause: () => {} }));
+vi.mock('@/hooks/useWebRtcStream', () => ({ useWebRtcStream: () => stream }));
+vi.mock('@/hooks/useHlsStream', () => ({ useHlsStream: () => stream }));
+
+const boxes = { detection: [{ label: 'person', confidence: 0.91, x: 0.5, y: 0.5, w: 0.1, h: 0.2 }], motion: [] };
+const show = (fields = {}) => render(
+  <DetectionPicture monitor={makeMonitor({ id: 1, ...fields })} frame={{ width: 1920, height: 1080 }} zones={[]} boxes={boxes} onZoneClick={() => {}} canEdit />,
+);
+
+beforeEach(() => { stream.state = 'connected'; });
+
+it('draws what is found over the live picture, whatever the default player', () => {
+  show();
+  expect(screen.getByTestId('zone-video-webrtc')).toBeInTheDocument();
+  expect(screen.getByTestId('detection-box')).toHaveTextContent('person 91%');
+});
+
+it('draws no box over HLS, which plays seconds behind', () => {
+  show({ default_player: 'go2rtc_hls' });
+  expect(screen.getByTestId('zone-video-hls')).toBeInTheDocument();
+  expect(screen.queryByTestId('detection-box')).not.toBeInTheDocument();
+});
+
+it('falls back to stills, without boxes, when the video fails', () => {
+  stream.state = 'failed';
+  show();
+  expect(screen.getByAltText('Monitor snapshot')).toBeInTheDocument();
+  expect(screen.queryByTestId('detection-box')).not.toBeInTheDocument();
+});

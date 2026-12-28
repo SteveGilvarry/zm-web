@@ -59,3 +59,9 @@ describe('useLiveDetections', () => {
     expect(stream.signal?.aborted).toBe(true);
   });
 });
+
+it('opens no stream while disabled', () => {
+  stream.signal = undefined;
+  renderHook(() => useLiveDetections(1, false));
+  expect(stream.signal).toBeUndefined();
+});

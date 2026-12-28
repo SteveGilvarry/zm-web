@@ -26,6 +26,8 @@ interface ZoneLiveViewProps {
   active?: boolean;
   /** Legacy's viewing fps, counted from the video; null for stills. */
   onViewingFps?: (fps: number | null) => void;
+  /** The video could not be played. */
+  onFailed?: () => void;
 }
 
 /**
@@ -54,7 +56,7 @@ function mediaLayout(frame: { width: number; height: number }, orientation: stri
  * The picture behind the zone polygon: the chosen player, or a still the
  * operator loaded to measure against. Fills its (aspect-ratio) parent.
  */
-export function ZoneLiveView({ monitorId, player, stillUrl, frame, orientation, active = true, onViewingFps }: ZoneLiveViewProps) {
+export function ZoneLiveView({ monitorId, player, stillUrl, frame, orientation, active = true, onViewingFps, onFailed }: ZoneLiveViewProps) {
   const { t } = useTranslation();
   const layout = mediaLayout(frame, orientation);
   // A loaded still is whatever the operator chose, shown as it is.
@@ -69,7 +71,7 @@ export function ZoneLiveView({ monitorId, player, stillUrl, frame, orientation, 
     );
   }
   if (player === 'stills') return <ZoneSnapshot monitorId={monitorId} frame={frame} orientation={orientation} layout={layout} active={active} />;
-  return <ZoneVideo monitorId={monitorId} protocol={player} layout={layout} onViewingFps={onViewingFps} />;
+  return <ZoneVideo monitorId={monitorId} protocol={player} layout={layout} onViewingFps={onViewingFps} onFailed={onFailed} />;
 }
 
 type MediaLayout = ReturnType<typeof mediaLayout>;
@@ -110,11 +112,12 @@ function ZoneSnapshot({ monitorId, frame, orientation, layout, active }: {
  * is started, and leaving (or switching) releases it without tearing down a
  * stream another view shares.
  */
-function ZoneVideo({ monitorId, protocol, layout, onViewingFps }: {
+function ZoneVideo({ monitorId, protocol, layout, onViewingFps, onFailed }: {
   monitorId: number;
   protocol: 'webrtc' | 'hls';
   layout: MediaLayout;
   onViewingFps?: (fps: number | null) => void;
+  onFailed?: () => void;
 }) {
   const webrtc = useWebRtcStream(monitorId);
   const hls = useHlsStream(monitorId);
@@ -136,6 +139,8 @@ function ZoneVideo({ monitorId, protocol, layout, onViewingFps }: {
     onViewingFps?.(fps);
     return () => onViewingFps?.(null);
   }, [fps, onViewingFps]);
+  const failed = active.state === 'failed';
+  useEffect(() => { if (failed) onFailed?.(); }, [failed, onFailed]);
 
   return (
     <video
