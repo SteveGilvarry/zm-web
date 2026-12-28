@@ -69,6 +69,9 @@ export default defineConfig(({ mode }) => {
     },
   },
   build: {
+    // The licences of the packages in the bundle, which ask to be distributed
+    // with it. The fonts' own are next to them in public/fonts.
+    license: { fileName: 'licenses.md' },
     rolldownOptions: {
       output: {
         // Split the framework out of the entry chunk. Pages are already lazy

@@ -15,12 +15,10 @@ four things, and every option below provides all four:
    the JWT travels in the `Authorization` header (or `?token=` for media and
    WebSockets), which you do not want on the wire in clear.
 
-**Which one to pick.** Option D is where this is going and what a fresh install
-should end up with: `zm-api` serves `dist/` itself, so the whole UI is one
-binary plus one directory: no PHP, no Apache, no nginx. It landed in zm-api
-`d61268d` and is what the dev box runs, but it has three known problems (listed
-under Option D). Until they are fixed, Option A (the container) is the
-supported path, and B/C exist for people who already run a web server.
+**Which one to pick.** Option D, the package, on the ZoneMinder host itself:
+zm-api serves the UI, so there is no web server to set up. Option A (the
+container) suits a host with no package for it, or a UI on another machine. B
+and C are for people who already run a web server.
 
 ## Option A: the container
 
@@ -95,7 +93,8 @@ so the Google STUN servers need no entry.
 
 ## Option B: bare nginx
 
-Build on any machine with Node 22.12 or newer and copy `dist/` to the server:
+Install the package from Option D and use `/usr/share/zm-web` as `root`, or build
+on any machine with Node 22.12 or newer and copy `dist/` to the server:
 
 ```bash
 npm ci && npm run build
@@ -121,78 +120,52 @@ ZM_WEB_ROOT=/var/www/zm-web caddy run --config docker/Caddyfile
 
 For a LAN-only name add `tls internal` inside the site block.
 
-## Option D: served by `zm-api`
+## Option D: the package, served by `zm-api`
 
-The four requirements above are not four programs. `zm-api` already terminates
-TLS (`rustls`, with ACME/Let's Encrypt built in — `[server.tls]` and
-`[server.acme]` in its `settings/base.toml`), already compresses responses, and
-already ships a systemd unit and a Debian package. Since `d61268d` it also
-serves the files in `dist/`:
+zm-api can serve the UI itself, on the port it already uses. The UI and the API
+then share an origin, so there is no proxy and no CORS to set up, and zm-api's
+own TLS settings cover both.
 
-```
-                       ┌──────────────────────────────┐
-   browser  ──TLS──▶   │ zm-api                       │
-                       │  /api/v3/**  REST, HLS, WS   │
-                       │  /**         dist/  (SPA)    │
-                       └──────────────┬───────────────┘
-                                      │ MariaDB, /dev/shm, events on disk
-                                      ▼
-                              ZoneMinder capture daemons
-```
+Install [zm-api](https://github.com/ZoneMinder/zm-api/releases) 3.0.0-alpha.1 or
+newer first, then the zm-web package from the
+[releases page](https://github.com/ZoneMinder/zm-web/releases). One file per
+format covers every release of a distro, on Intel and ARM:
 
-No reverse proxy, because there is nothing to proxy to — the API and the app
-are the same origin by construction, which also retires the CORS configuration
-and the `ZM_API_BASE` cross-origin case.
-
-**Turning it on.** zm-api's `[web]` config section, or its environment:
-
-```sh
-APP_WEB__ENABLED=true
-APP_WEB__ROOT=/usr/share/zm-web   # the contents of dist/
-```
-
-The dev box runs this way: ZoneMinder 1.39.59, zm-api master `2bf3a04`,
-zm-web on port 8080.
-
-**Known problems, 2026-12-06:**
-
-- [zm-api#311](https://github.com/ZoneMinder/zm-api/issues/311): static files
-  go through the general rate limiter, so a cold page load spends the request
-  budget meant for the API.
-- [zm-api#313](https://github.com/ZoneMinder/zm-api/issues/313): `config.js`
-  is cached for a year instead of not at all, and the CSP has no `worker-src`.
-- Because of #311, the general rate limiter must be relaxed: zm-api's shipped
-  production limits (1 req/s sustained, burst 120) do not leave enough for a
-  page load plus the API calls behind it.
-
-**What the install looks like then.** Two packages from one repo pair:
-
-| | |
+| Distro | Command |
 |---|---|
-| `zm_api` | the binary, `packaging/systemd/zm_api.service`, JWT keys generated on first run — all of this exists today (deb/rpm/arch via `scripts/package.sh`) |
-| `zm-web` | `dist/` into `/usr/share/zm-web/`, nothing else. Does not exist yet. |
+| Debian 13, Ubuntu 24.04 and 26.04 | `sudo apt install ./zm-web_*_all.deb` |
+| Fedora 45 | `sudo dnf install ./zm-web-*.noarch.rpm` |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./zm-web-*.noarch.rpm` |
+| Arch | `sudo pacman -U zm-web-*-any.pkg.tar.zst` |
 
-Install both, point `zm-api` at the ZoneMinder database, done. The web package
-is architecture-independent and has no runtime dependencies: it is a directory
-of files, read by the `zoneminder` user the unit already runs as.
+Those are the distros zm-api has packages for, and each release is installed on
+all of them before it is published. To check that a file came from this project:
 
-`zm-api` installs in *passive* mode (REST only, ZoneMinder keeps supervising
-its own daemons) and takes over daemon supervision on `zm_api-takeover`. That
-suits this plan: the UI can be swapped long before the supervisor is.
+```bash
+gh attestation verify zm-web_*_all.deb --repo ZoneMinder/zm-web
+```
 
-**Where it has to run.** On the ZoneMinder host. `zm-api` reads the capture
-daemons' shared memory under `/dev/shm` (`src/zm_shm.rs`) and the event files on
-disk, so it is not a service you can move to another machine. That is a
-property of the API, not of this change, and it is why "one binary on the NVR"
-is the right shape.
+Then open `http://your-server:8080/`. The PHP interface keeps working at `/zm`,
+so you can use both and switch when you are ready.
 
-**Migration.** Nothing here forces Apache off the box. Legacy ZoneMinder keeps
-answering on `/zm` while `zm-api` answers on its own port, so an operator can
-run both, compare, and switch when they are ready — then remove PHP.
+**What it does.** The files go to `/usr/share/zm-web`. A systemd drop-in,
+`zm-api.service.d/20-zm-web.conf`, tells zm-api to serve them, and zm-api
+restarts once to pick that up. Upgrades don't restart it. Removing the package
+puts zm-api back to serving only the API.
 
-**Not done yet.** `zm-api` has no static route today (no `ServeDir` anywhere in
-`src/`), so this option does not exist to install. Everything above is the
-spec for making it exist.
+**In takeover mode** zm-api runs your cameras, so the package doesn't restart
+it. Do that when it suits you, with `sudo systemctl restart zm-api`. Recording
+stops for a few seconds.
+
+**To keep the files but not serve them**, for example because nginx does, put
+`APP_WEB__ENABLED=false` in `/etc/zm-api/zm-api.env` and restart zm-api.
+
+**Settings** for the UI are in `/etc/zm-web/config.js` (see "Runtime
+configuration" below). Upgrades keep your changes. A package always serves the
+site root; for a sub-path, build it yourself.
+
+How the packages are built and tested is in
+[`packaging/README.md`](../packaging/README.md).
 
 ## Runtime configuration
 
@@ -205,8 +178,9 @@ window.__ZM_CONFIG__.apiBase  ->  VITE_API_BASE (build time)  ->  /api/v3
 ```
 
 and derives the WebSocket base (`ws(s)://host/api/v3`) from it. Static hosts
-without a container can edit `dist/config.js` after the build; nothing else in
-the bundle references the API location.
+without a container can edit `dist/config.js` after the build, and the packages
+keep it in `/etc/zm-web/config.js`. Nothing else in the bundle references the
+API location.
 
 ## Serving under a sub-path
 
