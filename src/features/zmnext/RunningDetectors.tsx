@@ -1,53 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import type { Monitor } from '@/types';
-import { usePerms } from '@/features/auth/usePerms';
 import { detectorsOf } from './detectors';
-import type { DetectionState } from './useDetectionSettings';
 import { usePipeline } from './usePipeline';
-import { SettingsForm } from './schema/SettingsForm';
-import type { FormLook } from './schema/formLook';
-
-/**
- * What a zm-next monitor detects with: a form where zm-api takes settings per
- * monitor, and otherwise what it runs now, to read.
- */
-export function DetectionSettings({ monitor, detection, look }: { monitor: Monitor; detection: DetectionState; look: FormLook }) {
-  const { t } = useTranslation();
-  const { can } = usePerms();
-  const { form } = detection;
-
-  let body;
-  if (detection.loading) body = <p className="text-sm text-fg-dim">{t('Loading…')}</p>;
-  else if (!form) body = <RunningDetectors monitor={monitor} />;
-  else {
-    body = (
-      <>
-        {monitor.analysing === 'None' && (
-          <p className="text-sm text-fg-muted mb-3">{t('Nothing is detected while Analysing is None.')}</p>
-        )}
-        <SettingsForm
-          {...form}
-          look={look}
-          disabled={!can('monitors', 'Edit')}
-          onChange={detection.change}
-        />
-      </>
-    );
-  }
-
-  return (
-    <section aria-label={t('Object detection')}>
-      <h4 className={look.section}>{t('Object detection')}</h4>
-      {body}
-    </section>
-  );
-}
 
 /**
  * What the monitor's pipeline runs, read only: it comes from a zm-api that
  * takes no settings per monitor, or from a pipeline stored for this one.
  */
-function RunningDetectors({ monitor }: { monitor: Monitor }) {
+export function RunningDetectors({ monitor }: { monitor: Monitor }) {
   const { t } = useTranslation();
   const { data, isError, isLoading } = usePipeline(monitor);
 

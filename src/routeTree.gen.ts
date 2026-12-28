@@ -43,6 +43,7 @@ import { Route as TimelineIndexRouteImport } from './routes/timeline/index'
 import { Route as ZonesIndexRouteImport } from './routes/zones/index'
 import { Route as EventsEventIdFramesRouteImport } from './routes/events/$eventId_.frames'
 import { Route as EventsEventIdStatsRouteImport } from './routes/events/$eventId_.stats'
+import { Route as MonitorsMonitorIdDetectionRouteImport } from './routes/monitors/$monitorId_.detection'
 import { Route as MonitorsMonitorIdZonesRouteImport } from './routes/monitors/$monitorId_.zones'
 import { Route as SettingsAiClassesRouteImport } from './routes/settings/ai.classes'
 import { Route as SettingsAiDatasetsRouteImport } from './routes/settings/ai.datasets'
@@ -221,6 +222,12 @@ const EventsEventIdStatsRoute = EventsEventIdStatsRouteImport.update({
   path: '/events/$eventId/stats',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MonitorsMonitorIdDetectionRoute =
+  MonitorsMonitorIdDetectionRouteImport.update({
+    id: '/monitors/$monitorId_/detection',
+    path: '/monitors/$monitorId/detection',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const MonitorsMonitorIdZonesRoute = MonitorsMonitorIdZonesRouteImport.update({
   id: '/monitors/$monitorId_/zones',
   path: '/monitors/$monitorId/zones',
@@ -288,6 +295,7 @@ export interface FileRoutesByFullPath {
   '/zones/': typeof ZonesIndexRoute
   '/events/$eventId/frames': typeof EventsEventIdFramesRoute
   '/events/$eventId/stats': typeof EventsEventIdStatsRoute
+  '/monitors/$monitorId/detection': typeof MonitorsMonitorIdDetectionRoute
   '/monitors/$monitorId/zones': typeof MonitorsMonitorIdZonesRoute
   '/settings/ai/classes': typeof SettingsAiClassesRoute
   '/settings/ai/datasets': typeof SettingsAiDatasetsRoute
@@ -330,6 +338,7 @@ export interface FileRoutesByTo {
   '/zones': typeof ZonesIndexRoute
   '/events/$eventId/frames': typeof EventsEventIdFramesRoute
   '/events/$eventId/stats': typeof EventsEventIdStatsRoute
+  '/monitors/$monitorId/detection': typeof MonitorsMonitorIdDetectionRoute
   '/monitors/$monitorId/zones': typeof MonitorsMonitorIdZonesRoute
   '/settings/ai/classes': typeof SettingsAiClassesRoute
   '/settings/ai/datasets': typeof SettingsAiDatasetsRoute
@@ -373,6 +382,7 @@ export interface FileRoutesById {
   '/zones/': typeof ZonesIndexRoute
   '/events/$eventId_/frames': typeof EventsEventIdFramesRoute
   '/events/$eventId_/stats': typeof EventsEventIdStatsRoute
+  '/monitors/$monitorId_/detection': typeof MonitorsMonitorIdDetectionRoute
   '/monitors/$monitorId_/zones': typeof MonitorsMonitorIdZonesRoute
   '/settings/ai/classes': typeof SettingsAiClassesRoute
   '/settings/ai/datasets': typeof SettingsAiDatasetsRoute
@@ -417,6 +427,7 @@ export interface FileRouteTypes {
     | '/zones/'
     | '/events/$eventId/frames'
     | '/events/$eventId/stats'
+    | '/monitors/$monitorId/detection'
     | '/monitors/$monitorId/zones'
     | '/settings/ai/classes'
     | '/settings/ai/datasets'
@@ -459,6 +470,7 @@ export interface FileRouteTypes {
     | '/zones'
     | '/events/$eventId/frames'
     | '/events/$eventId/stats'
+    | '/monitors/$monitorId/detection'
     | '/monitors/$monitorId/zones'
     | '/settings/ai/classes'
     | '/settings/ai/datasets'
@@ -501,6 +513,7 @@ export interface FileRouteTypes {
     | '/zones/'
     | '/events/$eventId_/frames'
     | '/events/$eventId_/stats'
+    | '/monitors/$monitorId_/detection'
     | '/monitors/$monitorId_/zones'
     | '/settings/ai/classes'
     | '/settings/ai/datasets'
@@ -544,6 +557,7 @@ export interface RootRouteChildren {
   ZonesIndexRoute: typeof ZonesIndexRoute
   EventsEventIdFramesRoute: typeof EventsEventIdFramesRoute
   EventsEventIdStatsRoute: typeof EventsEventIdStatsRoute
+  MonitorsMonitorIdDetectionRoute: typeof MonitorsMonitorIdDetectionRoute
   MonitorsMonitorIdZonesRoute: typeof MonitorsMonitorIdZonesRoute
   SettingsAiClassesRoute: typeof SettingsAiClassesRoute
   SettingsAiDatasetsRoute: typeof SettingsAiDatasetsRoute
@@ -792,6 +806,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EventsEventIdStatsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/monitors/$monitorId_/detection': {
+      id: '/monitors/$monitorId_/detection'
+      path: '/monitors/$monitorId/detection'
+      fullPath: '/monitors/$monitorId/detection'
+      preLoaderRoute: typeof MonitorsMonitorIdDetectionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/monitors/$monitorId_/zones': {
       id: '/monitors/$monitorId_/zones'
       path: '/monitors/$monitorId/zones'
@@ -872,6 +893,7 @@ const rootRouteChildren: RootRouteChildren = {
   ZonesIndexRoute: ZonesIndexRoute,
   EventsEventIdFramesRoute: EventsEventIdFramesRoute,
   EventsEventIdStatsRoute: EventsEventIdStatsRoute,
+  MonitorsMonitorIdDetectionRoute: MonitorsMonitorIdDetectionRoute,
   MonitorsMonitorIdZonesRoute: MonitorsMonitorIdZonesRoute,
   SettingsAiClassesRoute: SettingsAiClassesRoute,
   SettingsAiDatasetsRoute: SettingsAiDatasetsRoute,

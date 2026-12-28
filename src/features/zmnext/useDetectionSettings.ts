@@ -80,6 +80,8 @@ export function useDetectionSettings(monitorId: number | null, load: boolean) {
     } : null,
     loading: loading || (schema != null && q.isLoading),
     available,
+    /** A pipeline stored for this monitor is in charge, so these settings do nothing. */
+    stored: q.data?.in_use === false,
     changeCount,
     errorCount: Object.keys(errors).length,
     change: (edited: Settings) => {

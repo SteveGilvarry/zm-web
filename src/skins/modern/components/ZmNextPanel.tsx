@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from '@tanstack/react-router';
 import { Cpu } from 'lucide-react';
 import { Panel } from '@/components/common/Panel';
 import { Button } from '@/components/common/Button';
@@ -30,6 +31,11 @@ export function ZmNextPanel({ monitor }: { monitor: Monitor }) {
       ) : (
         <p className="text-sm text-fg-dim">{t('Loading…')}</p>
       )}
+      <p className="mt-2 text-sm">
+        <Link to="/monitors/$monitorId/detection" params={{ monitorId: String(monitor.id) }} className="text-accent hover:underline">
+          {t('Open the Detection page')}
+        </Link>
+      </p>
     </Panel>
   );
 }

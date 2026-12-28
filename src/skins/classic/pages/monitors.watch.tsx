@@ -4,7 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import {
   AlertCircle, AlertTriangle, Bell, ExternalLink, Filter, FilterX, GalleryHorizontal, Layers, Maximize, Maximize2,
-  Minimize2, Minus, Move, Pause, Pencil, Play, Plus, RefreshCw, SkipBack, SkipForward, Square,
+  Minimize2, Minus, Move, Pause, Pencil, Play, Plus, RefreshCw, ScanSearch, SkipBack, SkipForward, Square,
   Volume2, VolumeX,
 } from 'lucide-react';
 import { ClassicExportMenu } from '@/skins/classic/components/ExportMenu';
@@ -26,6 +26,7 @@ import { useMonitorEvents } from '@/features/monitors/useMonitorEvents';
 import { useAvailableHeight } from '@/features/monitors/useStageFit';
 import { useWatchPage } from '@/features/monitors/useWatchPage';
 import { useWatchArrowKeys } from '@/features/monitors/useWatchArrowKeys';
+import { usesZmNext } from '@/features/zmnext/engine';
 import { SCALE_VALUES } from '@/features/monitors/watchStage';
 import { useMonitorFilterRow } from '@/features/monitors/useMonitorFilterRow';
 import { useWatchCycle, watchCycleMonitors } from '@/features/cycle/useWatchCycle';
@@ -276,6 +277,16 @@ export default function ClassicMonitorWatchPage({ monitorId }: PagePropsMap['mon
             <ClassicIconButton aria-label={t('Edit')} onClick={page.openEditor} className={GREY_SQUARE}>
               <Pencil size={15} aria-hidden />
             </ClassicIconButton>
+            {usesZmNext(monitor) && (
+              <ClassicIconButton
+                aria-label={t('Detection')}
+                title={t('Detection')}
+                onClick={() => { void navigate({ to: '/monitors/$monitorId/detection', params: { monitorId: String(monitorId) } }); }}
+                className={GREY_SQUARE}
+              >
+                <ScanSearch size={15} aria-hidden />
+              </ClassicIconButton>
+            )}
             {/* `#enableAlmBtn`: shown to everyone, usable with Monitors edit
                 once the status has arrived; greyed while alarms are off. */}
             <ClassicIconButton

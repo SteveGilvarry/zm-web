@@ -32,6 +32,7 @@ export type PageKey =
   | 'monitors.edit'
   | 'monitors.watch'
   | 'monitors.zones'
+  | 'monitors.detection'
   | 'zones.all'
   | 'montage'
   | 'montagereview'
@@ -74,6 +75,7 @@ export interface PagePropsMap {
   'monitors.edit': { monitorIds: number[] };
   'monitors.watch': { monitorId: number };
   'monitors.zones': { monitorId: number };
+  'monitors.detection': { monitorId: number };
   'zones.all': Record<never, never>;
   montage: Record<never, never>;
   montagereview: Record<never, never>;
