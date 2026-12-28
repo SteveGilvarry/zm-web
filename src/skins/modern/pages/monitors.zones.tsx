@@ -9,6 +9,7 @@ import type { PagePropsMap } from '@/skins/types';
 import { RequirePerm } from '@/features/auth/RequirePerm';
 import { usePerms } from '@/features/auth/usePerms';
 import { ZoneEditor } from '@/features/zones/ZoneEditor';
+import { UnmaskedZone } from '@/features/zmnext/pipeline/PrivacyNotice';
 import { useIgnoredZoneSettings } from '@/features/zmnext/usePipeline';
 import { useZonesListPage } from '@/features/zones/useZonesListPage';
 import { zoneArea } from '@/features/zones/zoneArea';
@@ -130,6 +131,7 @@ export default function MonitorZonesPage({ monitorId }: PagePropsMap['monitors.z
                       defaultPlayer={monitor.default_player}
                       orientation={monitor.orientation}
                       ignored={ignoredSettings}
+                      typeNote={(type) => <UnmaskedZone monitor={monitor} type={type} />}
                     />
                   </div>
                 </RequirePerm>

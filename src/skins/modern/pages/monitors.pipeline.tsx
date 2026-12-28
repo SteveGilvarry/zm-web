@@ -16,10 +16,10 @@ export default function MonitorPipelinePage({ monitorId }: PagePropsMap['monitor
   const { t } = useTranslation();
   const page = usePipelineEditor(monitorId);
   const actions = usePipelineActions(page);
-  useDocumentTitle(t('Pipeline'));
+  useDocumentTitle(t('Stages'));
 
   return (
-    <AppShell title={t('Pipeline')}>
+    <AppShell title={t('Stages')}>
       <main className="flex-1 min-h-0 min-w-0 flex flex-col">
         <div className="flex items-center gap-3 px-3 min-h-11 py-1 shrink-0 flex-wrap border-b border-border-subtle bg-surface text-sm">
           <nav aria-label={t('Breadcrumb')} className="flex items-center gap-2 min-w-0">
@@ -32,7 +32,11 @@ export default function MonitorPipelinePage({ monitorId }: PagePropsMap['monitor
               {page.monitor?.name ?? t('Monitor {{id}}', { id: monitorId })}
             </Link>
             <span className="text-fg-faint" aria-hidden>/</span>
-            <span className="text-fg" aria-current="page">{t('Pipeline')}</span>
+            <Link to="/monitors/$monitorId/detection" params={{ monitorId: String(monitorId) }} className="text-fg-dim hover:text-fg transition-colors">
+              {t('Detection')}
+            </Link>
+            <span className="text-fg-faint" aria-hidden>/</span>
+            <span className="text-fg" aria-current="page">{t('Stages')}</span>
           </nav>
           <div className="ms-auto flex items-center gap-2">
             {actions.map((a) => (

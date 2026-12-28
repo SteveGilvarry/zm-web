@@ -164,10 +164,10 @@ export function freeId(stages: Stage[], kind: string, infos: Infos): string {
  * Add a stage where it can run: under the selected one if that feeds it, else
  * the first that does, else under a decoder added for it.
  */
-export function addStage(stages: Stage[], kind: string, selectedKey: string | null, infos: Infos): { stages: Stage[]; added: Stage } {
+export function addStage(stages: Stage[], kind: string, selectedKey: string | null, infos: Infos, settings: Settings = {}): { stages: Stage[]; added: Stage } {
   const make = (k: string, inside: Stage[], cfg: Settings = {}): Stage =>
     ({ key: newKey(), id: freeId(inside, k, infos), kind: k, cfg, rest: {}, children: [] });
-  const added = make(kind, stages);
+  const added = make(kind, stages, settings);
   const fits = (parentKey: string | null) => {
     const p = placeStages(withStage(stages, parentKey, added), infos).find((q) => q.stage.key === added.key)!;
     return !cannotRead(p, infos) && !wrongFormat(p, infos);

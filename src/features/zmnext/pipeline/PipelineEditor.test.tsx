@@ -5,16 +5,19 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { renderRoute } from '@/test/renderRoute';
 import { setupMockServer, server, db } from '@/test/msw/server';
-import { makeMonitor } from '@/test/fixtures';
+import { makeMonitor, makeZone } from '@/test/fixtures';
 import { TEST_PLUGINS } from './testPlugins';
 
 setupMockServer();
 
+const OWN = { conf_threshold: 0.35 };
 const GENERATED = { plugins: [{ id: 'detect', kind: 'decode_detect', cfg: { conf_threshold: 0.35 } }] };
 let graph: { plugins: object[] };
 let stored: boolean;
 let calls: string[];
 let sent: { plugins: Record<string, unknown>[] }[];
+let detection: { settings: object; effective: object };
+let zones: { name: string; type: string }[];
 let problems: { path: string; message: string }[];
 
 beforeEach(() => {
@@ -23,6 +26,8 @@ beforeEach(() => {
   calls = [];
   sent = [];
   problems = [];
+  detection = { settings: {}, effective: OWN };
+  zones = [];
   const answer = () => HttpResponse.json({ monitor_id: 1, stored, graph });
   const note = (what: string, reply: (body: never) => Response) => async ({ request }: { request: Request }) => {
     calls.push(what);
@@ -32,7 +37,8 @@ beforeEach(() => {
   server.use(
     http.get('/api/v3/zmnext/plugins', note('plugins', () => HttpResponse.json({ plugins: TEST_PLUGINS }))),
     http.get('/api/v3/zmnext/models', () => HttpResponse.json({ models: [{ name: 'faces.onnx' }, { name: 'server.onnx', class_names: ['person', 'car'] }, { name: 'small.onnx', input_size: 320 }] })),
-    http.get('/api/v3/monitors/:id/detection', () => HttpResponse.json({ settings: {}, effective: {}, defaults: { model_path: 'server.onnx' }, in_use: false })),
+    http.get('/api/v3/monitors/:id/detection', () => HttpResponse.json({ ...detection, defaults: { model_path: 'server.onnx' }, in_use: !stored })),
+    http.get('/api/v3/monitors/:id/zones', () => HttpResponse.json({ items: zones.map((z, i) => makeZone({ id: i + 1, ...z })), total: zones.length, per_page: 100, current_page: 1, last_page: 1 })),
     http.get('/api/v3/monitors/:id/pipeline', note('read', answer)),
     http.post('/api/v3/monitors/:id/pipeline/validate', note('check', () => HttpResponse.json({ valid: problems.length === 0, errors: problems }))),
     http.put('/api/v3/monitors/:id/pipeline', note('save', (body) => {
@@ -64,14 +70,14 @@ async function add(label: string) {
 describe('without zm-next', () => {
   it('asks for nothing on zmc, and says why', async () => {
     open({ capture_engine: 'zmc', zmnext_available: true });
-    expect(await screen.findByText(/runs on zmc, which has no pipeline/, {}, { timeout: 5_000 })).toBeInTheDocument();
+    expect(await screen.findByText(/runs on zmc, which has no stages/, {}, { timeout: 5_000 })).toBeInTheDocument();
     expect(calls).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
   it('asks an older zm-api once', async () => {
     server.use(http.get('/api/v3/zmnext/plugins', () => { calls.push('plugins'); return HttpResponse.json({}, { status: 404 }); }));
     open();
-    expect(await screen.findByText(/can't be edited on this server/, {}, { timeout: 5_000 })).toBeInTheDocument();
+    expect(await screen.findByText(/can't be shown on this server/, {}, { timeout: 5_000 })).toBeInTheDocument();
     expect(calls).toEqual(['plugins']);
   });
 });
@@ -88,7 +94,7 @@ describe.each(['modern', 'classic'] as const)('the pipeline page in the %s skin'
     expect(screen.getByLabelText('Comes after')).toHaveDisplayValue('Object detection (detect)');
     await userEvent.type(screen.getByLabelText('Keep a lost object for (frames)'), '50');
     await click('Save');
-    const dialog = within(await screen.findByRole('dialog', { name: 'Save this pipeline' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Save these stages' }));
     expect(dialog.getByText(/do nothing until you go back to the default/)).toBeInTheDocument();
     expect(calls).not.toContain('save');
     await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
@@ -139,10 +145,9 @@ describe('the pipeline page', () => {
   });
 
   it('stops at what is missing before it asks zm-api', async () => {
+    graph = { plugins: [{ id: 'dec', kind: 'decode_ffmpeg', cfg: { output_format: 'rgb24' }, children: [{ id: 'who', kind: 'recognize_face', cfg: {} }] }] };
     open();
-    await tree();
-    await add('Face recognition');
-    expect(screen.getByLabelText('Comes after')).toHaveDisplayValue('Decode video (decode_ffmpeg)');
+    await userEvent.click((await tree()).getByRole('button', { name: /^Face recognition/ }));
     await click('Add to Known people');
     await click('Save');
     const panel = within(screen.getByRole('region', { name: 'Face recognition' }));
@@ -155,8 +160,8 @@ describe('the pipeline page', () => {
     await click('Save');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0].plugins[1].children).toEqual([
-      { id: 'recognize_face', kind: 'recognize_face', cfg: { detector_model_path: { $model: 'faces.onnx' }, gallery: [{ name: 'Sam', area: [[1, 2], [3, 4]] }] } },
+    expect(sent[0].plugins[0].children).toEqual([
+      { id: 'who', kind: 'recognize_face', cfg: { detector_model_path: { $model: 'faces.onnx' }, gallery: [{ name: 'Sam', area: [[1, 2], [3, 4]] }] } },
     ]);
   });
 
@@ -236,16 +241,172 @@ describe('the pipeline page', () => {
     open();
     await tree();
     await click('Show as JSON');
-    const box = screen.getByLabelText('Pipeline (JSON)');
+    const box = screen.getByLabelText('Stages (JSON)');
     expect(box).toHaveValue(JSON.stringify(GENERATED, null, 2));
     await userEvent.clear(box);
     await userEvent.paste('{"plugins": [{}]}');
     await click('Use this');
-    expect(screen.getByText(/This is not a pipeline/)).toBeInTheDocument();
+    expect(screen.getByText(/These are not stages/)).toBeInTheDocument();
     await userEvent.clear(box);
     await userEvent.paste('{"plugins": [{"kind": "mystery", "cfg": {"a": 1}}]}');
     await click('Use this');
     expect(screen.getByRole('region', { name: 'mystery' })).toBeInTheDocument();
     expect(screen.getByLabelText('Settings (JSON)')).toHaveValue('{"a":1}');
+  });
+
+  it("starts from the monitor's own detection settings, and names its model as a pipeline does", async () => {
+    detection = { settings: { conf_threshold: 0.6, model_path: 'small.onnx' }, effective: { conf_threshold: 0.6, model_path: 'small.onnx', input_size: 320, not_in_schema: 1 } };
+    open();
+    await tree();
+    expect(screen.getByLabelText('Minimum confidence')).toHaveValue(0.6);
+    expect(button('Save')).toBeDisabled();
+    await add('Tracker');
+    await click('Save');
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].plugins[0].cfg).toEqual({ conf_threshold: 0.6, input_size: 320, model_path: { $model: 'small.onnx' } });
+  });
+
+  it('shows no stages while the settings they start from cannot be read', async () => {
+    server.use(http.get('/api/v3/monitors/:id/detection', () => HttpResponse.json({}, { status: 400 })));
+    open();
+    expect(await screen.findByRole('button', { name: 'Retry' }, { timeout: 5_000 })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Stages' })).not.toBeInTheDocument();
+  });
+
+  it('gives each MQTT connection a name and a topic of its own', async () => {
+    open();
+    await tree();
+    await add('MQTT');
+    expect(screen.queryByText(/client name that no other monitor uses/)).not.toBeInTheDocument();
+    await add('MQTT');
+    await click('Save');
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(JSON.stringify(sent[0])).toContain('"client_id":"zm-next-1","base_topic":"zm-next/1"');
+    expect(JSON.stringify(sent[0])).toContain('"client_id":"zm-next-1-2","base_topic":"zm-next/1"');
+  });
+
+  it('lists what cannot work here apart, with the reason', async () => {
+    open();
+    await tree();
+    await click('Add a stage');
+    const apart = within(within(screen.getByRole('dialog')).getByRole('region', { name: "Can't be used on this server" }));
+    expect(apart.getByText('Face recognition')).toBeInTheDocument();
+    expect(apart.getByText(/told the size of its pictures/)).toBeInTheDocument();
+    expect(apart.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('puts a stage inside the one that feeds it, and moves to what was opened', async () => {
+    open();
+    await tree();
+    await add('Tracker');
+    expect(screen.getByRole('heading', { name: 'Tracker' })).toHaveFocus();
+    const detector = button(/^Object detection/);
+    expect(within(detector.closest('li')!).getByRole('button', { name: /^Tracker/ })).toBeInTheDocument();
+    await click('All stages');
+    expect(button(/^Tracker/)).toHaveFocus();
+    await userEvent.click(detector);
+    expect(screen.getByRole('heading', { name: 'Object detection' })).toHaveFocus();
+  });
+
+  it('warns about a rule that cannot trigger, and results nobody gets', async () => {
+    graph = { plugins: [{ id: 'detect', kind: 'decode_detect', cfg: {} }, { id: 'track', kind: 'tracker', cfg: {} }, { id: 'rules', kind: 'analytics_rules', cfg: { rules: [{ type: 'intrusion', name: 'Drive' }] } }] };
+    open();
+    await userEvent.click((await tree()).getByRole('button', { name: /^Rules.*Has a warning/ }));
+    expect(screen.getByText(/Rule Drive never triggers: it needs an area/)).toBeInTheDocument();
+    expect(screen.getByText(/Nobody receives what it finds/)).toBeInTheDocument();
+    // The kind of rule before where it applies, not by alphabet.
+    const rule = within(screen.getByRole('group', { name: 'Rules: Drive' }));
+    expect(rule.getAllByText(/^(Name|Kind of rule|Area|Line)$/).map((l) => l.textContent)).toEqual(['Name', 'Kind of rule', 'Area', 'Line']);
+    await add('MQTT');
+    await userEvent.click(button(/^Rules/));
+    expect(screen.queryByText(/Nobody receives what it finds/)).not.toBeInTheDocument();
+  });
+
+  it('asks before it throws typed JSON away', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    open();
+    await tree();
+    await click('Show as JSON');
+    await click('Cancel');
+    expect(ask).not.toHaveBeenCalled();
+    await click('Show as JSON');
+    await userEvent.type(screen.getByLabelText('Stages (JSON)'), ' ');
+    await click('Cancel');
+    expect(ask).toHaveBeenCalledWith('Discard your changes?');
+    expect(screen.getByLabelText('Stages (JSON)')).toBeInTheDocument();
+    ask.mockReturnValue(true);
+    await click('Cancel');
+    expect(screen.queryByLabelText('Stages (JSON)')).not.toBeInTheDocument();
+  });
+
+  it('asks before Refresh drops a change, in classic', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    open(undefined, 'classic');
+    await tree();
+    await add('Tracker');
+    await click('Refresh');
+    expect(ask).toHaveBeenCalledWith('Discard your changes?');
+    expect(screen.getByRole('region', { name: 'Tracker' })).toBeInTheDocument();
+    ask.mockReturnValue(true);
+    await click('Refresh');
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Tracker' })).not.toBeInTheDocument());
+  });
+});
+
+describe('a monitor with a privacy zone', () => {
+  const HIDDEN = { name: 'Neighbour', type: 'Privacy' };
+
+  it('says why its stages cannot be saved', async () => {
+    zones = [{ name: 'Drive', type: 'Active' }, HIDDEN];
+    open();
+    await tree();
+    expect(screen.getByRole('alert')).toHaveTextContent('has a privacy zone (Neighbour)');
+    await add('Tracker');
+    expect(button('Save')).toBeDisabled();
+    expect(button('Reset')).toBeEnabled();
+  });
+
+  it('says what is recorded when its stages were saved before', async () => {
+    zones = [HIDDEN];
+    stored = true;
+    open();
+    await tree();
+    expect(screen.getByRole('alert')).toHaveTextContent("it isn't blacked out");
+    expect(button('Back to default')).toBeEnabled();
+  });
+
+  it('looks again when saving, for one drawn meanwhile', async () => {
+    open();
+    await tree();
+    await add('Tracker');
+    zones = [HIDDEN];
+    await click('Save');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Neighbour');
+    expect(button('Save')).toBeDisabled();
+    expect(calls).not.toContain('check');
+  });
+
+  it('looks once more after the question', async () => {
+    open();
+    await tree();
+    await add('Tracker');
+    await click('Save');
+    const dialog = await screen.findByRole('dialog', { name: 'Save these stages' });
+    zones = [HIDDEN];
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Neighbour');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it('saves nothing when the zones cannot be read', async () => {
+    server.use(http.get('/api/v3/monitors/:id/zones', () => HttpResponse.json({}, { status: 403 })));
+    open();
+    await tree();
+    expect(screen.getByRole('alert')).toHaveTextContent("Could not read this monitor's zones");
+    await add('Tracker');
+    expect(button('Save')).toBeDisabled();
   });
 });

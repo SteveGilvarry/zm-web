@@ -52,7 +52,7 @@ const ROUTES: Array<{ id: string; path: string; heading: RegExp; anonymous?: tru
   { id: '/monitors/edit', path: '/monitors/edit', heading: /^Edit monitors$/ },
   { id: '/monitors/$monitorId_/zones', path: '/monitors/1/zones', heading: /^Zones$/ },
   { id: '/monitors/$monitorId_/detection', path: '/monitors/1/detection', heading: /^Detection$/ },
-  { id: '/monitors/$monitorId_/pipeline', path: '/monitors/1/pipeline', heading: /^Pipeline$/ },
+  { id: '/monitors/$monitorId_/pipeline', path: '/monitors/1/pipeline', heading: /^Stages$/ },
   { id: '/montage/', path: '/montage', heading: /^Montage$/ },
   { id: '/montagereview/', path: '/montagereview', heading: /^Montage Review$/ },
   { id: '/reports/', path: '/reports', heading: /^Reports$/ },

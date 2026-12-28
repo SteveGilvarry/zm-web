@@ -39,7 +39,7 @@ export function useDetectionSettings(monitorId: number | null) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const enabled = monitorId != null;
-  const { plugins, models, loading } = usePlugins(enabled);
+  const { plugins, models, available, loading } = usePlugins(enabled);
   const schema = useMemo(() => {
     const s = plugins.find((p) => p.kind === DETECTOR)?.schema;
     return isRecord(s) && isRecord(s.properties) ? (s as SettingSchema) : null;
@@ -81,6 +81,8 @@ export function useDetectionSettings(monitorId: number | null) {
     refetch: () => { if (schema) void q.refetch(); },
     /** A pipeline stored for this monitor is in charge, so these settings do nothing. */
     stored: q.data?.in_use === false,
+    /** This server's stages can be shown and edited. */
+    hasStages: available === true,
     changeCount,
     change: (edited: Settings) => {
       let next = edited;

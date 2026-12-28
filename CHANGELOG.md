@@ -17,6 +17,11 @@ silently doing nothing.
   looks, when it records and whether it is working, beside the live picture.
   The detection settings moved there from the monitor editor. Monitors on
   zmc are unchanged.
+- **The stages behind it**, under Advanced on that page: add, move, set up and
+  remove what zm-next runs for one monitor, such as tracking, rules, number
+  plates and MQTT, or edit it all as JSON. A monitor follows its own settings
+  until you save its stages, and can go back to them. Stages can't be saved for
+  a monitor with a privacy zone, because zm-api would then record that part.
 
 ## [1.0.0-alpha.1] - 2026-12-28
 

@@ -163,10 +163,16 @@ describe.each(SKINS)('the Detection page, %s', (skin) => {
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
+  it('leads to the stages where this server can show them', async () => {
+    open({}, { skin });
+    expect(await screen.findByRole('link', { name: 'Advanced: the stages' }, { timeout: 5_000 })).toHaveAttribute('href', '/monitors/1/pipeline');
+    expect(screen.queryByRole('button', { name: 'Back to default' })).not.toBeInTheDocument();
+  });
+
   it('leaves a stored pipeline alone', async () => {
     stored.in_use = false;
     open({}, { skin });
-    expect(await (await looksFor()).findByText(/From the pipeline stored for this monitor/)).toBeInTheDocument();
+    expect(await (await looksFor()).findByText(/This monitor runs its own stages/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Minimum confidence')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
@@ -176,6 +182,51 @@ describe.each(SKINS)('the Detection page, %s', (skin) => {
     open({}, { skin });
     expect(await (await looksFor()).findByText('yolo26n.onnx')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Advanced: the stages' })).not.toBeInTheDocument();
+  });
+});
+
+describe('a monitor with stages of its own', () => {
+  beforeEach(() => { stored.in_use = false; });
+
+  it('goes back to the default, after asking', async () => {
+    server.use(http.delete('/api/v3/monitors/:id/pipeline', () => {
+      calls.push('clear');
+      stored.in_use = true;
+      return HttpResponse.json(null);
+    }));
+    open();
+    await userEvent.click(await (await looksFor()).findByRole('button', { name: 'Back to default' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Back to default' }));
+    expect(writes()).toEqual([]);
+    await userEvent.click(dialog.getByRole('button', { name: 'Back to default' }));
+    expect(await (await looksFor()).findByLabelText('Minimum confidence')).toBeInTheDocument();
+    expect(writes()).toEqual(['clear']);
+  });
+
+  it('keeps its stages when going back is refused', async () => {
+    server.use(http.delete('/api/v3/monitors/:id/pipeline', () => HttpResponse.json({ error_message: 'not now' }, { status: 409 })));
+    open();
+    await userEvent.click(await (await looksFor()).findByRole('button', { name: 'Back to default' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Back to default' }));
+    expect(await screen.findByText('not now')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to default' })).toBeEnabled();
+  });
+
+  it('does not offer it without Monitors edit', async () => {
+    open({}, { perms: { monitors: 'View' } });
+    expect(await (await looksFor()).findByText(/This monitor runs its own stages/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back to default' })).not.toBeInTheDocument();
+  });
+
+  it('never says a privacy zone is blacked out', async () => {
+    zones = [makeZone({ id: 1, monitor_id: 1, name: 'Drive', type: 'Active' }), makeZone({ id: 4, monitor_id: 1, name: 'Neighbour', type: 'Privacy' })];
+    open();
+    const where = await part('Looks in');
+    expect(await where.findByText(/^Not blacked out/)).toHaveTextContent('Neighbour');
+    expect(where.getByText('Drive')).toBeInTheDocument();
+    expect(where.queryByText('Blacked out:')).not.toBeInTheDocument();
   });
 });
 

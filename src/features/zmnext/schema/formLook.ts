@@ -25,7 +25,7 @@ export const MODERN_LOOK: FormLook = {
   group: 'min-w-0 md:col-span-2',
   section: 'text-label font-medium text-fg-muted pt-2 pb-1 mb-3 border-b border-border-subtle',
   heading: 'text-label font-medium text-fg-muted mb-3',
-  hint: 'text-xs text-fg-dim mt-1 leading-relaxed',
-  error: 'text-xs text-danger mt-1 leading-relaxed',
+  hint: 'text-sm text-fg-muted mt-1',
+  error: 'text-sm text-danger mt-1',
   control: (invalid) => fieldClasses('md', invalid),
 };

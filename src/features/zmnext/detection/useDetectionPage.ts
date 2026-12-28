@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/auth';
 import { usesZmNext } from '../engine';
 import { useDetectionSettings } from '../useDetectionSettings';
 import { useLiveDetections } from '../useLiveDetections';
+import { useBackToDefault } from '../pipeline/useBackToDefault';
 import { useZmNextStatus } from '../useZmNextStatus';
 import { workingState } from './workingState';
 import { zoneRoles } from './zoneRoles';
@@ -65,6 +66,8 @@ export function useDetectionPage(monitorId: number) {
     onError: toast.apiError,
   });
 
+  const backToDefault = useBackToDefault(monitorId);
+
   const [refreshes, setRefreshes] = useState(0);
 
   return {
@@ -99,6 +102,7 @@ export function useDetectionPage(monitorId: number) {
     save: () => { if (detection.check()) save.mutate(); },
     reset: detection.reset,
     busy: save.isPending,
+    backToDefault,
   };
 }
 

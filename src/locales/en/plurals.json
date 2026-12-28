@@ -157,6 +157,8 @@
   "Password must be at least {{count}} characters._other": "Password must be at least {{count}} characters.",
   "Presets ({{count}})_one": "Presets ({{count}})",
   "Presets ({{count}})_other": "Presets ({{count}})",
+  "Remove this stage and the {{count}} below it?_one": "Remove this stage and the {{count}} below it?",
+  "Remove this stage and the {{count}} below it?_other": "Remove this stage and the {{count}} below it?",
   "Restarted {{count}}× since boot_one": "Restarted {{count}}× since boot",
   "Restarted {{count}}× since boot_other": "Restarted {{count}}× since boot",
   "Restarting {{count}} monitor_one": "Restarting {{count}} monitor",

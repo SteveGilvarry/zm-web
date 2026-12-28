@@ -64,12 +64,27 @@ export function settingLabel(key: string, schema: SettingSchema): string {
 
 export const isGroup = (s: SettingSchema) => ['group', 'items'].includes(fieldKind(s));
 
+/**
+ * The order people meet these settings in: what it is, what it looks for, how
+ * sure, then when and where to. zm-api sends a plugin's settings by alphabet.
+ * One that isn't here follows, as it came.
+ */
+const ORDER = new Map([
+  'name', 'type', 'host', 'port', 'url', 'auth_header', 'username', 'password', 'base_topic', 'server_url', 'model', 'api_key',
+  'model_path', 'detector_model_path', 'embedder_model_path', 'ocr_model_path', 'class_filter', 'prompts', 'labels', 'classes',
+  'polygon', 'line', 'direction', 'seconds', 'prompt', 'trigger_types', 'event_types', 'interval_sec',
+  'conf_threshold', 'match_threshold', 'still_after', 'roi_motion', 'motion_events', 'max_fps', 'input_size',
+  'find_in', 'formats', 'watchlist', 'keep_days', 'max_age', 'min_hits', 'class_gated', 'stationary_sec', 'realert_on_move', 'cooldown_sec',
+  'limit_kmh', 'scale', 'output_format', 'codec', 'bitrate', 'gate', 'pixel_threshold', 'min_changed_pixels', 'cooldown_frames', 'client_id',
+].map((key, i) => [key, i]));
+
 /** The settings a form offers, groups last, in the order of `only`: not zm-api's own, and a deprecated one only while it is set. */
 export function offeredSettings(schema: SettingSchema, value: Settings, only?: ReadonlySet<string>): [string, SettingSchema][] {
-  const place = new Map([...(only ?? [])].map((key, i) => [key, i]));
+  const place = only ? new Map([...only].map((key, i) => [key, i])) : ORDER;
+  const at = (key: string) => place.get(key) ?? place.size;
   return Object.entries(schema.properties ?? {}).filter(([key, s]) =>
     !s['x-server'] && (!s.deprecated || key in value) && (!only || only.has(key)))
-    .sort(([a, x], [b, y]) => Number(isGroup(x)) - Number(isGroup(y)) || (place.get(a) ?? 0) - (place.get(b) ?? 0));
+    .sort(([a, x], [b, y]) => Number(isGroup(x)) - Number(isGroup(y)) || at(a) - at(b));
 }
 
 /** `value` with one setting changed. `undefined`, and an object left empty, take the setting out. */

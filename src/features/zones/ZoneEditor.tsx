@@ -34,6 +34,8 @@ interface ZoneEditorProps {
   orientation?: string | null;
   /** Settings the monitor's capture engine doesn't use; the form leaves them out. */
   ignored?: ReadonlySet<ZoneSettingField>;
+  /** What to say about a zone of this type, under its Type. */
+  typeNote?: (type: string) => ReactNode;
 }
 
 /**
@@ -41,7 +43,7 @@ interface ZoneEditorProps {
  * list and the form beside it. State and verbs come from `useZoneEditor`,
  * which the classic skin's legacy-layout page uses too.
  */
-export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange, defaultPlayer, orientation, ignored }: ZoneEditorProps) {
+export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange, defaultPlayer, orientation, ignored, typeNote }: ZoneEditorProps) {
   const { t } = useTranslation();
   const editor = useZoneEditor({ monitorId, width, height, openZoneId, onSelectionChange, ignored });
   const tool = useObjectSizeTool(editor);
@@ -116,7 +118,7 @@ export function ZoneEditor({ monitorId, width, height, openZoneId, onSelectionCh
           )}
         </div>
 
-        {draft && <ZoneForm editor={editor} tool={tool} />}
+        {draft && <ZoneForm editor={editor} tool={tool} typeNote={typeNote} />}
       </div>
     </div>
   );
@@ -255,7 +257,7 @@ function ObjectSizeSettings({ tool }: { tool: ObjectSizeToolState }) {
   );
 }
 
-function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeToolState }) {
+function ZoneForm({ editor, tool, typeNote }: { editor: ZoneEditorState; tool: ObjectSizeToolState; typeNote?: (type: string) => ReactNode }) {
   const { t } = useTranslation();
   const draft = editor.draft!;
   const enabled = editor.enabled!;
@@ -299,6 +301,7 @@ function ZoneForm({ editor, tool }: { editor: ZoneEditorState; tool: ObjectSizeT
         </select>
       </Field>
       <div className="text-xs text-fg-dim italic px-1">{zoneTypeHint(draft.type, t)}</div>
+      {typeNote?.(draft.type)}
       {!limited && (
         <>
           <Field label={t('Preset')}>

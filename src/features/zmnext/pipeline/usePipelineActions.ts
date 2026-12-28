@@ -5,9 +5,11 @@ import type { PipelineEditorState } from './usePipelineEditor';
 export function usePipelineActions(page: PipelineEditorState) {
   const { t } = useTranslation();
   if (!page.available || !page.canEdit) return [];
+  // The text has its own two buttons, and isn't the stages yet.
+  const typing = page.json != null;
   return [
-    ...(page.stored ? [{ key: 'clear', label: t('Back to default'), run: page.askToClear, disabled: page.busy, primary: false }] : []),
-    { key: 'reset', label: t('Reset'), run: page.reset, disabled: page.busy || !page.changed, primary: false },
-    { key: 'save', label: t('Save'), run: page.save, disabled: page.busy || !page.changed || page.empty, primary: true },
+    ...(page.stored ? [{ key: 'clear', label: t('Back to default'), run: page.backToDefault.ask, disabled: page.busy, primary: false }] : []),
+    { key: 'reset', label: t('Reset'), run: page.reset, disabled: page.busy || !page.changed || typing, primary: false },
+    { key: 'save', label: t('Save'), run: page.save, disabled: page.busy || !page.changed || typing || page.empty || !page.canSave, primary: true },
   ];
 }

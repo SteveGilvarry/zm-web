@@ -17,12 +17,13 @@ export function RunningDetectors({ monitor }: { monitor: Monitor }) {
   if (detectors.length === 0) {
     return (
       <p className="text-sm text-fg-muted">
-        {monitor.analysing === 'None' ? t('Nothing is detected while Analysing is None.') : t('This monitor runs no detector.')}
+        {monitor.analysing === 'None' && !data.stored ? t('Nothing is detected while Analysing is None.') : t('This monitor runs no detector.')}
       </p>
     );
   }
   return (
     <>
+      {data.stored && <p className="text-sm text-fg-muted mb-3">{t("This monitor runs its own stages. Its detection settings and Analysing don't apply.")}</p>}
       {detectors.map((d) => (
         <dl key={d.id} className="grid grid-cols-2 gap-x-6 gap-y-3 mb-3">
           {[
@@ -38,11 +39,7 @@ export function RunningDetectors({ monitor }: { monitor: Monitor }) {
           ))}
         </dl>
       ))}
-      <p className="text-xs text-fg-dim">
-        {data.stored
-          ? t('This monitor runs its own pipeline.')
-          : t("Set in zm-api's configuration for every zm-next monitor. It can't be changed here.")}
-      </p>
+      {!data.stored && <p className="text-sm text-fg-muted">{t("Set in zm-api's configuration for every zm-next monitor. It can't be changed here.")}</p>}
     </>
   );
 }

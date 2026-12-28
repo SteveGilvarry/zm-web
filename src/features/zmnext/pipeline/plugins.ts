@@ -24,6 +24,10 @@ export interface PluginInfo {
   publishes: string[];
   /** Whether to offer it. The others still show where a pipeline has one. */
   offered: boolean;
+  /** It does nothing until it is told the size of its pictures, and zm-api doesn't tell it. */
+  needsSize: boolean;
+  /** The settings that name a model it can't do without, and that the server has no default for. */
+  ownModels: string[];
 }
 
 /** In the order a pipeline is usually built. An unknown group goes last. */
@@ -33,6 +37,9 @@ export const GROUPS = ['detect', 'track', 'understand', 'output', 'motion', 'vid
 const COMPOSED = new Set(['source', 'record']);
 /** `zones` is read by no other stage yet, and masks are set up elsewhere. */
 const NOT_OFFERED = new Set(['capture_rtsp_multi', 'capture_file', 'store', 'zones', 'privacy_mask', 'hello']);
+
+/** These work the size of their pictures out, or have it from zm-api. */
+const KNOWS_SIZE = new Set(['lpr', 'zones', 'privacy_mask', 'motion_pixel_diff', 'review_export']);
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const frames = (v: unknown): Frames | undefined => (v === 'compressed' || v === 'decoded' ? v : undefined);
@@ -53,18 +60,21 @@ export function describePlugins(plugins: ZmNextPlugin[]): Map<string, PluginInfo
     const fr = isRecord(s['x-frames']) ? s['x-frames'] : {};
     const ev = isRecord(s['x-events']) ? s['x-events'] : {};
     const group = typeof ui.group === 'string' ? ui.group : 'other';
+    const schema = settingsOf(kind, s);
     return [kind, {
       kind,
       label: typeof ui.label === 'string' ? ui.label : kind,
       summary: typeof ui.summary === 'string' ? ui.summary : undefined,
       group,
-      schema: settingsOf(kind, s),
+      schema,
       takes: frames(fr.in),
       sends: frames(fr.out),
       pixels: strings(fr.pixels),
       needs: strings(ev.in),
       publishes: strings(ev.out),
       offered: !NOT_OFFERED.has(kind) && !COMPOSED.has(group) && (!labelled || isRecord(s['x-ui'])),
+      needsSize: schema?.properties?.frame_width?.['x-server'] === true && !KNOWS_SIZE.has(kind),
+      ownModels: (schema?.required ?? []).filter((key) => schema?.properties?.[key]?.['x-choices'] === 'models'),
     }];
   }));
 }

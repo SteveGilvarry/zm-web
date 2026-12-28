@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/common/Button';
@@ -5,19 +6,19 @@ import { errorsFromDetails, type SettingSchema } from '../schema/pluginSchema';
 import { SettingsForm } from '../schema/SettingsForm';
 import type { FormLook } from '../schema/formLook';
 import { countStages, type Placed } from './stages';
+import { StageNotes } from './StageNotes';
 import type { PipelineEditorState } from './usePipelineEditor';
 
 /** For a kind this zm-next says nothing about: its settings as they are. */
 const UNKNOWN: SettingSchema = { properties: { cfg: { title: 'Settings (JSON)' } } };
 
 /** The open stage: its name, what feeds it, and its settings. Keyed on the stage. */
-export function StagePanel({ page, placed, look }: { page: PipelineEditorState; placed: Placed; look: FormLook }) {
+export function StagePanel({ page, placed, look, heading }: { page: PipelineEditorState; placed: Placed; look: FormLook; heading: Ref<HTMLHeadingElement> }) {
   const { t } = useTranslation();
   const { stage } = placed;
   const info = page.infos.get(stage.kind);
   const label = t(info?.label ?? stage.kind);
   const errors = page.errors[stage.key] ?? errorsFromDetails(null);
-  const { missing, format } = page.warnings(placed);
   const below = countStages(stage) - 1;
   const parents = page.parents(stage);
   const parentKey = placed.parent?.key ?? null;
@@ -28,8 +29,8 @@ export function StagePanel({ page, placed, look }: { page: PipelineEditorState; 
     <section aria-label={label}>
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-fg">{label}</h2>
-          {info?.summary && <p className="text-xs text-fg-dim mt-1">{t(info.summary)}</p>}
+          <h2 ref={heading} tabIndex={-1} className="text-base font-semibold text-fg outline-none">{label}</h2>
+          {info?.summary && <p className="text-sm text-fg-muted mt-1">{t(info.summary)}</p>}
         </div>
         {page.canEdit && (
           <Button
@@ -47,28 +48,7 @@ export function StagePanel({ page, placed, look }: { page: PipelineEditorState; 
       </div>
 
       {errors[''] && <p role="alert" className="text-sm text-danger mb-3">{errors['']}</p>}
-      {missing && (
-        <p className="text-sm text-warn mb-3">
-          {missing.length > 0
-            ? t('Nothing here gives it anything to work on. Add one of: {{stages}}.', { stages: missing.map((m) => t(m)).join(', ') })
-            : t('Nothing here gives it anything to work on.')}
-        </p>
-      )}
-      {format && (
-        <p className="text-sm text-warn mb-3">
-          {t("It can't read {{format}} pictures.", { format: format.has })}{' '}
-          {format.better && placed.decoder ? (
-            <button
-              type="button"
-              disabled={disabled}
-              className="text-accent hover:underline disabled:opacity-50"
-              onClick={() => page.setSettings(placed.decoder!.key, { ...placed.decoder!.cfg, output_format: format.better })}
-            >
-              {t('Decode to {{format}}', { format: format.better })}
-            </button>
-          ) : t('Give it a Decode video stage of its own.')}
-        </p>
-      )}
+      <StageNotes page={page} placed={placed} disabled={disabled} />
 
       <div className={`${look.grid} mb-4`}>
         <div className={look.row}>

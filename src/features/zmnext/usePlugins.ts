@@ -28,6 +28,8 @@ export function usePlugins(enabled: boolean) {
   return {
     plugins: plugins.data?.plugins ?? [],
     models: models.data?.models ?? [],
+    /** The list of models was read, so one that isn't in it isn't there. */
+    modelsKnown: models.isSuccess,
     /** Null until known. False on a zm-api that can't say, and with a zm-next too old to describe its plugins. */
     available: plugins.isSuccess ? plugins.data.plugins.length > 0 : plugins.isError ? false : null,
     loading: enabled && (plugins.isLoading || models.isLoading),

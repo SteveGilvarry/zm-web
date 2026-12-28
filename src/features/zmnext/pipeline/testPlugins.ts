@@ -41,6 +41,8 @@ export const TEST_PLUGINS: ZmNextPlugin[] = [
   plugin('motion_pixel_diff', 'Motion by pixel difference', 'motion', { 'x-frames': { in: 'decoded', pixels: ['gray'] }, 'x-events': { in: [], out: ['motion'] } }),
   plugin('output_mqtt', 'MQTT', 'output', {
     properties: {
+      base_topic: { type: 'string', title: 'Topic prefix', default: 'zm-next' },
+      client_id: { type: 'string', title: 'Client name', default: 'zm-next', 'x-advanced': true },
       host: { type: 'string', title: 'Broker address', default: 'localhost' },
       password: { type: 'string', title: 'Password', 'x-secret': true },
       events: { type: 'array', title: 'Events to send', items: { type: 'string', enum: ['alert', 'face'] } },
@@ -48,6 +50,21 @@ export const TEST_PLUGINS: ZmNextPlugin[] = [
     },
   }),
   plugin('lpr', 'Number plates', 'detect', { 'x-events': { in: ['tracked_detection'], out: ['lpr'] } }),
+  plugin('analytics_rules', 'Rules', 'understand', {
+    'x-events': { in: ['tracked_detection', 'pose'], out: ['analytics'] },
+    properties: {
+      rules: {
+        type: 'array', title: 'Rules',
+        items: { type: 'object', required: ['type'], properties: {
+          line: { type: 'array', title: 'Line', items: { type: 'array', items: { type: 'number' } } },
+          name: { type: 'string', title: 'Name' },
+          polygon: { type: 'array', title: 'Area', items: { type: 'array', items: { type: 'number' } } },
+          type: { type: 'string', title: 'Kind of rule', enum: ['intrusion', 'linecross', 'loiter', 'fall'] },
+        } },
+      },
+    },
+  }),
+  plugin('output_webhook', 'Webhook', 'output', { properties: { event_types: { type: 'array', title: 'Events to post', items: { type: 'string' } } } }),
   plugin('store', 'Recording', 'record', {}),
   plugin('zones', 'Zones', 'motion', {}),
   plugin('hello', null, '', {}),

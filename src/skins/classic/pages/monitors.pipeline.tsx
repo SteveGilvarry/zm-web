@@ -17,13 +17,13 @@ export default function ClassicMonitorPipelinePage({ monitorId }: PagePropsMap['
   const page = usePipelineEditor(monitorId);
   const actions = usePipelineActions(page);
   const canGoBack = useCanGoBack();
-  useDocumentTitle(t('Pipeline'));
+  useDocumentTitle(t('Stages'));
 
   return (
-    <AppShell title={t('Pipeline')}>
+    <AppShell title={t('Stages')}>
       <ClassicPage>
         <ClassicHeader
-          title={t('Monitor {{name}} - Pipeline', { name: page.monitor?.name ?? monitorId })}
+          title={t('Monitor {{name}} - Stages', { name: page.monitor?.name ?? monitorId })}
           backDisabled={!canGoBack}
           onRefresh={page.refresh}
           end={actions.map((a) => (

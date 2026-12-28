@@ -13,6 +13,7 @@ import { useZonesListPage } from '@/features/zones/useZonesListPage';
 import { CHECK_METHODS, alarmToHex, useZoneEditor, type ZoneAreaField, type ZoneNumField } from '@/features/zones/useZoneEditor';
 import { useObjectSizeTool, type ObjectSizeToolState } from '@/features/zones/useObjectSizeTool';
 import { useZonePlayer, type ZonePlayer } from '@/features/zones/useZonePlayer';
+import { UnmaskedZone } from '@/features/zmnext/pipeline/PrivacyNotice';
 import { useIgnoredZoneSettings } from '@/features/zmnext/usePipeline';
 import { ZoneCanvas } from '@/features/zones/ZoneCanvas';
 import { ZoneLiveView } from '@/features/zones/ZoneLiveView';
@@ -326,6 +327,7 @@ function ClassicZoneView({ monitor, frame, zoneId, runtime, canEdit, canGoBack, 
                         </option>
                       ))}
                     </select>
+                    <UnmaskedZone monitor={monitor} type={draft.type} />
                   </td>
                 </tr>
                 {!limited && (<>
