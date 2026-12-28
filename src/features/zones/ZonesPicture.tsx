@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent } from 'react';
+import { useRef, type MouseEvent, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +10,7 @@ import type { Monitor } from '@/types';
 import { MonitorPreview } from '@/components/monitors/MonitorPreview';
 import { zoneColour, zonePixelPoints } from './zoneArea';
 import { ZoneLiveView } from './ZoneLiveView';
-import { resolveZonePlayer } from './useZonePlayer';
+import { resolveZonePlayer, type ZonePlayerResolved } from './useZonePlayer';
 
 interface ZonesPictureProps {
   monitor: Monitor;
@@ -27,6 +27,13 @@ interface ZonesPictureProps {
   oneOfMany?: boolean;
   /** The rate the video plays at, for the status line; null for stills. */
   onViewingFps?: (fps: number | null) => void;
+  /** Play this way, whatever the Default Player. */
+  player?: ZonePlayerResolved;
+  onPlayerFailed?: () => void;
+  /** Outlines without the tint, where the picture itself matters more. */
+  outlineOnly?: boolean;
+  /** Drawn over the zones, and zoomed with them. */
+  children?: ReactNode;
 }
 
 /**
@@ -38,7 +45,7 @@ interface ZonesPictureProps {
  * zooms all the way
  * out; pinch and double-click work too.
  */
-export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonitor = true, oneOfMany = false, onViewingFps }: ZonesPictureProps) {
+export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonitor = true, oneOfMany = false, onViewingFps, player, onPlayerFailed, outlineOnly = false, children }: ZonesPictureProps) {
   const { t } = useTranslation();
   const boxRef = useRef<HTMLDivElement | null>(null);
   const inView = useInViewport(boxRef, '200px');
@@ -82,9 +89,10 @@ export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonito
         // this page); with no preference that is stills.
         <ZoneLiveView
           monitorId={monitor.id}
-          player={oneOfMany ? 'stills' : resolveZonePlayer('', monitor.default_player)}
+          player={player ?? (oneOfMany ? 'stills' : resolveZonePlayer('', monitor.default_player))}
           active={!oneOfMany || inView}
           onViewingFps={onViewingFps}
+          onFailed={onPlayerFailed}
           frame={frame}
           orientation={monitor.orientation}
         />
@@ -113,7 +121,7 @@ export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonito
                 key={z.id}
                 points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
                 fill={colour}
-                fillOpacity={0.25}
+                fillOpacity={outlineOnly ? 0 : 0.25}
                 stroke={colour}
                 strokeWidth={Math.max(2, frame.width / 400)}
                 // Not focusable: the table's name link is the keyboard route
@@ -128,6 +136,7 @@ export function ZonesPicture({ monitor, frame, zones, onZoneClick, canEditMonito
           })}
         </svg>
       )}
+      {children}
       </div>
       {/* Legacy shows both on hover (`Monitor.php` `.button_zoom`); they stay
           up while zoomed, so there is always a way back out. */}

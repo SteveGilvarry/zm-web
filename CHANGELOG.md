@@ -11,6 +11,13 @@ silently doing nothing.
 
 ## [Unreleased]
 
+### Added
+
+- A Detection page for each monitor on zm-next: what it looks for, where it
+  looks, when it records and whether it is working, beside the live picture.
+  The detection settings moved there from the monitor editor. Monitors on
+  zmc are unchanged.
+
 ## [1.0.0-alpha.1] - 2026-12-28
 
 The first published release of zm-web, ZoneMinder's web interface rewritten

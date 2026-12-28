@@ -149,13 +149,13 @@ export async function getMonitorDetection(monitorId: number): Promise<MonitorDet
 }
 
 /** Replace everything set for this monitor. The worker takes it at once, and the old settings stay if it refuses. */
-export async function saveMonitorDetection(monitorId: number, settings: Record<string, unknown>): Promise<void> {
-  await apiPut<Record<string, unknown>, MonitorDetection>(`/monitors/${monitorId}/detection`, settings);
+export async function saveMonitorDetection(monitorId: number, settings: Record<string, unknown>): Promise<MonitorDetection> {
+  return apiPut<Record<string, unknown>, MonitorDetection>(`/monitors/${monitorId}/detection`, settings);
 }
 
 /** Go back to the server's configuration. */
-export async function clearMonitorDetection(monitorId: number): Promise<void> {
-  return apiDelete(`/monitors/${monitorId}/detection`);
+export async function clearMonitorDetection(monitorId: number): Promise<MonitorDetection> {
+  return apiDelete<MonitorDetection>(`/monitors/${monitorId}/detection`);
 }
 
 /** One kind of stage the installed zm-next can run, with the JSON Schema of its settings. */

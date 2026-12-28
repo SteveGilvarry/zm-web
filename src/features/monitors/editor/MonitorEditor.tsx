@@ -20,7 +20,7 @@ import type { MonitorActionsState } from './useMonitorActions';
 import { GroupsMembership } from './RelationSelects';
 import { FieldInput } from './FieldInput';
 import { sameValue, isUnsetSecret, storedOnly } from './editorState';
-import { DetectionSettings } from '@/features/zmnext/DetectionSettings';
+import { DetectionSummary } from '@/features/zmnext/detection/DetectionSummary';
 import { canChooseEngine, usesZmNext } from '@/features/zmnext/engine';
 import { EngineSwitch } from '@/features/zmnext/EngineSwitch';
 import { ZMNEXT_IGNORED_FIELDS } from '@/features/zmnext/ignoredSettings';
@@ -268,7 +268,7 @@ function MonitorEditorBody({ monitor, seed, onCreated, onClose, onDeleted, initi
           />
           {monitor && onZmNext && activeTabDef.id === 'analysis' && (
             <div className="max-w-4xl mx-auto px-6 pb-6">
-              <DetectionSettings monitor={monitor} detection={ed.detection} look={MODERN_LOOK} />
+              <DetectionSummary monitor={monitor} look={MODERN_LOOK} unsaved={diffCount} />
             </div>
           )}
           {monitor && canChooseEngine(monitor) && activeTabDef.id === 'general' && (

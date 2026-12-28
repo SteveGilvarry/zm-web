@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { getMonitorPipeline } from '@/api/zmnext';
 import type { Monitor } from '@/types';
 import type { ZoneSettingField } from '@/features/zones/zoneSettings';
@@ -14,6 +14,11 @@ export function usePipeline(monitor: Monitor | undefined) {
     enabled: usesZmNext(monitor),
     staleTime: 60_000,
   });
+}
+
+/** zm-api works both out from the monitor and its zones, so saving either changes them. */
+export function refreshDetection(qc: QueryClient, monitorId: number) {
+  for (const key of ['zmnext-pipeline', 'zmnext-detection']) void qc.invalidateQueries({ queryKey: [key, monitorId] });
 }
 
 const NONE: ReadonlySet<ZoneSettingField> = new Set();

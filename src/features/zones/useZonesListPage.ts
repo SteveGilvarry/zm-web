@@ -6,6 +6,7 @@ import { deleteZone, listZonesForMonitor, type Zone } from '@/api/zones';
 import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/components/common/toastStore';
 import { useMonitorStatus, type MonitorRuntime } from '@/features/monitors/useMonitorStatuses';
+import { refreshDetection } from '@/features/zmnext/usePipeline';
 import { useRouteSearch } from '@/features/monitors/useRouteSearch';
 import { useZonesPage, type ZonesPageState, type ZoneViewDimensions } from './useZonesPage';
 import { zoneArea } from './zoneArea';
@@ -75,6 +76,7 @@ export function useMonitorZones(monitorId: number, view: ZoneViewDimensions | nu
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['zones', monitorId] });
       qc.invalidateQueries({ queryKey: ['monitor', monitorId] });
+      refreshDetection(qc, monitorId);
       qc.invalidateQueries({ queryKey: ['monitors'] });
     },
   });

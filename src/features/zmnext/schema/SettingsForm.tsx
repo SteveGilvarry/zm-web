@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import type { DetectionModel } from '@/api/zmnext';
 import {
-  errorAt, isGroup, isRecord, modelName, offeredSettings, parseList, settingLabel, withSetting,
+  classNames, errorAt, isGroup, isRecord, modelName, offeredSettings, parseList, settingLabel, withSetting,
   type SettingErrors, type SettingSchema, type Settings,
 } from './pluginSchema';
 import type { FormLook } from './formLook';
@@ -14,6 +14,8 @@ interface FormContext {
   models: DetectionModel[];
   errors: SettingErrors;
   disabled: boolean;
+  /** Every setting in one list, with no Advanced part. */
+  flat?: boolean;
 }
 
 interface SettingsFormProps extends FormContext {
@@ -22,7 +24,7 @@ interface SettingsFormProps extends FormContext {
   value: Settings;
   inherited: Settings;
   onChange: (next: Settings) => void;
-  /** Offer only these settings. */
+  /** Offer only these settings, in this order. */
   only?: ReadonlySet<string>;
 }
 
@@ -49,9 +51,10 @@ interface GroupProps {
 function SettingsGroup({ schema, value, inherited, onChange, only, ctx, root, path }: GroupProps) {
   const { t } = useTranslation();
   const offered = offeredSettings(schema, value, only);
-  const plain = offered.filter(([, s]) => !s['x-advanced'] && !isGroup(s));
-  const groups = offered.filter(([, s]) => !s['x-advanced'] && isGroup(s));
-  const advanced = offered.filter(([, s]) => s['x-advanced']);
+  const isAdvanced = (s: SettingSchema) => !ctx.flat && s['x-advanced'] === true;
+  const plain = offered.filter(([, s]) => !isAdvanced(s) && !isGroup(s));
+  const groups = offered.filter(([, s]) => !isAdvanced(s) && isGroup(s));
+  const advanced = offered.filter(([, s]) => isAdvanced(s));
   const at = (key: string) => (path ? `${path}.${key}` : key);
   const needsAttention = advanced.some(([key]) => errorAt(ctx.errors, at(key)));
   const [opened, setOpened] = useState(() => advanced.some(([key]) => key in value));
@@ -123,12 +126,7 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
   const isSet = value !== undefined;
   const label = t(settingLabel(name, s));
 
-  // The class names of the model that will run: the settings' own list, else the chosen model's.
-  const effective = (key: string) => root.value[key] ?? root.inherited[key];
-  const ownNames = effective('class_names');
-  const classes = s['x-choices'] !== 'classes' ? undefined
-    : Array.isArray(ownNames) && ownNames.length > 0 ? ownNames.map(String)
-      : models.find((m) => m.name === modelName(effective('model_path')))?.class_names ?? undefined;
+  const classes = s['x-choices'] === 'classes' ? classNames((key) => root.value[key] ?? root.inherited[key], models) : undefined;
 
   // zm-api numbers a camera's streams: 0 is the source path, 1 the secondary path.
   const streams = name === 'stream_filter' ? [t('Primary stream'), t('Secondary stream')] : undefined;
@@ -238,7 +236,7 @@ function SettingRow({ name, schema: s, value, inherited, onChange, ctx, root, er
               type="button"
               disabled={disabled}
               onClick={() => onChange(undefined)}
-              className="text-accent hover:underline disabled:opacity-50"
+              className="text-accent underline disabled:opacity-50"
               aria-label={t('Use the default for {{setting}}', { setting: label })}
             >
               {t('Use default')}

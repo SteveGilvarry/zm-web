@@ -43,6 +43,16 @@ export function modelName(value: unknown): string | null {
   return value.split(/[\\/]/).pop() || null;
 }
 
+/** The classes a stage can report, by id: its own list, else the chosen model's. `setting` gives what is in effect. */
+export function classNames(
+  setting: (key: string) => unknown,
+  models: { name: string; class_names?: string[] | null }[],
+): string[] | undefined {
+  const own = setting('class_names');
+  if (Array.isArray(own) && own.length > 0) return own.map(String);
+  return models.find((m) => m.name === modelName(setting('model_path')))?.class_names ?? undefined;
+}
+
 /** What to call a setting: its title, or its key in words. */
 export function settingLabel(key: string, schema: SettingSchema): string {
   if (schema.title) return schema.title;
@@ -52,11 +62,12 @@ export function settingLabel(key: string, schema: SettingSchema): string {
 
 export const isGroup = (s: SettingSchema) => s.type === 'object' && s.properties != null;
 
-/** The settings a form offers, groups last: not zm-api's own, and a deprecated one only while it is set. */
+/** The settings a form offers, groups last, in the order of `only`: not zm-api's own, and a deprecated one only while it is set. */
 export function offeredSettings(schema: SettingSchema, value: Settings, only?: ReadonlySet<string>): [string, SettingSchema][] {
+  const place = new Map([...(only ?? [])].map((key, i) => [key, i]));
   return Object.entries(schema.properties ?? {}).filter(([key, s]) =>
     !s['x-server'] && (!s.deprecated || key in value) && (!only || only.has(key)))
-    .sort(([, a], [, b]) => Number(isGroup(a)) - Number(isGroup(b)));
+    .sort(([a, x], [b, y]) => Number(isGroup(x)) - Number(isGroup(y)) || (place.get(a) ?? 0) - (place.get(b) ?? 0));
 }
 
 /** `value` with one setting changed. `undefined`, and an object left empty, take the setting out. */

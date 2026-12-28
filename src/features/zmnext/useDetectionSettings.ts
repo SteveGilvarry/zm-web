@@ -10,10 +10,11 @@ import { usePlugins } from './usePlugins';
 
 /** The detector zm-api builds a pipeline around, and the settings of it a monitor may set for itself. */
 const DETECTOR = 'decode_detect';
-const DETECTION_SETTINGS: ReadonlySet<string> = new Set([
-  'model_path', 'input_size', 'conf_threshold', 'class_filter', 'roi_motion', 'motion_events', 'motion',
-  'max_fps', 'still_after', 'hw', 'stream_filter',
-]);
+/** In the order to show them. */
+const DETECTION_SETTINGS = [
+  'class_filter', 'conf_threshold', 'still_after', 'roi_motion', 'motion_events', 'max_fps',
+  'model_path', 'input_size', 'stream_filter', 'hw', 'motion',
+];
 
 /**
  * What `value` falls back on. zm-api worked `defaults` out for the `saved`
@@ -33,16 +34,12 @@ export function defaultsFor(value: Settings, saved: Settings, defaults: Settings
 const NOTHING: Settings = {};
 const NO_ERRORS: SettingErrors = {};
 
-/**
- * A zm-next monitor's detection settings, as a draft the monitor editor saves
- * with everything else. `load` holds the requests back until they are wanted;
- * nothing is asked about a monitor on zmc.
- */
-export function useDetectionSettings(monitorId: number | null, load: boolean) {
+/** A zm-next monitor's detection settings, with a draft of the changes. Null, for a monitor on zmc, asks nothing. */
+export function useDetectionSettings(monitorId: number | null) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const enabled = load && monitorId != null;
-  const { plugins, models, available, loading } = usePlugins(enabled);
+  const enabled = monitorId != null;
+  const { plugins, models, loading } = usePlugins(enabled);
   const schema = useMemo(() => {
     const s = plugins.find((p) => p.kind === DETECTOR)?.schema;
     return isRecord(s) && isRecord(s.properties) ? (s as SettingSchema) : null;
@@ -61,7 +58,7 @@ export function useDetectionSettings(monitorId: number | null, load: boolean) {
   const value = draft ?? saved;
   const applies = q.data?.applies;
   const offered = useMemo(
-    () => (applies ? new Set(applies.filter((k) => DETECTION_SETTINGS.has(k))) : DETECTION_SETTINGS),
+    () => new Set(DETECTION_SETTINGS.filter((k) => applies?.includes(k) ?? true)),
     [applies],
   );
   const changeCount = draft == null ? 0
@@ -79,9 +76,12 @@ export function useDetectionSettings(monitorId: number | null, load: boolean) {
       errors,
     } : null,
     loading: loading || (schema != null && q.isLoading),
-    available,
+    /** They exist, and could not be read. */
+    failed: q.isError,
+    refetch: () => { if (schema) void q.refetch(); },
+    /** A pipeline stored for this monitor is in charge, so these settings do nothing. */
+    stored: q.data?.in_use === false,
     changeCount,
-    errorCount: Object.keys(errors).length,
     change: (edited: Settings) => {
       let next = edited;
       if (edited.model_path !== value.model_path && models.find((m) => m.name === edited.model_path)?.input_size != null) {
@@ -103,23 +103,21 @@ export function useDetectionSettings(monitorId: number | null, load: boolean) {
       setErrors(Object.keys(now).length > 0 ? now : NO_ERRORS);
       return Object.keys(now).length === 0;
     },
-    persist: async () => {
+    save: async () => {
       if (monitorId == null) return;
       try {
-        if (Object.keys(value).length === 0) await clearMonitorDetection(monitorId);
-        else await saveMonitorDetection(monitorId, value);
+        // The answer is what is set now: with it in place, nothing is left to re-read before the next save.
+        const now = Object.keys(value).length === 0
+          ? await clearMonitorDetection(monitorId)
+          : await saveMonitorDetection(monitorId, value);
+        qc.setQueryData(['zmnext-detection', monitorId], now);
       } catch (e) {
-        if (!(e instanceof ApiClientError)) throw e;
-        setErrors(errorsFromDetails(e.details));
-        // Without the details: a setting can share its name with one of the monitor's own fields.
-        throw new ApiClientError(e.message, e.status);
+        if (e instanceof ApiClientError) setErrors(errorsFromDetails(e.details));
+        throw e;
       }
-    },
-    settle: async () => {
+      setDraft(null);
       setErrors(NO_ERRORS);
       void qc.invalidateQueries({ queryKey: ['zmnext-pipeline', monitorId] });
-      await qc.invalidateQueries({ queryKey: ['zmnext-detection', monitorId] });
-      setDraft(null);
     },
     reset: () => {
       setDraft(null);

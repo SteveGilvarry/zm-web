@@ -1,9 +1,11 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from '@tanstack/react-router';
 import { Cpu } from 'lucide-react';
 import { Panel } from '@/components/common/Panel';
 import { Button } from '@/components/common/Button';
 import { useZmNextStatus } from '@/features/zmnext/useZmNextStatus';
 import type { WorkerHealth } from '@/features/zmnext/workerHealth';
+import { effectText, streamStateText } from '@/features/zmnext/workerText';
 import type { Monitor } from '@/types';
 import { Row } from './Row';
 
@@ -29,6 +31,11 @@ export function ZmNextPanel({ monitor }: { monitor: Monitor }) {
       ) : (
         <p className="text-sm text-fg-dim">{t('Loading…')}</p>
       )}
+      <p className="mt-2 text-sm">
+        <Link to="/monitors/$monitorId/detection" params={{ monitorId: String(monitor.id) }} className="text-accent hover:underline">
+          {t('Open the Detection page')}
+        </Link>
+      </p>
     </Panel>
   );
 }
@@ -48,23 +55,8 @@ function Health({ health, capturing }: { health: WorkerHealth; capturing: boolea
   };
   const state = states[health.state];
 
-  const streamState = (value: string): { label: string; tone: Tone } => {
-    switch (value) {
-      case 'streaming': return { label: t('Connected'), tone: 'ok' };
-      case 'connection_failed': return { label: t('Cannot connect'), tone: 'danger' };
-      case 'capture_failed': return { label: t('No picture'), tone: 'danger' };
-      case 'auth_failed': return { label: t('Sign-in refused'), tone: 'danger' };
-      default: return { label: value, tone: undefined };
-    }
-  };
-
-  const effect = (value: string, component: string) => {
-    switch (value) {
-      case 'detections_dropped': return t('Detections are being dropped ({{component}})', { component });
-      case 'stage_skipped': return t('A step is being skipped ({{component}})', { component });
-      default: return `${component}: ${value}`;
-    }
-  };
+  const streamTone = (value: string): Tone =>
+    value === 'streaming' ? 'ok' : ['connection_failed', 'capture_failed', 'auth_failed'].includes(value) ? 'danger' : undefined;
 
   const stateNotes = [
     ...(health.state === 'unsupervised' ? [t('zm-api does not control capture on this server.')] : []),
@@ -76,7 +68,6 @@ function Health({ health, capturing }: { health: WorkerHealth; capturing: boolea
       <Row label={t('Engine')} value="zm-next" />
       <Row label={t('State')} value={state.label} tone={state.tone} notes={stateNotes} />
       {health.streams.map((stream) => {
-        const { label, tone } = streamState(stream.state);
         const notes = stream.state === 'streaming' ? [] : [
           ...(stream.error ? [stream.error] : []),
           ...(stream.attempt != null ? [t('Attempt {{attempt}}', { attempt: stream.attempt })] : []),
@@ -85,14 +76,14 @@ function Health({ health, capturing }: { health: WorkerHealth; capturing: boolea
           <Row
             key={stream.id}
             label={stream.id === '0' ? t('Camera') : t('Camera stream {{id}}', { id: stream.id })}
-            value={label}
-            tone={tone}
+            value={streamStateText(t, stream.state)}
+            tone={streamTone(stream.state)}
             notes={notes}
           />
         );
       })}
       {health.degraded.map(({ component, effect: value }) => (
-        <Row key={component} label={t('Degraded')} value={effect(value, component)} tone="warn" />
+        <Row key={component} label={t('Degraded')} value={effectText(t, value, component)} tone="warn" />
       ))}
       {health.restarts > 0 && <Row label={t('Restarts')} value={String(health.restarts)} mono />}
       {health.version && <Row label={t('Version')} value={health.version} mono truncate />}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { streamMonitorDetections, type LiveBox, type LiveDetections } from '@/api/zmnext';
-import type { ServerSentEvent } from '@/api/client';
+import { ApiClientError, type ServerSentEvent } from '@/api/client';
 import { useEventStream } from '@/hooks/useEventStream';
 
 /** The detector says nothing about an empty frame, so silence clears the boxes. */
@@ -11,6 +11,8 @@ export interface DetectionBoxes {
   detection: LiveBox[];
   /** Regions that moved. */
   motion: LiveBox[];
+  /** zm-api refused to send them, so having none says nothing. */
+  refused?: boolean;
 }
 
 const NONE: DetectionBoxes = { detection: [], motion: [] };
@@ -18,9 +20,9 @@ const NONE: DetectionBoxes = { detection: [], motion: [] };
 /**
  * The boxes to draw over a zm-next monitor's live picture right now. Objects
  * and motion come in separate events, so each replaces and clears only its
- * own. Mount it only while the boxes are on screen: it holds a stream open.
+ * own. Enable it only while something shows them: it holds a stream open.
  */
-export function useLiveDetections(monitorId: number): DetectionBoxes {
+export function useLiveDetections(monitorId: number, enabled = true): DetectionBoxes {
   const [boxes, setBoxes] = useState(NONE);
   const timers = useRef<Partial<Record<keyof DetectionBoxes, ReturnType<typeof setTimeout>>>>({});
   useEffect(() => {
@@ -37,15 +39,22 @@ export function useLiveDetections(monitorId: number): DetectionBoxes {
     } catch {
       return;
     }
-    setBoxes((old) => ({ ...old, [kind]: found }));
+    setBoxes((old) => ({ ...old, [kind]: found, refused: undefined }));
     clearTimeout(timers.current[kind]);
     timers.current[kind] = setTimeout(() => setBoxes((old) => ({ ...old, [kind]: [] })), BOXES_CLEAR_MS);
   }, []);
 
   useEventStream(
     `monitor-detections-${monitorId}`,
-    true,
-    (signal, emit) => streamMonitorDetections(monitorId, signal, emit),
+    enabled,
+    async (signal, emit) => {
+      try {
+        await streamMonitorDetections(monitorId, signal, emit);
+      } catch (e) {
+        if (e instanceof ApiClientError) setBoxes((old) => ({ ...old, refused: true }));
+        throw e;
+      }
+    },
     onEvent,
   );
   return boxes;

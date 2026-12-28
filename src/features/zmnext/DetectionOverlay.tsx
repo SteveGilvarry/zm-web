@@ -4,7 +4,7 @@ import type { LiveBox } from '@/api/zmnext';
 import { displayDimensions, stageVideoStyle } from '@/features/monitors/orientation';
 import { useMeasuredBox } from '@/features/monitors/useStageFit';
 import { labelPlacement } from './labelPlacement';
-import { useLiveDetections } from './useLiveDetections';
+import { useLiveDetections, type DetectionBoxes as Boxes } from './useLiveDetections';
 
 interface DetectionOverlayProps {
   monitor: Monitor;
@@ -35,16 +35,26 @@ function useFrameSize(videoRef: RefObject<HTMLVideoElement | null>, monitor: Mon
   return size ?? [monitor.width || 1920, monitor.height || 1080];
 }
 
+/** zm-next's detection boxes over the watch page's live picture. */
+export function DetectionOverlay({ monitor, videoRef, fullscreen }: DetectionOverlayProps) {
+  const boxes = useLiveDetections(monitor.id);
+  const frame = useFrameSize(videoRef, monitor);
+  return <DetectionBoxes monitor={monitor} boxes={boxes} frame={frame} fullscreen={fullscreen} />;
+}
+
 /**
- * zm-next's detection boxes over the live picture. The SVG is laid out and
+ * The boxes themselves, over a picture of `frame`'s shape. The SVG is laid out and
  * turned exactly as the `<video>` is, and fits its frame the way
  * `object-contain` does, so a box lands on the picture whichever stream is
  * playing. White with a dark edge: on this page colour means state.
  */
-export function DetectionOverlay({ monitor, videoRef, fullscreen }: DetectionOverlayProps) {
-  const boxes = useLiveDetections(monitor.id);
+export function DetectionBoxes({ monitor, boxes, frame: [w, h], fullscreen = false }: {
+  monitor: Monitor;
+  boxes: Boxes;
+  frame: [number, number];
+  fullscreen?: boolean;
+}) {
   const [measureRef, measured] = useMeasuredBox<SVGSVGElement>();
-  const [w, h] = useFrameSize(videoRef, monitor);
 
   // Frame units per CSS pixel, so labels keep one size on every stage. A
   // turned element measures with its sides swapped.
