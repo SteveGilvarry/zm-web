@@ -17,7 +17,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-ZM_API=v3.0.0-alpha.2
+ZM_API=v3.0.0-alpha.3
 
 distro="${1:?usage: packaging/test.sh <distro> [--keep]}"
 keep="${2:-}"

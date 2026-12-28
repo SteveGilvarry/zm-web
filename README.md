@@ -6,11 +6,11 @@
 
 *ZoneMinder's web interface, rewritten: no PHP, one codebase, two skins —
 a modern content-first console and a familiar classic layout — talking to
-the [`zm-api`](https://github.com/SteveGilvarry/zm-api) Rust backend.*
+the [`zm-api`](https://github.com/ZoneMinder/zm-api) Rust backend.*
 
 ![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-7-646cff?logo=vite&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6?logo=typescript&logoColor=white)
 ![TanStack](https://img.shields.io/badge/TanStack-Router%20%2B%20Query-ff4154)
 ![Tailwind](https://img.shields.io/badge/Tailwind-v4-38bdf8?logo=tailwindcss&logoColor=white)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -20,8 +20,8 @@ the [`zm-api`](https://github.com/SteveGilvarry/zm-api) Rust backend.*
 
 <table>
 <tr>
-<td width="50%"><img src="https://raw.githubusercontent.com/SteveGilvarry/zm-web/main/docs/screenshots/modern.png" alt="Modern skin — a camera wall filling the frame under a single status line" /></td>
-<td width="50%"><img src="https://raw.githubusercontent.com/SteveGilvarry/zm-web/main/docs/screenshots/classic.png" alt="Classic ZoneMinder skin — legacy top nav and dense console table" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/ZoneMinder/zm-web/main/docs/screenshots/modern.png" alt="Modern skin — a camera wall filling the frame under a single status line" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/ZoneMinder/zm-web/main/docs/screenshots/classic.png" alt="Classic ZoneMinder skin — legacy top nav and dense console table" /></td>
 </tr>
 <tr>
 <td align="center"><strong>🎛️ Modern</strong> — content-first ops console</td>
@@ -35,24 +35,24 @@ the [`zm-api`](https://github.com/SteveGilvarry/zm-api) Rust backend.*
 
 <table>
 <tr>
-<td width="50%"><img src="https://raw.githubusercontent.com/SteveGilvarry/zm-web/main/docs/screenshots/modern-events.png" alt="Events list: one query line, a dense sortable table, totals and pager in a status bar" /></td>
-<td width="50%"><img src="https://raw.githubusercontent.com/SteveGilvarry/zm-web/main/docs/screenshots/modern-watch.png" alt="Watch: the live stage with PTZ, details and recent events in a side rail" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/ZoneMinder/zm-web/main/docs/screenshots/modern-events.png" alt="Events list: one query line, a dense sortable table, totals and pager in a status bar" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/ZoneMinder/zm-web/main/docs/screenshots/modern-watch.png" alt="Watch: the live stage with PTZ, details and recent events in a side rail" /></td>
 </tr>
 <tr>
 <td align="center">Events — the table is the page</td>
 <td align="center">Watch — stage plus rail</td>
 </tr>
 <tr>
-<td width="50%"><img src="https://raw.githubusercontent.com/SteveGilvarry/zm-web/main/docs/screenshots/modern-montage.png" alt="Montage: a resizable mosaic of live cells with layout and display controls on one line" /></td>
-<td width="50%"><img src="https://raw.githubusercontent.com/SteveGilvarry/zm-web/main/docs/screenshots/modern-settings.png" alt="Settings: appearance, system overview and the ZoneMinder configuration editor" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/ZoneMinder/zm-web/main/docs/screenshots/modern-montage.png" alt="Montage: a resizable mosaic of live cells with layout and display controls on one line" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/ZoneMinder/zm-web/main/docs/screenshots/modern-settings.png" alt="Settings: appearance, system overview and the ZoneMinder configuration editor" /></td>
 </tr>
 <tr>
 <td align="center">Montage — resizable mosaic</td>
 <td align="center">Settings — configuration editor</td>
 </tr>
 <tr>
-<td width="50%"><img src="https://raw.githubusercontent.com/SteveGilvarry/zm-web/main/docs/screenshots/modern-light.png" alt="The same console in the light theme" /></td>
-<td width="50%"><img src="https://raw.githubusercontent.com/SteveGilvarry/zm-web/main/docs/screenshots/classic-events.png" alt="Classic events list with the legacy filter form and bootstrap-style table" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/ZoneMinder/zm-web/main/docs/screenshots/modern-light.png" alt="The same console in the light theme" /></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/ZoneMinder/zm-web/main/docs/screenshots/classic-events.png" alt="Classic events list with the legacy filter form and bootstrap-style table" /></td>
 </tr>
 <tr>
 <td align="center">Light theme — designed, not inverted</td>
@@ -74,12 +74,12 @@ it resolves against the page URL and 404s.</sub>
 ## ✨ Why zm-web?
 
 ZoneMinder is a rock-solid surveillance platform, but its web UI is two decades of
-Perl and PHP. **zm-web** is a clean React front end for the [`zm-api`](https://github.com/SteveGilvarry/zm-api)
+Perl and PHP. **zm-web** is a clean React front end for the [`zm-api`](https://github.com/ZoneMinder/zm-api)
 REST backend — and it doesn't force a redesign on operators who don't want one:
 
 - 🎨 **Two skins, one codebase** — switch between a content-first modern console and a classic ZoneMinder look at runtime.
 - ⚡ **Fast & live** — WebRTC and HLS streaming, live thumbnails, snappy navigation.
-- 🧩 **Heading for full parity** — every legacy page has a home (events, montage, filters, logs, reports, audit, settings), measured at ≈42% functional parity on 2026-08-21. The plan to 1.0 is in [`docs/PRODUCTION-READINESS-PLAN.md`](docs/PRODUCTION-READINESS-PLAN.md).
+- 🧩 **Heading for full parity** — every legacy page has a home (events, montage, filters, logs, reports, audit, settings), measured on 2026-12-06 beside ZoneMinder 1.39.59: 94% of the PHP UI's functions in modern, 90% fidelity in classic. The plan to 1.0 is in [`docs/PRODUCTION-READINESS-PLAN.md`](docs/PRODUCTION-READINESS-PLAN.md).
 - 🔒 **Auth-aware** — JWT auth, token-scoped media, capability-gated controls (PTZ, system start/stop).
 - 🧪 **Tested** — Vitest unit suite + Playwright e2e across Chromium, Firefox, WebKit and Android Chrome.
 
@@ -169,7 +169,7 @@ flowchart TD
 
 | | |
 |---|---|
-| **Framework** | [React 19](https://react.dev) + [Vite 7](https://vite.dev) + TypeScript |
+| **Framework** | [React 19](https://react.dev) + [Vite 8](https://vite.dev) + TypeScript |
 | **Routing** | [TanStack Router](https://tanstack.com/router) (file-based) |
 | **Data** | [TanStack Query](https://tanstack.com/query) |
 | **State** | [Zustand](https://github.com/pmndrs/zustand) |
@@ -184,11 +184,11 @@ flowchart TD
 ### Prerequisites
 
 - **Node.js 22.12+** (developed and built on Node 26 LTS) — install via [nvm](https://github.com/nvm-sh/nvm) or [the installer](https://nodejs.org)
-- A running [`zm-api`](https://github.com/SteveGilvarry/zm-api) backend reachable from your machine
+- A running [`zm-api`](https://github.com/ZoneMinder/zm-api) backend reachable from your machine
 
 ```bash
 # 1. Clone
-git clone https://github.com/SteveGilvarry/zm-web.git
+git clone https://github.com/ZoneMinder/zm-web.git
 cd zm-web
 
 # 2. Install
@@ -235,7 +235,7 @@ npm run e2e:seed:down        # when finished
 ```
 
 Node is pinned by `.nvmrc` (22). CI honours it, and a different major has
-[bitten us](https://github.com/SteveGilvarry/zm-web/pull/2) — `nvm use` before running the suite.
+[bitten us](https://github.com/ZoneMinder/zm-web/pull/2) — `nvm use` before running the suite.
 
 ---
 
@@ -329,7 +329,7 @@ A few `zm-api` quirks worth knowing (full details in [`CLAUDE.md`](./CLAUDE.md))
 
 ## 🔗 Related projects
 
-- 🦀 **[zm-api](https://github.com/SteveGilvarry/zm-api)** — the Rust REST API backend this dashboard consumes.
+- 🦀 **[zm-api](https://github.com/ZoneMinder/zm-api)** — the Rust REST API backend this dashboard consumes.
 
 ---
 
@@ -353,7 +353,7 @@ zm-web is **dual-licensed**:
 
 - 🆓 **Open source — [AGPL-3.0](LICENSE).** Free to use, modify, and self-host. If you
   run a modified version as a network service, the AGPL requires you to publish your
-  changes — the same license as the [`zm-api`](https://github.com/SteveGilvarry/zm-api) backend.
+  changes — the same license as the [`zm-api`](https://github.com/ZoneMinder/zm-api) backend.
 - 💼 **Commercial license.** For embedding zm-web in a closed-source product, or running a
   modified version as a hosted service without the AGPL's source-sharing obligation, a
   commercial license is available. Contact the maintainer to enquire.
